@@ -143,6 +143,8 @@ describe('dragging', () => {
     ])
     expect(laneGaps(lane, at(5)).map((gap) => gap.n)).toEqual([19, 27])
     expect(laneGaps(outs([row(2), row(3)]), row(3)).map((gap) => gap.text)).toEqual(['1 free', '4 up free'])
+    // A row past the desk's end does not add numbers the desk lacks.
+    expect(laneGaps(x32([row(1), row(29), row(35)]), row(1)).map((gap) => gap.text)).toEqual(['2–28 free', '30–32 free'])
   })
 
   it('gives the row dropped on its number, and a pair its block', () => {

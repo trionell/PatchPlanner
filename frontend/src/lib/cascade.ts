@@ -17,6 +17,9 @@ export interface LaneRow {
   w: number
 }
 
+/** A save refused for a number the planner did not type: someone else moved the row. */
+export const LIST_CHANGED = 'The list changed while this was open. Nothing was saved. Save again to keep your edits.'
+
 /** The rows that share a run of numbers: one desk's channels, its aux inputs, or its outputs. */
 export interface Lane {
   rows: LaneRow[]
@@ -337,7 +340,7 @@ export function laneGaps(lane: Lane, me: LaneRow): LaneGap[] {
     if (index === 0 && row.n > 1) add(1, row.n - 1, row.id, 'top')
     end = Math.max(end, row.n + row.w - 1)
     const next = lane.rows[index + 1]
-    add(end + 1, next ? next.n - 1 : lane.cap, row.id, 'bottom')
+    add(end + 1, Math.min(lane.cap, next ? next.n - 1 : Infinity), row.id, 'bottom')
   })
   return gaps
 }

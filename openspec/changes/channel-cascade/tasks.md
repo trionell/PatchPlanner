@@ -28,5 +28,5 @@
 - [x] 5.1 `design/`: the six approved edits
 - [x] 5.2 Gates, and golangci-lint
 - [x] 5.3 Drive the real app in a browser against a copy of the database: type, back, drag, step over, stale, phone
-- [ ] 5.4 Independent review; fix what it finds
-- [ ] 5.5 `ROADMAP.md`: Slice 50
+- [x] 5.4 Independent review; fix what it finds
+- [x] 5.5 `ROADMAP.md`: Slice 50

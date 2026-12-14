@@ -47,6 +47,7 @@ export function useRowDrag({ laneOf, onDrop }: { laneOf: (id: number) => Lane | 
     const gaps = laneGaps(lane, me)
     const scroller = scrollParent(container)
     const startY = event.clientY
+    let x = event.clientX
     let y = startY
     let frame = 0
     let current: RowDrag | null = null
@@ -64,9 +65,11 @@ export function useRowDrag({ laneOf, onDrop }: { laneOf: (id: number) => Lane | 
     }
 
     const look = () => {
-      const base = container.getBoundingClientRect().top
-      const gap = aimedGap()
-      const over = lane.rows.find((row) => {
+      const frameBox = container.getBoundingClientRect()
+      const base = frameBox.top
+      const inside = x >= frameBox.left && x <= frameBox.right
+      const gap = inside ? aimedGap() : undefined
+      const over = inside && lane.rows.find((row) => {
         const box = rowElement(row.id)?.getBoundingClientRect()
         return box && y >= box.top && y < box.bottom
       })
@@ -99,6 +102,7 @@ export function useRowDrag({ laneOf, onDrop }: { laneOf: (id: number) => Lane | 
 
     const move = (next: PointerEvent) => {
       if (next.pointerId !== event.pointerId) return
+      x = next.clientX
       y = next.clientY
       if (!current) {
         if (Math.abs(y - startY) < THRESHOLD) return
@@ -112,10 +116,10 @@ export function useRowDrag({ laneOf, onDrop }: { laneOf: (id: number) => Lane | 
       cancelAnimationFrame(frame)
       stopRef.current = null
     }
-    const finish = async (drop: boolean) => {
+    const finish = async (drop: boolean, released = true) => {
       stop()
       if (!current) return
-      swallowClick()
+      swallowClick(released)
       if (drop && current.target) {
         try {
           await onDrop(id, current.target)
@@ -135,7 +139,7 @@ export function useRowDrag({ laneOf, onDrop }: { laneOf: (id: number) => Lane | 
         if (key.key !== 'Escape') return
         key.preventDefault()
         key.stopPropagation()
-        void finish(false)
+        void finish(false, false)
       },
       { ...options, capture: true },
     )
@@ -145,14 +149,19 @@ export function useRowDrag({ laneOf, onDrop }: { laneOf: (id: number) => Lane | 
   return { containerRef, drag, start }
 }
 
-/** The click that ends a drag is not a click on the row under it. */
-function swallowClick() {
+/**
+ * The click that ends a drag is not a click on the row under it. After Esc the button is
+ * still down, so that click is yet to come.
+ */
+function swallowClick(released: boolean) {
   const eat = (event: MouseEvent) => {
     event.preventDefault()
     event.stopPropagation()
   }
   window.addEventListener('click', eat, { capture: true, once: true })
-  setTimeout(() => window.removeEventListener('click', eat, { capture: true }))
+  const done = () => setTimeout(() => window.removeEventListener('click', eat, { capture: true }))
+  if (released) done()
+  else for (const end of ['pointerup', 'pointercancel']) window.addEventListener(end, done, { once: true })
 }
 
 function scrollParent(element: HTMLElement): HTMLElement {

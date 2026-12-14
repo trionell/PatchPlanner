@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { deleteInputCable, deleteInputChannel, updateInputCable, updateInputChannel } from '../../api/audioPatch'
 import { ApiError } from '../../api/client'
 import { deskModelOf } from '../../hooks/useDeskModels'
-import { channelLane, moveQuestion, type MoveQuestion } from '../../lib/cascade'
+import { channelLane, LIST_CHANGED, moveQuestion, type MoveQuestion } from '../../lib/cascade'
 import { deskLabel, isOver, orderChannels, poolCapacity, poolOf, poolUsage, stripLabel, stripWidth } from '../../lib/deskStrips'
 import type { SelectedDesk } from '../../lib/patchCapacity'
 import { useRowDrag } from '../../hooks/useRowDrag'
@@ -93,6 +93,13 @@ interface InputSheetProps {
   actionCount?: number
 }
 
+const samePlace = (channel: InputChannel, draft: ChannelDraft) =>
+  draft.channel_number === channel.channel_number && draft.strip_pool === poolOf(channel) && draft.console_id === channel.console_id
+
+/** Another row's save can renumber this one while it is open. */
+const rebaseChannel = (draft: ChannelDraft, base: InputChannel, live: InputChannel): ChannelDraft =>
+  samePlace(base, draft) ? { ...draft, channel_number: live.channel_number, strip_pool: poolOf(live), console_id: live.console_id } : draft
+
 /**
  * The input patch sheet — the view an audio tab lands on (Slice 23 US2).
  * One line per channel carrying its whole signal path, one row editor at a
@@ -136,7 +143,7 @@ export function InputSheet({
      rows, which is exactly the case a boolean gets wrong. */
   const [pendingChannel, setPendingChannel] = useState<InputChannel | null>(null)
   /* A save the server refused, held beside the reopened editor with its fix. */
-  const [rowRefusal, setRowRefusal] = useState<{ id: number; refusal: SheetRefusal } | null>(null)
+  const [rowRefusal, setRowRefusal] = useState<{ id: number; message: string; fix?: StripRefusal['fix']; stale?: boolean } | null>(null)
   /* B7: one line where a row that left this list went; the next action clears it. */
   const [moved, setMoved] = useState<{ text: string; deskId: number; deskName: string } | null>(null)
   const [seenActions, setSeenActions] = useState(actionCount)
@@ -150,6 +157,11 @@ export function InputSheet({
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: ['audio-patch', eventId] })
     await queryClient.invalidateQueries({ queryKey: ['rental-summary', eventId] })
+  }
+  /** A refused drop: the numbers it was planned from are old. */
+  const refreshRefused = async (error: Error) => {
+    if (error instanceof ApiError && error.status === 409) await invalidate()
+    throw error
   }
   const updateChannel = useMutation({
     mutationFn: ({ id, data }: { id: number; data: Parameters<typeof updateInputChannel>[2] }) => updateInputChannel(eventId, id, data),
@@ -191,8 +203,7 @@ export function InputSheet({
   /** What saving this draft has to ask: the rows in the way of a changed number, strip or desk (Slice 50). */
   const questionFor = (channel: InputChannel, draft: ChannelDraft): MoveQuestion | null => {
     const target = consoles.find((candidate) => candidate.id === draft.console_id)
-    const placed = draft.channel_number === channel.channel_number && draft.strip_pool === poolOf(channel) && draft.console_id === channel.console_id
-    if (!target || placed) return null
+    if (!target || samePlace(channel, draft)) return null
     const w = stripWidth(modelOf(target), { width: draft.width, mixer_behavior: channel.mixer_behavior })
     return moveQuestion(laneOn(target, draft.strip_pool), { id: channel.id, name: draft.channel_name || 'this channel', w }, draft.channel_number)
   }
@@ -215,41 +226,38 @@ export function InputSheet({
     idOf: (channel) => channel.id,
     draftOf: draftOfChannel,
     canSave: (channel, draft) => questionFor(channel, draft) == null,
+    rebase: rebaseChannel,
     persist: (channel, draft) => {
       setRowRefusal(null)
-      updateChannel.mutate(
-        { id: channel.id, data: payloadOf(channel, draft) },
-        {
-          // A refused save reopens the row with what was typed, the refusal and its fix
-          // beside it — the editor closed optimistically, and the planner's work must not.
-          onError: async (error) => {
-            const body = error instanceof ApiError ? (error.body as StripRefusal | undefined) : undefined
-            const fix = body?.fix
-            // The list changed under the question: read it again, then ask again.
-            if (body?.stale) await invalidate()
-            editor.reopen(channel, draft, body?.stale)
-            setRowRefusal({
-              id: channel.id,
-              refusal: {
-                message: error.message,
-                fix: fix
-                  ? {
-                      label: `Use ${fixLabel(fix, draft, (() => { const target = consoles.find((candidate) => candidate.id === draft.console_id); return target ? modelOf(target) : undefined })())}`,
-                      apply: () => editor.setDraft({ ...draft, channel_number: fix.number, strip_pool: fix.pool }),
-                    }
-                  : undefined,
-              },
-            })
-          },
-        },
-      )
+      // On the promise and not in `mutate`'s options, which a save that follows replaces.
+      updateChannel.mutateAsync({ id: channel.id, data: payloadOf(channel, draft) }).catch(async (error: Error) => {
+        // A refused save reopens the row with what was typed, the refusal and its fix
+        // beside it — the editor closed optimistically, and the planner's work must not.
+        // A 409 means the list is not what the plan was made from: read it, then ask again.
+        const body = error instanceof ApiError && error.status === 409 ? (error.body as StripRefusal) : undefined
+        if (body) await invalidate()
+        editor.reopen(channel, draft, body != null)
+        const typed = !samePlace(channel, draft) || draft.width !== channel.width
+        setRowRefusal({ id: channel.id, stale: body?.stale || !typed, message: body && !typed ? LIST_CHANGED : error.message, fix: typed ? body?.fix : undefined })
+      })
     },
   })
+  const fixOf = (fix: StripRefusal['fix'], draft: ChannelDraft): SheetRefusal['fix'] => {
+    if (!fix) return undefined
+    const target = consoles.find((candidate) => candidate.id === draft.console_id)
+    return {
+      label: `Use ${fixLabel(fix, draft, target && modelOf(target))}`,
+      apply: () => {
+        setRowRefusal(null)
+        setPlace({ channel_number: fix.number, strip_pool: fix.pool })
+      },
+    }
+  }
 
   /* A row with no desk cannot be saved without one (decided in review). */
   const saveRow = () => {
     if (editor.draft && editor.draft.console_id == null && editor.openId != null) {
-      setRowRefusal({ id: editor.openId, refusal: { message: 'Pick the desk this channel is on.' } })
+      setRowRefusal({ id: editor.openId, message: 'Pick the desk this channel is on.' })
       return
     }
     editor.save()
@@ -257,8 +265,8 @@ export function InputSheet({
   const openChannel = editor.openId == null ? undefined : ordered.find((channel) => channel.id === editor.openId)
   const question = editor.held && openChannel && editor.draft ? questionFor(openChannel, editor.draft) : null
   const acceptMoves = () => {
-    const to = new Map(question?.moves.map((move) => [move.id, move.number]))
-    editor.proceed((channel) => ({ ...channel, channel_number: to.get(channel.id) ?? channel.channel_number }))
+    setRowRefusal(null)
+    editor.proceed()
   }
   /** A change to where the row sits withdraws the question about where it sat. */
   const setPlace = (patch: Partial<ChannelDraft>) => {
@@ -269,7 +277,7 @@ export function InputSheet({
   const { containerRef, drag, start } = useRowDrag({
     laneOf: (id) => {
       const channel = channels.find((candidate) => candidate.id === id)
-      return desk && channel && laneOn(desk.console, poolOf(channel))
+      return desk && channel && !updateChannel.isPending ? laneOn(desk.console, poolOf(channel)) : undefined
     },
     onDrop: (id, { to, plan }) => {
       const channel = channels.find((candidate) => candidate.id === id)
@@ -278,7 +286,7 @@ export function InputSheet({
       setMoved(null)
       setRowRefusal(null)
       if (plan.over) return editor.reopen(channel, draft, true)
-      return updateChannel.mutateAsync({ id, data: payloadOf(channel, draft) })
+      return updateChannel.mutateAsync({ id, data: payloadOf(channel, draft) }).catch(refreshRefused)
     },
   })
   const dragged = drag && channels.find((channel) => channel.id === drag.id)
@@ -409,7 +417,7 @@ export function InputSheet({
                         asking={question != null}
                         notice={
                           <>
-                            {rowRefusal?.id === channel.id && <RefusalNotice refusal={rowRefusal.refusal} />}
+                            {rowRefusal?.id === channel.id && (rowRefusal.stale || !question) && <RefusalNotice refusal={{ message: rowRefusal.message, fix: fixOf(rowRefusal.fix, editor.draft) }} />}
                             {question && <CascadePrompt question={question} onAccept={acceptMoves} onBack={editor.release} />}
                             <EditorRouteNotes
                               channel={channel}
@@ -540,9 +548,9 @@ export function InputSheet({
         onOpenRig={onOpenRig}
       />
 
-      {(updateChannel.error ?? removeChannel.error ?? setCableItem.error ?? removeCable.error) && (
+      {((rowRefusal ? null : updateChannel.error) ?? removeChannel.error ?? setCableItem.error ?? removeCable.error) && (
         <p className="px-3 pb-2 text-xs text-red-400">
-          {(updateChannel.error ?? removeChannel.error ?? setCableItem.error ?? removeCable.error)?.message}
+          {((rowRefusal ? null : updateChannel.error) ?? removeChannel.error ?? setCableItem.error ?? removeCable.error)?.message}
         </p>
       )}
 

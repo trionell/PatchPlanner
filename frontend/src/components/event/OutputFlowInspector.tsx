@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Copy } from 'lucide-react'
 import { createAudioOutput, deleteAudioOutput, updateAudioOutput } from '../../api/audioPatch'
 import { moveQuestion, outputLane } from '../../lib/cascade'
+import { ApiError } from '../../api/client'
 import { useReferenceData } from '../../hooks/useReferenceData'
 import { duplicateOf, landsOn } from '../../lib/outputInspector'
 import { derivedOutputPortColor } from '../../lib/outputGraph'
@@ -96,7 +97,7 @@ export function OutputFlowInspector({
   const [confirmingDelete, setConfirmingDelete] = useState<number | null>(null)
   /* A taken number waiting for an answer (Slice 50), by output for the same reason. Bumping
      `reset` remounts the field, which is uncontrolled, on the number still stored. */
-  const [asking, setAsking] = useState<{ id: number; to: number } | null>(null)
+  const [asking, setAsking] = useState<{ id: number; to: number; deskId: number } | null>(null)
   const [reset, setReset] = useState(0)
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: ['rental-summary', eventId] })
@@ -105,6 +106,13 @@ export function OutputFlowInspector({
   const update = useMutation({
     mutationFn: ({ id, data }: { id: number; data: Parameters<typeof updateAudioOutput>[2] }) => updateAudioOutput(eventId, id, data),
     onSuccess: invalidate,
+    onError: async (error, { id, data }) => {
+      if (!(error instanceof ApiError) || error.status !== 409) return
+      // The list changed under the question: read it again, then ask again if it is still one.
+      await invalidate()
+      if (data.console_id != null) setAsking({ id, to: data.output_number, deskId: data.console_id })
+      setReset((count) => count + 1)
+    },
   })
   const create = useMutation({ mutationFn: (data: Omit<AudioPatchOutput, 'id'>) => createAudioOutput(eventId, data), onSuccess: invalidate })
   const remove = useMutation({ mutationFn: (id: number) => deleteAudioOutput(eventId, id), onSuccess: invalidate })
@@ -155,10 +163,12 @@ export function OutputFlowInspector({
   const color = derivedOutputPortColor('mixer', output.id, 0, { outputs, cables, devices })
   const portCount = output.width === 'stereo' ? 2 : 1
 
-  const placing = outputLane(outputs.filter((candidate) => candidate.console_id === output.console_id))
-  const questionOn = (to: number) =>
-    output.console_id == null ? null : moveQuestion(placing, { id: output.id, name: output.output_name || 'this output', w: 1 }, to)
-  const question = asking?.id === output.id ? questionOn(asking.to) : null
+  const questionOn = (to: number, deskId = output.console_id) => {
+    if (deskId == null || (to === output.output_number && deskId === output.console_id)) return null
+    const lane = outputLane(outputs.filter((candidate) => candidate.console_id === deskId))
+    return moveQuestion(lane, { id: output.id, name: output.output_name || 'this output', w: 1 }, to)
+  }
+  const question = asking?.id === output.id ? questionOn(asking.to, asking.deskId) : null
 
   const label = `${output.output_number}${output.output_name ? ` ${output.output_name}` : ''}`
 
@@ -186,7 +196,7 @@ export function OutputFlowInspector({
           <Input
             size={ctl}
             type="number"
-            defaultValue={output.output_number}
+            defaultValue={question && asking ? asking.to : output.output_number}
             disabled={readOnly}
             key={`${output.id}-number-${output.output_number}-${reset}`}
             // On blur, not per keystroke: typing "12" would otherwise save 1 and then
@@ -197,7 +207,7 @@ export function OutputFlowInspector({
                 setAsking(null)
                 return
               }
-              if (questionOn(next)) setAsking({ id: output.id, to: next })
+              if (questionOn(next)) setAsking({ id: output.id, to: next, deskId: output.console_id! })
               else saveOutput({ output_number: next })
             }}
           />
@@ -210,7 +220,7 @@ export function OutputFlowInspector({
             pending={update.isPending}
             onAccept={() => {
               setAsking(null)
-              saveOutput({ output_number: asking.to }, question.moves)
+              saveOutput({ output_number: asking.to, console_id: asking.deskId }, question.moves)
             }}
             onBack={() => {
               setAsking(null)
@@ -242,9 +252,16 @@ export function OutputFlowInspector({
           <Field label="Desk">
             <Select
               size={ctl}
-              value={output.console_id ?? ''}
+              value={(question && asking?.deskId) || (output.console_id ?? '')}
               disabled={readOnly}
-              onChange={(event) => saveOutput({ console_id: event.target.value ? Number(event.target.value) : undefined })}
+              onChange={(event) => {
+                const deskId = event.target.value ? Number(event.target.value) : undefined
+                if (deskId != null && questionOn(output.output_number, deskId)) setAsking({ id: output.id, to: output.output_number, deskId })
+                else {
+                  setAsking(null)
+                  saveOutput({ console_id: deskId })
+                }
+              }}
             >
               <option value="">No desk</option>
               {consoles.map((candidate) => (

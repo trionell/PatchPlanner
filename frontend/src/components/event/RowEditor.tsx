@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from 'react'
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { FieldStack } from '../ui/GearList'
@@ -61,8 +61,16 @@ interface RowEditorProps {
  * off the row above it rather than floating in the table.
  */
 export function RowEditor({ children, saveLabel, onSave, onCancel, onDelete, handoff, notice, asking = false, onKeyDown }: RowEditorProps) {
+  const rootRef = useRef<HTMLDivElement>(null)
+  /* The question takes the focused button with it when it goes, and the keys stop working
+     from outside this strip. */
+  const asked = useRef(false)
+  useEffect(() => {
+    if (asked.current && !asking && document.activeElement === document.body) rootRef.current?.querySelector('input')?.focus()
+    asked.current = asking
+  }, [asking])
   return (
-    <div className="-mx-1 flex flex-col gap-2" onKeyDown={onKeyDown}>
+    <div ref={rootRef} className="-mx-1 flex flex-col gap-2" onKeyDown={onKeyDown}>
       <div className="flex flex-wrap items-end gap-3 rounded-r-md border-l-2 border-amber-500 bg-amber-500/[0.05] px-3 py-2.5">
         {children}
 

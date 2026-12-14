@@ -4,7 +4,7 @@ import { deleteAudioOutput, deleteOutputCable, setFedBy, updateAudioOutput, upda
 import { fedByKey, fedByLabel, fedByOptions, fedBySource } from '../../lib/fedBy'
 import { deskModelOf } from '../../hooks/useDeskModels'
 import { ApiError } from '../../api/client'
-import { moveQuestion, outputLane, type MoveQuestion } from '../../lib/cascade'
+import { LIST_CHANGED, moveQuestion, outputLane, type MoveQuestion } from '../../lib/cascade'
 import { deskLabel } from '../../lib/deskStrips'
 import { cn } from '../../lib/utils'
 import { useReferenceData } from '../../hooks/useReferenceData'
@@ -92,6 +92,9 @@ interface OutputSheetProps {
   channels: InputChannel[]
 }
 
+const samePlace = (output: AudioPatchOutput, draft: Pick<OutputDraft, 'output_number' | 'console_id'>) =>
+  draft.output_number === output.output_number && draft.console_id === output.console_id
+
 /**
  * The output patch sheet — the mirror of `InputSheet`, reading outward from the
  * desk instead of inward to it (Slice 23 US2).
@@ -132,7 +135,7 @@ export function OutputSheet({
     await queryClient.invalidateQueries({ queryKey: ['rental-summary', eventId] })
   }
   const [moved, setMoved] = useState<{ text: string; deskId: number; deskName: string } | null>(null)
-  const [rowRefusal, setRowRefusal] = useState<{ id: number; message: string } | null>(null)
+  const [rowRefusal, setRowRefusal] = useState<{ id: number; message: string; stale?: boolean } | null>(null)
   const [seenActions, setSeenActions] = useState(actionCount)
   if (seenActions !== actionCount) {
     setSeenActions(actionCount)
@@ -178,7 +181,7 @@ export function OutputSheet({
 
   /** What saving this draft has to ask: the outputs in the way of a changed number or desk (Slice 50). */
   const questionFor = (output: AudioPatchOutput, draft: Pick<OutputDraft, 'output_number' | 'output_name' | 'console_id'>): MoveQuestion | null => {
-    if (draft.console_id == null || (draft.output_number === output.output_number && draft.console_id === output.console_id)) return null
+    if (draft.console_id == null || samePlace(output, draft)) return null
     const lane = outputLane(allOutputs.filter((candidate) => candidate.console_id === draft.console_id))
     return moveQuestion(lane, { id: output.id, name: draft.output_name || 'this output', w: 1 }, draft.output_number)
   }
@@ -198,23 +201,25 @@ export function OutputSheet({
     idOf: (output) => output.id,
     draftOf,
     canSave: (output, draft) => questionFor(output, draft) == null,
+    // Another row's save can renumber this one while it is open.
+    rebase: (draft, base, live) => (samePlace(base, draft) ? { ...draft, output_number: live.output_number, console_id: live.console_id } : draft),
     persist: (output, draft) => {
       setRowRefusal(null)
       const { fed_by, ...fields } = draft
       const changed = fed_by !== fedByKey(routes, output.id) && draft.console_id === output.console_id
       // Fed by is a route, saved after the row: the server reads the output's width to
       // know whether a side applies, so the row's new width has to be there first.
-      saveOutput.mutate(
-        { id: output.id, payload: { ...output, ...fields, moves: questionFor(output, draft)?.moves } },
-        {
-          onSuccess: () => changed && fedBy.mutate({ id: output.id, key: fed_by }),
-          // As on the inputs sheet: what was typed comes back with the refusal beside it.
-          onError: async (error) => {
-            const stale = error instanceof ApiError && (error.body as StripRefusal | undefined)?.stale
-            if (stale) await invalidate()
-            editor.reopen(output, draft, stale)
-            setRowRefusal({ id: output.id, message: error.message })
-          },
+      // On the promise and not in `mutate`'s options, which a save that follows replaces.
+      saveOutput.mutateAsync({ id: output.id, payload: { ...output, ...fields, moves: questionFor(output, draft)?.moves } }).then(
+        () => changed && fedBy.mutate({ id: output.id, key: fed_by }),
+        // As on the inputs sheet: what was typed comes back with the refusal beside it, and
+        // a 409 reads the list again before asking.
+        async (error: Error) => {
+          const body = error instanceof ApiError && error.status === 409 ? (error.body as StripRefusal) : undefined
+          if (body) await invalidate()
+          editor.reopen(output, draft, body != null)
+          const typed = !samePlace(output, draft)
+          setRowRefusal({ id: output.id, stale: body?.stale || !typed, message: body && !typed ? LIST_CHANGED : error.message })
         },
       )
     },
@@ -222,8 +227,8 @@ export function OutputSheet({
   const openOutput = editor.openId == null ? undefined : ordered.find((output) => output.id === editor.openId)
   const question = editor.held && openOutput && editor.draft ? questionFor(openOutput, editor.draft) : null
   const acceptMoves = () => {
-    const to = new Map(question?.moves.map((move) => [move.id, move.number]))
-    editor.proceed((output) => ({ ...output, output_number: to.get(output.id) ?? output.output_number }))
+    setRowRefusal(null)
+    editor.proceed()
   }
   /** A change to where the row sits withdraws the question about where it sat. */
   const setPlace = (patch: Partial<OutputDraft>) => {
@@ -232,14 +237,18 @@ export function OutputSheet({
   }
 
   const { containerRef, drag, start } = useRowDrag({
-    laneOf: () => (desk ? outputLane(outputs) : undefined),
+    laneOf: () => (desk && !saveOutput.isPending ? outputLane(outputs) : undefined),
     onDrop: (id, { to }) => {
       const output = outputs.find((candidate) => candidate.id === id)
       if (!output) return
       setMoved(null)
       setRowRefusal(null)
       const moves = questionFor(output, { ...draftOf(output), output_number: to })?.moves
-      return saveOutput.mutateAsync({ id, payload: { ...output, output_number: to, moves } })
+      return saveOutput.mutateAsync({ id, payload: { ...output, output_number: to, moves } }).catch(async (error: Error) => {
+        // The numbers the drop was planned from are old.
+        if (error instanceof ApiError && error.status === 409) await invalidate()
+        throw error
+      })
     },
   })
   /** Every number is in view and nothing is being edited, so a drop means what it shows. */
@@ -365,7 +374,7 @@ export function OutputSheet({
                         notice={
                           (rowRefusal?.id === output.id || question) && (
                             <div className="space-y-2">
-                              {rowRefusal?.id === output.id && <RefusalNotice refusal={{ message: rowRefusal.message }} />}
+                              {rowRefusal?.id === output.id && (rowRefusal.stale || !question) && <RefusalNotice refusal={{ message: rowRefusal.message }} />}
                               {question && <CascadePrompt question={question} onAccept={acceptMoves} onBack={editor.release} />}
                             </div>
                           )
@@ -478,9 +487,9 @@ export function OutputSheet({
         onOpenRig={onOpenRig}
       />
 
-      {(saveOutput.error ?? fedBy.error ?? removeOutput.error ?? setCableItem.error ?? removeCable.error) && (
+      {((rowRefusal ? null : saveOutput.error) ?? fedBy.error ?? removeOutput.error ?? setCableItem.error ?? removeCable.error) && (
         <p className="px-3 pb-2 text-xs text-red-400">
-          {(saveOutput.error ?? fedBy.error ?? removeOutput.error ?? setCableItem.error ?? removeCable.error)?.message}
+          {((rowRefusal ? null : saveOutput.error) ?? fedBy.error ?? removeOutput.error ?? setCableItem.error ?? removeCable.error)?.message}
         </p>
       )}
 

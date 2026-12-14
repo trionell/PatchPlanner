@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { createInputCable, createInputChannel, deleteInputCable, updateInputChannel } from '../../api/audioPatch'
 import { ApiError } from '../../api/client'
 import { deskModelOf } from '../../hooks/useDeskModels'
-import { channelLane, moveQuestion } from '../../lib/cascade'
+import { channelLane, LIST_CHANGED, moveQuestion } from '../../lib/cascade'
 import { deskLabel, poolOf, stripLabel, stripWidth } from '../../lib/deskStrips'
 import { auxJackCount, localJackCount } from '../../lib/inputGraph'
 import { computeRoutingSave, resolveChannelRouting, type ChannelRouting, type JackPanel, type JackPanelKind } from '../../lib/mobileChannelList'
@@ -78,12 +78,16 @@ export function MobileChannelEditSheet({
   /* Required (Slice 47): a channel is always on a desk, and a save cannot take it off. */
   const [consoleId, setConsoleId] = useState<number | undefined>(channel ? channel.console_id : deskId)
   const [pool, setPool] = useState<StripPool>(channel?.strip_pool ?? 'channel')
-  const [number, setNumber] = useState(channel?.channel_number ?? 0)
+  /* Null until typed: an untouched number follows the list, which another save can change. */
+  const [typedNumber, setNumber] = useState<number | null>(null)
+  const number = typedNumber ?? channel?.channel_number ?? 0
   const [fix, setFix] = useState<StripRefusal['fix']>()
   const desk = consoles.find((candidate) => candidate.id === consoleId)
   const hasAux = desk ? deskModelOf(models, desk).aux_in > 0 : false
   const [saving, setSaving] = useState(false)
   const [asking, setAsking] = useState(false)
+  /* The last refusal was about the list having changed, which the question does not say. */
+  const [stale, setStale] = useState(false)
   const savedPool: StripPool = hasAux ? pool : 'channel'
 
   /* What a taken number asks. A new channel has no number to ask about: the server picks one. */
@@ -175,11 +179,13 @@ export function MobileChannelEditSheet({
       setError(err instanceof Error ? err.message : 'Failed to save channel.')
       if (err instanceof ApiError) {
         const refusal = err.body as StripRefusal | undefined
+        const moved = channel && (typedNumber != null || savedPool !== poolOf(channel) || consoleId !== channel.console_id)
         setFix(refusal?.fix)
-        // The list changed under the question: read it again, then ask again.
-        if (refusal?.stale) {
+        setStale(refusal?.stale || !moved)
+        // The list is not what the plan was made from: read it again, then ask again.
+        if (err.status === 409 && channel) {
           await queryClient.invalidateQueries({ queryKey: ['audio-patch', eventId] })
-          setFix(undefined)
+          if (!moved) setError(LIST_CHANGED)
           setAsking(true)
         }
       }
@@ -201,7 +207,7 @@ export function MobileChannelEditSheet({
         )
       }
     >
-      {error && (
+      {error && !(asking && question && !stale) && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-red-800 bg-red-950/50 px-3 py-2 text-sm text-red-300">
           {error}
           {fix && (

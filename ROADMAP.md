@@ -78,6 +78,7 @@ Planned 2026-10-17/18. Built in order, each on its own branch: **47 → 48 → 4
   (recording to the LV1 laptop or the X32/M32 card, the recorder as an input source). Table
   views per mix type and a canvas.
 - **Slice 49 — Console showfile export** (`openspec/changes/archive/2026-10-18-console-showfile-export`). **✅ Merged to main 2026-10-18** on the user's call. The `.scn` loads in M32-Edit once its path has no Swedish letter (every exported name is now ASCII). Still not checked: an `.emo` loaded in LV1 17.3, and the LV1 recorder device. Open from it: D9 (aux sockets), and the export unlinking aux 7–8. Needs 47
+- **Slice 50 — Channel cascade** (`openspec/changes/channel-cascade`). **Delivered 2026-12-14 on `050-channel-cascade`, awaiting the user's decision to merge.** Saving a channel or output on a taken number asks inside the open row, then moves the rows between. Desktop sheets reorder by dragging, with no confirm; the phone sheets get a number field; the Flow rail's Out and Desk fields ask too. The other rows always keep their order, so a number stays empty where an X32 · M32 stereo pair needs an odd start, and passing a pair on a full desk is offered each time, never done unasked. The client plans (`lib/cascade.ts`) and the server checks the result. A changed number can no longer create a duplicate on any desk, Generic and outputs included. Needs 47
   and 48. Writes an X32/M32 `.scn` and an LV1 17.3 `.emo` from built-in templates; the format
   research is in that change's `design.md`.
 
