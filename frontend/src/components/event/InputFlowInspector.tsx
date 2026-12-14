@@ -6,6 +6,7 @@ import { useReferenceData } from '../../hooks/useReferenceData'
 import { derivedSourceColor, sourcePorts, type PortRef } from '../../lib/inputGraph'
 import { buildInputChannelFlow } from '../../lib/inputSignalFlow'
 import { toOptionalNumber } from '../../lib/utils'
+import { moveToPlace, type SourceMove } from '../../lib/sourceOrder'
 import { vocabularyTint } from '../../lib/vocabularyTint'
 import type { Console, InputCable, InputChannel, InputDevice, InputSource, InventoryItem, StageMulti, Stagebox } from '../../types'
 import { Button } from '../ui/Button'
@@ -39,6 +40,7 @@ interface FlowInspectorProps {
   itemLabelById: Map<number, string>
   onClose: () => void
   onChanged: () => Promise<void>
+  onMoveSource: (move: SourceMove) => void
   readOnly?: boolean
 }
 
@@ -74,6 +76,7 @@ export function FlowInspector({
   itemLabelById,
   onClose,
   onChanged,
+  onMoveSource,
   readOnly = false,
 }: FlowInspectorProps) {
   const queryClient = useQueryClient()
@@ -154,6 +157,18 @@ export function FlowInspector({
               }}
             />
 
+            <Field label="Order">
+              <OrderInput
+                key={source.id}
+                place={sources.indexOf(source) + 1}
+                count={sources.length}
+                disabled={readOnly}
+                onPlace={(place) => {
+                  const move = moveToPlace(sources, source.id, place)
+                  if (move) onMoveSource(move)
+                }}
+              />
+            </Field>
             <Field label="Kind">
               <Select size={ctl} value={source.kind} disabled={readOnly} onChange={(event) => saveSource({ kind: event.target.value as InputSource['kind'] })}>
                 <option value="mic">Mic</option>
@@ -335,6 +350,40 @@ function describe(
 }
 
 
+/**
+ * The source's place in the Sources panel: what dragging it does, for the keyboard and the
+ * phone. It writes when the field is left or on Enter, and Esc puts the place back.
+ */
+export function OrderInput({ place, count, disabled, onPlace }: { place: number; count: number; disabled?: boolean; onPlace: (place: number) => void }) {
+  const ctl = useInspectorControlSize()
+  const [text, setText] = useState<string | null>(null)
+  const commit = () => {
+    const next = Number(text)
+    if (text && Number.isInteger(next)) onPlace(next)
+    setText(null)
+  }
+  return (
+    <span className="flex items-center gap-2 text-[11px] text-zinc-500">
+      <Input
+        size={ctl}
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={count}
+        className={ctl === 'sm' ? 'h-7 w-14 font-mono' : 'w-20 font-mono'}
+        disabled={disabled}
+        value={text ?? place}
+        onChange={(event) => setText(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') commit()
+          if (event.key === 'Escape') setText(null)
+        }}
+      />
+      of {count}
+    </span>
+  )
+}
 
 /**
  * Where this source actually lands — the question the whole graph exists to answer,

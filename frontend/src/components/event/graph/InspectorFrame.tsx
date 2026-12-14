@@ -57,7 +57,8 @@ export function InspectorFrame({
           </>
         }
       >
-        {children}
+        {/* The sheet's body is a flex column too: a long inspector scrolls, its fields keep their height. */}
+        <div className="contents [&>*]:shrink-0">{children}</div>
       </Sheet>
     )
   }

@@ -127,6 +127,15 @@ the finger that meant to pan scrolls the rail instead — so Slice 37 removed th
 and the counter with it. The rail stays *consolidated* (one node listing every source,
 not a card each: 32 cards is ~1,700 px of lane); what went is the cap, not the rail.
 
+**The Sources rail can be reordered by dragging**, as a sheet can
+([patterns.md](patterns.md) §2). The grip is `RowGrip` at the rail's pitch
+(`SOURCE_GRIP`): 14 px wide, the full height of the row, between the tape and the
+name. A source has no number, so nothing is previewed but the place: the held row is
+`bg-amber-500/10` and a bare 2 px amber line (`SOURCE_DROP_LINE`) lies on the rule
+where it lands, with no label, since a label would cover a name. The line is absent
+where a drop does nothing. A stereo source is one row and one grip. A restricted role
+and a phone get no grip, and the name takes the space.
+
 **Ports are never truncated.** The mockup ends a long list with `⋯ N more`; the
 reporter overruled it. A planner has to see every jack, so boxes grow and the
 canvas scrolls. `MoreRow` and `visiblePorts` were deleted rather than left unused.
@@ -162,7 +171,7 @@ worse than saying nothing.
 
 | Export | Value |
 |---|---|
-| `InspectorRail` | `<aside>` · `flex w-60 shrink-0 flex-col gap-2.5 border-l border-zinc-800 p-2.5 overflow-y-auto` — a left border, not a card floating on the canvas. The canvas row sets its height and a long inspector scrolls inside it |
+| `InspectorRail` | `<aside>` · `flex w-60 shrink-0 flex-col gap-2.5 border-l border-zinc-800 p-2.5 overflow-y-auto` — a left border, not a card floating on the canvas. The canvas row sets its height and a long inspector scrolls inside it. `[&>*]:shrink-0`, in both forms, so a full column scrolls rather than squashing a field |
 | `InspectorHeader` | `flex items-center gap-1.5`: micro-label, a `pill` slot, close `X` at `h-3.5 w-3.5`, `ml-auto`, `aria-label="Close inspector"` |
 | `Field` | `<label>` · `grid grid-cols-[44px_minmax(0,1fr)] items-center gap-2` — label **beside** the control |
 | `Note` | `flex flex-col gap-1 rounded-[5px] border border-zinc-800 bg-zinc-950/60 p-1.5`, for things read rather than edited |
@@ -173,6 +182,10 @@ worse than saying nothing.
 `pill` is a slot rather than a string because each side puts something different in
 it — a source's kind, an output's type — both tinted by vocabulary the rail knows
 nothing about.
+
+A source's **Order** field sits under its name: `w-14` mono (`w-20` in a hand), then
+*of 8* in `text-zinc-500`. It does what dragging the row does, and it is the only way on
+a phone. A number past the end means last.
 
 The legend owns the **strokes**, the caller owns the **wording**: `cable` solid ·
 `network` dashed `6 3` · `unpatched` dashed `4 3` in `#71717a` · `phantom` the red

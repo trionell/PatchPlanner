@@ -1,3 +1,4 @@
+import type { SourceMove } from '../lib/sourceOrder'
 import type { AudioPatchOutput, AudioPatchResponse, Console, DeskMapping, DeskMix, DeskModel, DeskRoute, InputCable, InputChannel, InputDevice, InputSource, MixKind, OutputCable, OutputDevice, RowMove, Stagebox, StageMulti } from '../types'
 import { get, request } from './client'
 
@@ -63,6 +64,8 @@ export const updateInputSource = (eventId: number, sourceId: number, data: Omit<
   request<InputSource>(`/events/${eventId}/input-sources/${sourceId}`, { method: 'PATCH', body: JSON.stringify(data) })
 export const deleteInputSource = (eventId: number, sourceId: number) =>
   request<void>(`/events/${eventId}/input-sources/${sourceId}`, { method: 'DELETE' })
+export const moveInputSource = (eventId: number, { id, beforeId }: SourceMove) =>
+  request<void>(`/events/${eventId}/input-sources/${id}/move`, { method: 'POST', body: JSON.stringify({ before_id: beforeId }) })
 
 export const createInputDevice = (eventId: number, data: Omit<InputDevice, 'id' | 'event_id'>) =>
   request<InputDevice>(`/events/${eventId}/input-devices`, { method: 'POST', body: JSON.stringify(data) })

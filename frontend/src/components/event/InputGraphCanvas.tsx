@@ -5,6 +5,7 @@ import {
   createInputCable,
   createInputSource,
   deleteInputCable,
+  moveInputSource,
   updateConsole,
   updateInputCable,
   updateInputDevice,
@@ -29,6 +30,7 @@ import {
   type PortRef,
 } from '../../lib/inputGraph'
 import { useIsMobile } from '../../hooks/useIsMobile'
+import { useSourceDrag } from '../../hooks/useSourceDrag'
 import { usePlaneView } from '../../hooks/usePlaneView'
 import { usePinchZoom } from '../../hooks/usePinchZoom'
 import { fitScale } from '../../lib/canvasFit'
@@ -37,6 +39,7 @@ import { originShift, planeExtent, planeOrigin } from '../../lib/canvasPlane'
 import { stageboxPorts, stageMultiPorts } from '../../lib/outputGraph'
 import { orderChannels, poolCapacity, poolOf, poolUsage } from '../../lib/deskStrips'
 import { deskModelOf, useDeskModels } from '../../hooks/useDeskModels'
+import { applyMove, type SourceMove } from '../../lib/sourceOrder'
 import { matchesSearch } from '../../lib/patchSearch'
 import { itemLabel } from '../../lib/utils'
 import type { Console, DeskModel, InputCable, InputChannel, InputDevice, InputSource, InventoryItem, StageMulti, Stagebox } from '../../types'
@@ -52,12 +55,15 @@ import {
   NODE_CHROME,
   PHANTOM_BAR,
   PHANTOM_BAR_OFF,
+  SOURCE_DROP_LINE,
+  SOURCE_GRIP,
   SOURCE_ROW,
   SOURCE_ROW_HEIGHT,
   TAPE_NEUTRAL,
 } from './graph/tokens'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
+import { RowGrip } from '../ui/SheetTable'
 import { Select } from '../ui/Select'
 
 const portKey = (kind: PortRef['kind'], id: number, port: number, direction: 'in' | 'out') => `${kind}|${id}|${port}|${direction}`
@@ -106,7 +112,7 @@ interface NodeLayout {
  */
 export function InputGraphCanvas({
   eventId,
-  sources,
+  sources: savedSources,
   channels,
   devices,
   stageboxes,
@@ -260,6 +266,18 @@ export function InputGraphCanvas({
     onFitChange?.(fit)
   }, [fit, onFitChange])
 
+  const moveSourceMutation = useMutation({
+    mutationFn: (move: SourceMove) => moveInputSource(eventId, move),
+    onSuccess: onChanged,
+    onError: (reason) => {
+      setError(reason.message)
+      void onChanged()
+    },
+  })
+  // A move shows at once. It is laid over the saved order rather than stored, so a refused
+  // one puts the old order back by itself.
+  const pendingMove = moveSourceMutation.isPending ? moveSourceMutation.variables : null
+  const sources = useMemo(() => (pendingMove ? applyMove(savedSources, pendingMove) : savedSources), [savedSources, pendingMove])
   const portContext = { sources, channels, devices, stageboxes, stageMultis, consoles }
   const colorContext = { channels, devices, stageboxes, stageMultis, cables }
 
@@ -305,6 +323,10 @@ export function InputGraphCanvas({
       await onChanged()
     },
   })
+  function moveSource(move: SourceMove) {
+    setError(null)
+    moveSourceMutation.mutate(move)
+  }
   // The desk's channel rail. Both axes since Slice 37 — it used to be pinned to the
   // canvas's right edge, so an x would have been overwritten on the next render.
   const moveConsoleMutation = useMutation({
@@ -506,7 +528,7 @@ export function InputGraphCanvas({
       .filter((p): p is { id: number; d: string; hasItem: boolean; network: boolean; color: string | undefined } => p !== null)
     setPaths(next)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cables, layout, zoom, content])
+  }, [cables, layout, zoom, content, sources])
 
   /*
     Whether a node matches the search term — **one** predicate, used both to dim and to
@@ -1002,6 +1024,8 @@ export function InputGraphCanvas({
                     micLabel={micLabel}
                     selectedId={selection?.kind === 'source' ? selection.id : undefined}
                     onSelect={(source) => onTap(() => onSelectionChange({ kind: 'source', id: source.id }))()}
+                    // Reach and role, kept apart as in `startNodeDrag`.
+                    onMove={!spatial ? undefined : readOnly ? undefined : moveSource}
                     onAdd={readOnly ? undefined : () => addSourceMutation.mutate()}
                   />
                 )
@@ -1182,6 +1206,7 @@ export function InputGraphCanvas({
           itemLabelById={itemLabelById}
           onClose={() => onSelectionChange(null)}
           onChanged={onChanged}
+          onMoveSource={moveSource}
           readOnly={readOnly}
         />
       )}
@@ -1367,11 +1392,10 @@ function wiringFor(
  * Since Slice 37 the rail does **not** scroll inside itself — see the note at its own
  * body. It is a node on a plane, as tall as its contents.
  *
- * The mockup's "drag to reorder" hint in the footer is deliberately not reproduced:
- * sources are not drag-reorderable and this slice does not add it, so the hint would
- * be a lie (research.md R10).
+ * With `onMove` each row has a grip, and a line marks where a held one lands. The order is
+ * the event's own; the inspector's Order field does the same without a drag.
  */
-function SourcesNode({ x, y, sources, cables, pendingPort, onPortClick, onPortPointerDown, registerPort, colorContext, search = '', micLabel, selectedId, onSelect, onAdd }: {
+export function SourcesNode({ x, y, sources, cables, pendingPort, onPortClick, onPortPointerDown, registerPort, colorContext, search = '', micLabel, selectedId, onSelect, onMove, onAdd }: {
   x: number
   y: number
   sources: InputSource[]
@@ -1386,10 +1410,13 @@ function SourcesNode({ x, y, sources, cables, pendingPort, onPortClick, onPortPo
   micLabel: (source: InputSource) => string
   selectedId?: number
   onSelect?: (source: InputSource) => void
+  /** Given: the rows can be dragged to another place. */
+  onMove?: (move: SourceMove) => void
   /** Adds a source, from the rail's own footer where the mockup puts it. */
   onAdd?: () => void
 }) {
   const wiring = wiringFor(cables, pendingPort, colorContext, onPortClick, onPortPointerDown, registerPort)
+  const { containerRef, drag, start } = useSourceDrag(sources, onMove)
   return (
     <div
       className={`absolute ${NODE_CHROME} ${NODE_BORDER} overflow-hidden`}
@@ -1407,7 +1434,7 @@ function SourcesNode({ x, y, sources, cables, pendingPort, onPortClick, onPortPo
         has to be re-attached for a movement the plane could have expressed by panning. The
         rail is as tall as its contents and the plane scrolls (research.md R8).
       */}
-      <div>
+      <div ref={containerRef} className="relative">
         {sources.map((source) => (
           <SourceRow
             key={source.id}
@@ -1418,8 +1445,11 @@ function SourcesNode({ x, y, sources, cables, pendingPort, onPortClick, onPortPo
             selected={selectedId === source.id}
             modelLabel={micLabel(source)}
             onSelect={onSelect ? () => onSelect(source) : undefined}
+            held={drag?.id === source.id}
+            onGrip={onMove ? (event) => start(source.id, event) : undefined}
           />
         ))}
+        {drag?.line != null && <div className={SOURCE_DROP_LINE} style={{ top: drag.line }} />}
         {sources.length === 0 && <p className="px-1.5 py-1 text-[11px] text-zinc-600">No sources yet</p>}
       </div>
 
@@ -1448,7 +1478,7 @@ function SourcesNode({ x, y, sources, cables, pendingPort, onPortClick, onPortPo
  * Phantom power is a **red bar**, never a dot: every circle in this rail is a port
  * you can patch, so the indicator differs from one in both hue and shape.
  */
-function SourceRow({ source, wiring, colorContext, dimmed, selected, modelLabel, onSelect }: {
+function SourceRow({ source, wiring, colorContext, dimmed, selected, modelLabel, onSelect, held, onGrip }: {
   source: InputSource
   wiring: PortWiring
   colorContext: ColorContext
@@ -1456,6 +1486,9 @@ function SourceRow({ source, wiring, colorContext, dimmed, selected, modelLabel,
   selected?: boolean
   modelLabel: string
   onSelect?: () => void
+  /** This row is being dragged. */
+  held?: boolean
+  onGrip?: (event: ReactPointerEvent) => void
 }) {
   const ports = sourcePorts(source)
   const tape = derivedSourceColor(source, colorContext)
@@ -1477,10 +1510,12 @@ function SourceRow({ source, wiring, colorContext, dimmed, selected, modelLabel,
       // The height is set here rather than in the token, one slot per port, so a
       // stereo source is genuinely twice as tall and its two dots cannot overlap.
       style={{ height: ports.length * SOURCE_ROW_HEIGHT }}
-      className={`${SOURCE_ROW} transition-opacity ${dimmed ? 'opacity-30' : ''} ${selected ? 'bg-amber-500/10' : ''} last:border-b-0`}
+      data-source={source.id}
+      className={`group/row ${SOURCE_ROW} transition-opacity ${dimmed ? 'opacity-30' : ''} ${selected || held ? 'bg-amber-500/10' : ''} last:border-b-0`}
     >
       <span aria-hidden className="w-[3px] shrink-0 self-stretch" style={{ backgroundColor: tape ?? TAPE_NEUTRAL }} />
-      <button type="button" onClick={onSelect} className="flex min-w-0 flex-1 items-center gap-1.5 pl-1 text-left" title={source.name}>
+      {onGrip && <RowGrip lifted={held} className={SOURCE_GRIP} onPointerDown={onGrip} />}
+      <button type="button" onClick={onSelect} className={`flex min-w-0 flex-1 items-center gap-1.5 text-left ${onGrip ? '' : 'pl-1'}`} title={source.name}>
         <span className={`min-w-0 flex-1 truncate ${selected ? 'font-semibold text-zinc-50' : tape ? 'text-zinc-300' : 'text-zinc-400'}`}>
           {source.name}
         </span>
