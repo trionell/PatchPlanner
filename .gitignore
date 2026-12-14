@@ -14,3 +14,7 @@ __pycache__/
 # SQLite side files from opening a template
 *.emo-shm
 *.emo-wal
+
+# Local project files
+showfiles/
+screenshots/
