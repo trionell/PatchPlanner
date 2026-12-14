@@ -2,7 +2,7 @@
 
 ## What remains
 
-**Slices 0–43 and 46–50 are delivered.** This file is a per-slice record written
+**Slices 0–43 and 46–51 are delivered.** This file is a per-slice record written
 after delivery; everything below this section is history. One defect is open: D7.
 Slice 46 — the stage plot icon set redrawn by hand — is on
 `redraw-stage-plot-icons` and awaiting the user's decision to merge.
@@ -81,7 +81,7 @@ Planned 2026-10-17/18. Built in order, each on its own branch: **47 → 48 → 4
   and 48. Writes an X32/M32 `.scn` and an LV1 17.3 `.emo` from built-in templates; the format
   research is in that change's `design.md`.
 - **Slice 50 — Channel cascade** (`openspec/changes/archive/2026-12-14-channel-cascade`). **✅ Merged to main 2026-12-14.** Saving a channel or output on a taken number asks inside the open row, then moves the rows between. Desktop sheets reorder by dragging, with no confirm; the phone sheets get a number field; the Flow rail's Out and Desk fields ask too. The other rows always keep their order, so a number stays empty where an X32 · M32 stereo pair needs an odd start, and passing a pair on a full desk is offered each time, never done unasked. The client plans (`lib/cascade.ts`) and the server checks the result. A changed number can no longer create a duplicate on any desk, Generic and outputs included. Needs 47
-- **Slice 51 — Source order** (`openspec/changes/source-order`). On branch `051-source-order`, not merged. Sources on the Inputs flow graph can be reordered by dragging in the Sources panel, or by the inspector's Order field, which is also the phone's way. The order is stored for the event (migration 057) and the audio PDF follows it. Cables and channel numbers do not change.
+- **Slice 51 — Source order** (`openspec/changes/archive/2026-12-14-source-order`). **✅ Merged to main 2026-12-14.** Sources on the Inputs flow graph can be reordered by dragging in the Sources panel, or by the inspector's Order field, which is also the phone's way. The order is stored for the event (migration 057) and the audio PDF follows it. Cables and channel numbers do not change.
 
 ## Slice 46 — The stage plot icon set, redrawn by hand (spec: `stage-plot-icon-set`, OpenSpec)
 
