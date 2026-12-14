@@ -56,6 +56,7 @@ func (h AudioPatchHandler) Register(r chi.Router) {
 	r.Post("/input-sources", h.createInputSource)
 	r.Patch("/input-sources/{sourceID}", h.updateInputSource)
 	r.Delete("/input-sources/{sourceID}", h.deleteInputSource)
+	r.Post("/input-sources/{sourceID}/move", h.moveInputSource)
 	// Input devices (Processing zone gear, e.g. DI boxes — Slice 12)
 	r.Post("/input-devices", h.createInputDevice)
 	r.Patch("/input-devices/{deviceID}", h.updateInputDevice)
@@ -631,6 +632,47 @@ func (h AudioPatchHandler) updateInputSource(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	writeJSON(w, http.StatusOK, updated)
+}
+
+// moveInputSource puts a source before the one named in before_id, or last
+// without one. Naming the neighbour rather than sending the whole order keeps a
+// stale screen from undoing another planner's move.
+func (h AudioPatchHandler) moveInputSource(w http.ResponseWriter, r *http.Request) {
+	eventID, ok := parseID(w, chi.URLParam(r, "eventID"))
+	if !ok {
+		return
+	}
+	sourceID, ok := parseID(w, chi.URLParam(r, "sourceID"))
+	if !ok {
+		return
+	}
+	var payload struct {
+		BeforeID *int64 `json:"before_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json body")
+		return
+	}
+	if payload.BeforeID != nil && *payload.BeforeID == sourceID {
+		writeError(w, http.StatusBadRequest, "a source cannot be placed before itself")
+		return
+	}
+	placing.Lock()
+	defer placing.Unlock()
+	if !h.itemBelongsToEvent("input_sources", eventID, sourceID) {
+		writeError(w, http.StatusNotFound, "input source not found")
+		return
+	}
+	err := dbstore.MoveInputSource(h.DB, eventID, sourceID, payload.BeforeID)
+	if errors.Is(err, dbstore.ErrSourceGone) {
+		writeError(w, http.StatusConflict, "The list of sources changed. Nothing was moved.")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h AudioPatchHandler) deleteInputSource(w http.ResponseWriter, r *http.Request) {

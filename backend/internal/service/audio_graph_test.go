@@ -583,3 +583,20 @@ func TestDeskRailPutsAuxStripsLast(t *testing.T) {
 		t.Errorf("a rail with no aux strips has a run: %+v", plain.Run)
 	}
 }
+
+// The Sources rail prints in the planner's order, not by id, and each cable
+// still starts at its own source (source-order).
+func TestBuildInputGraphFollowsSourceOrder(t *testing.T) {
+	graph := buildInputGraph(audioGraphData{
+		sources:  []domain.InputSource{{ID: 5, Name: "Keys", Width: "stereo"}, {ID: 2, Name: "Kick", Width: "mono"}},
+		consoles: []domain.Console{{ID: 1, Name: "FOH", DeskModel: "x32", LocalInputCount: 32}},
+		inCables: []domain.InputCable{{FromKind: "source", FromID: 2, FromPort: 0, ToKind: "console_local", ToID: 1, ToPort: 0}},
+	})
+	rail, _ := graph.Node("source:0")
+	if len(rail.Outputs) != 3 || rail.Outputs[0].Label != "Keys L" || rail.Outputs[2].Label != "Kick" {
+		t.Fatalf("rail = %+v", rail.Outputs)
+	}
+	if len(graph.Edges) != 1 || graph.Edges[0].From.Port != 2 {
+		t.Errorf("edges = %+v, want Kick's cable on row 2", graph.Edges)
+	}
+}
