@@ -22,6 +22,12 @@ onto a taken one.
 - **THEN** the save is refused, saying a stereo channel starts on an odd number, and offers "Use 5–6"
   or the next free odd pair
 
+#### Scenario: Taken strip
+
+- **WHEN** a planner sets a channel to Aux 7, Aux 7 is Pausmusik L/R's, and there is room to move it
+- **THEN** the planner is asked, with "Aux 7 is Pausmusik L/R's.", and nothing is saved until they
+  accept
+
 #### Scenario: Width into a taken neighbour
 
 - **WHEN** a planner makes channel 3 of an M32 stereo and 4 is Snare btm's
