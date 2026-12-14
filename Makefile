@@ -1,10 +1,12 @@
 .PHONY: build sync-glyphs
 
+# CGO is off so the binary is all Go: with it on, the build machine's C toolchain links
+# its own startup code in, and that can need a newer CPU than the server has.
 build:
 	cd frontend && npm run build
 	rm -rf backend/cmd/dist
 	cp -r frontend/dist backend/cmd/dist
-	cd backend && go build -o patchplanner ./cmd
+	cd backend && CGO_ENABLED=0 go build -o patchplanner ./cmd
 
 # The stage plot's glyphs are one description with two renderers — the canvas
 # and the PDF. The frontend copy is canonical, because that is where a glyph is
