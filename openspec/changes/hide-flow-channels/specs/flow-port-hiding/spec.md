@@ -23,6 +23,18 @@ for channels and outputs on no desk SHALL NOT offer it.
 - **WHEN** a planner hides Out 5 on a device
 - **THEN** In 5 is still drawn
 
+### Requirement: The jack keys work in both reaches
+
+Each jack SHALL be one key. Shown, hidden and patched keys SHALL differ in shape and not only in colour.
+Arrow keys SHALL move between keys and Space SHALL toggle one. For a stage multi or a LOCAL panel the inspector SHALL say
+which graph the change is for. On a phone each key SHALL be at least 44 px tall and SHALL only take taps,
+so a drag scrolls the sheet.
+
+#### Scenario: On a phone
+
+- **WHEN** a planner taps a panel on a phone and taps key 7
+- **THEN** jack 7 is hidden, and dragging across the keys scrolls without hiding any
+
 ### Requirement: A patched jack is always drawn
 
 A jack with a cable on either side SHALL be drawn and SHALL NOT be hideable. Patching a hidden jack, from
@@ -54,7 +66,8 @@ The application SHALL NOT hide a jack by itself.
 
 Hidden jacks SHALL be the same for everyone on the event. Inputs and Outputs SHALL each keep their own. Someone
 who cannot edit the event SHALL see the count and the numbers as text, with no control, and the server SHALL
-refuse their change. Changing a box's jack count SHALL keep its hidden jacks, and jacks added SHALL be shown.
+refuse their change. Changing a box's jack count SHALL keep which jacks are hidden,
+including those a lower count leaves out until it is raised again. A jack the box never had before SHALL be shown.
 
 #### Scenario: A stage multi on both graphs
 
@@ -65,6 +78,7 @@ refuse their change. Changing a box's jack count SHALL keep its hidden jacks, an
 
 - **WHEN** a viewer selects a panel with jacks 5 to 8 hidden
 - **THEN** the inspector says 4 are hidden, names 5-8, and has no keys or buttons
+- **AND** on a panel with nothing hidden the inspector says nothing about hiding
 
 ### Requirement: The audio PDF leaves out the same jacks
 

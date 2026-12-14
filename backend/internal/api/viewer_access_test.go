@@ -42,6 +42,7 @@ func TestViewerBlockedAcrossHandlerFamilies(t *testing.T) {
 		path   string
 	}{
 		{"audio_patch: create stagebox", http.MethodPost, fmt.Sprintf("/events/%d/stageboxes", eventID)},
+		{"hidden_ports: hide a jack", http.MethodPost, fmt.Sprintf("/events/%d/hidden-ports", eventID)},
 		{"lighting: create fixture", http.MethodPost, fmt.Sprintf("/events/%d/lighting-rigs/1/fixtures", eventID)},
 		{"rental: put manual line", http.MethodPut, fmt.Sprintf("/events/%d/rentals/manual/1", eventID)},
 		{"stage_plots: create plot", http.MethodPost, fmt.Sprintf("/events/%d/stage-plots", eventID)},
