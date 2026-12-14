@@ -63,6 +63,10 @@ export const PORT_ROW_TEXT = 'text-zinc-300'
 export const SOURCE_ROW = 'flex items-center gap-1.5 border-b border-zinc-800/60 pr-1.5 text-[11px]'
 /** One port slot. A stereo row is two of these; a mono row is one. */
 export const SOURCE_ROW_HEIGHT = 20
+/** The sheet's grip at the rail's pitch: 14 px, the full height of the row, against the tape. */
+export const SOURCE_GRIP = '-mx-1 my-0 h-full w-3.5 shrink-0'
+/** Where a dragged source will land, over the rule between two rows. */
+export const SOURCE_DROP_LINE = 'pointer-events-none absolute inset-x-0 z-10 -mt-px h-0.5 bg-amber-500'
 
 /**
  * 48 V is a red bar, never a dot: every circle on this canvas is a port you can

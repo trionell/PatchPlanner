@@ -823,7 +823,8 @@ and positioning an element on a scale drawing. Both are a mouse's precision over
 picture, and both have a desk-shaped answer already.
 
 Dragging a sheet row is also left to the desk, and it needs no sentence on the phone,
-because nothing is lost there: the number field gives the same result.
+because nothing is lost there: the number field gives the same result. The same
+goes for a row of the Sources rail, whose inspector has an Order field.
 
 The line is the **gesture**, not the object and not the screen. Everything an
 element *is* — its name, its kind, its mic, its stand, its notes, its address — is

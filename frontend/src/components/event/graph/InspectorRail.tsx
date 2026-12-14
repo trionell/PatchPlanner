@@ -25,7 +25,7 @@ import { MICRO_LABEL, PHANTOM_BAR } from './tokens'
  * scrolls here rather than making the page taller.
  */
 export function InspectorRail({ children }: { children: ReactNode }) {
-  return <aside className="flex w-60 shrink-0 flex-col gap-2.5 border-l border-zinc-800 p-2.5 overflow-y-auto">{children}</aside>
+  return <aside className="flex w-60 shrink-0 flex-col gap-2.5 border-l border-zinc-800 p-2.5 overflow-y-auto [&>*]:shrink-0">{children}</aside>
 }
 
 /**
