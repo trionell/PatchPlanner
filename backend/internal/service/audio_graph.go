@@ -271,8 +271,7 @@ func buildInputGraph(data audioGraphData) FlowGraph {
 	graph := FlowGraph{Title: "Signal flow - inputs"}
 
 	// The Sources rail: one node standing for every source, output side only.
-	sources := append([]domain.InputSource(nil), data.sources...)
-	sort.SliceStable(sources, func(i, j int) bool { return sources[i].ID < sources[j].ID })
+	// data.sources is in the planner's order, and the rail follows it.
 	rail := FlowNode{
 		Key:   "source:0",
 		Title: "Sources",
@@ -281,7 +280,7 @@ func buildInputGraph(data audioGraphData) FlowGraph {
 		Y:     sourcesRailY,
 	}
 	phantom := 0
-	for _, source := range sources {
+	for _, source := range data.sources {
 		if source.PhantomPower {
 			phantom++
 		}
@@ -294,8 +293,8 @@ func buildInputGraph(data audioGraphData) FlowGraph {
 			})
 		}
 	}
-	rail.Footer = fmt.Sprintf("%s - %d with 48 V", plural(len(sources), "source", "sources"), phantom)
-	if len(sources) > 0 {
+	rail.Footer = fmt.Sprintf("%s - %d with 48 V", plural(len(data.sources), "source", "sources"), phantom)
+	if len(data.sources) > 0 {
 		graph.Nodes = append(graph.Nodes, rail)
 	}
 
@@ -792,10 +791,8 @@ func outputPortLabels(output domain.AudioPatchOutput) []portLabel {
 
 // sourcePortOffset is where a source's ports start within the Sources rail.
 func sourcePortOffset(sources []domain.InputSource, id int64) int {
-	ordered := append([]domain.InputSource(nil), sources...)
-	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].ID < ordered[j].ID })
 	offset := 0
-	for _, source := range ordered {
+	for _, source := range sources {
 		if source.ID == id {
 			return offset
 		}

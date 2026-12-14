@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/trionell/patchplanner/internal/domain"
 )
@@ -641,8 +642,10 @@ func scanOutputCable(row scanner) (domain.OutputCable, error) {
 
 const inputSourceColumns = `id, event_id, name, kind, mic_item_id, stand_item_id, phantom_power, connector_type, width, position_x, position_y`
 
+// ListInputSources returns an event's sources in the planner's order, which
+// every reader of the list follows.
 func ListInputSources(db *sql.DB, eventID int64) ([]domain.InputSource, error) {
-	rows, err := db.Query(`SELECT `+inputSourceColumns+` FROM input_sources WHERE event_id = ? ORDER BY id ASC`, eventID)
+	rows, err := db.Query(`SELECT `+inputSourceColumns+` FROM input_sources WHERE event_id = ? ORDER BY sort_order ASC, id ASC`, eventID)
 	if err != nil {
 		return nil, fmt.Errorf("list input sources: %w", err)
 	}
@@ -664,8 +667,8 @@ func GetInputSource(db *sql.DB, id int64) (domain.InputSource, error) {
 }
 
 func CreateInputSource(db *sql.DB, source domain.InputSource) (domain.InputSource, error) {
-	result, err := db.Exec(`INSERT INTO input_sources (event_id, name, kind, mic_item_id, stand_item_id, phantom_power, connector_type, width, position_x, position_y) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		source.EventID, source.Name, source.Kind, nullInt64(source.MicItemID), nullInt64(source.StandItemID), boolToInt(source.PhantomPower), source.ConnectorType, source.Width, source.PositionX, source.PositionY)
+	result, err := db.Exec(`INSERT INTO input_sources (event_id, name, kind, mic_item_id, stand_item_id, phantom_power, connector_type, width, position_x, position_y, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM input_sources WHERE event_id = ?))`,
+		source.EventID, source.Name, source.Kind, nullInt64(source.MicItemID), nullInt64(source.StandItemID), boolToInt(source.PhantomPower), source.ConnectorType, source.Width, source.PositionX, source.PositionY, source.EventID)
 	if err != nil {
 		return domain.InputSource{}, fmt.Errorf("create input source: %w", err)
 	}
@@ -680,6 +683,46 @@ func UpdateInputSource(db *sql.DB, id int64, source domain.InputSource) (domain.
 		return domain.InputSource{}, fmt.Errorf("update input source: %w", err)
 	}
 	return GetInputSource(db, id)
+}
+
+// ErrSourceGone is a move that names a source the event no longer has.
+var ErrSourceGone = errors.New("input source is gone")
+
+// MoveInputSource puts a source before another one, or last when beforeID is
+// nil, and renumbers the event's sources. The others keep their order.
+func MoveInputSource(db *sql.DB, eventID, id int64, beforeID *int64) error {
+	sources, err := ListInputSources(db, eventID)
+	if err != nil {
+		return err
+	}
+	order := make([]int64, 0, len(sources))
+	for _, source := range sources {
+		if source.ID != id {
+			order = append(order, source.ID)
+		}
+	}
+	if len(order) == len(sources) {
+		return ErrSourceGone
+	}
+	at := len(order)
+	if beforeID != nil {
+		if at = slices.Index(order, *beforeID); at < 0 {
+			return ErrSourceGone
+		}
+	}
+	order = slices.Insert(order, at, id)
+
+	tx, err := db.Begin()
+	if err != nil {
+		return fmt.Errorf("move input source: %w", err)
+	}
+	defer tx.Rollback()
+	for index, sourceID := range order {
+		if _, err := tx.Exec(`UPDATE input_sources SET sort_order = ? WHERE id = ?`, index+1, sourceID); err != nil {
+			return fmt.Errorf("move input source: %w", err)
+		}
+	}
+	return tx.Commit()
 }
 
 // DeleteInputSource deletes every input_cables row referencing this
