@@ -40,6 +40,7 @@ function emptyPatch(overrides: Partial<AudioPatchResponse> = {}): AudioPatchResp
     stage_multis: [],
     mixes: [],
     routes: [],
+    hidden_ports: [],
     input_sources: [],
     input_channels: [],
     input_devices: [],

@@ -6,11 +6,12 @@ import { moveQuestion, outputLane } from '../../lib/cascade'
 import { ApiError } from '../../api/client'
 import { useReferenceData } from '../../hooks/useReferenceData'
 import { duplicateOf, landsOn } from '../../lib/outputInspector'
+import { boxGroups, type PortBox } from '../../lib/hiddenPorts'
 import { derivedOutputPortColor } from '../../lib/outputGraph'
 import { vocabularyTint } from '../../lib/vocabularyTint'
 import { outputChainSegments } from '../../lib/patchSheet'
 import type { OutputFlowContext } from '../../lib/signalFlow'
-import type { AudioPatchOutput, Console, OutputCable, OutputDevice, StageMulti, RowMove, Stagebox } from '../../types'
+import type { AudioPatchOutput, Console, HiddenPort, OutputCable, OutputDevice, PortChange, StageMulti, RowMove, Stagebox } from '../../types'
 import { CascadePrompt } from './CascadePrompt'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
@@ -21,6 +22,7 @@ import { ColorSelect } from './ColorSelect'
 import { Field, Legend, Note, type LegendRow } from './graph/InspectorRail'
 import { useInspectorControlSize } from './graph/inspectorTier'
 import { InspectorFrame } from './graph/InspectorFrame'
+import { PortKeys } from './graph/PortKeys'
 
 /**
  * What the outputs canvas has selected (Slice 26, data-model.md §2).
@@ -50,6 +52,8 @@ interface OutputFlowInspectorProps {
   stageMultis: StageMulti[]
   devices: OutputDevice[]
   cables: OutputCable[]
+  hidden: HiddenPort[]
+  onHiddenChange: (change: PortChange) => void
   consoles: Console[]
   itemLabelById: Map<number, string>
   onSelectionChange: (selection: OutputFlowSelection | null) => void
@@ -78,6 +82,8 @@ export function OutputFlowInspector({
   stageMultis,
   devices,
   cables,
+  hidden,
+  onHiddenChange,
   consoles,
   itemLabelById,
   onSelectionChange,
@@ -143,9 +149,22 @@ export function OutputFlowInspector({
   }
 
   if (!output) {
+    const subject = selection.kind === 'output' ? null : selection
+    const ports: PortBox | null = subject && { graph: 'output', ...subject }
     return (
       <InspectorFrame heading={box!.heading} onClose={close}>
         <p className="text-sm font-semibold text-zinc-100">{box!.title}</p>
+        {subject && ports && (
+          <PortKeys
+            key={`${ports.kind}:${ports.id}`}
+            box={ports}
+            groups={boxGroups(ports, { stageboxes, stageMultis, devices, consoles }, cables, hidden)}
+            marks={hidden}
+            colorOf={(side, port) => derivedOutputPortColor(side === 'link' ? 'device_link' : subject.kind, subject.id, port, { outputs, cables, devices })}
+            onChange={onHiddenChange}
+            readOnly={readOnly}
+          />
+        )}
         <Note label="Edited in the Rig drawer">
           <span className="text-[11px] leading-snug text-zinc-400">
             Rig gear is declared once per event and shared by both audio tabs. Select an output to edit it here.

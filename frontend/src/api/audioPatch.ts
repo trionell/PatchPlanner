@@ -1,5 +1,5 @@
 import type { SourceMove } from '../lib/sourceOrder'
-import type { AudioPatchOutput, AudioPatchResponse, Console, DeskMapping, DeskMix, DeskModel, DeskRoute, InputCable, InputChannel, InputDevice, InputSource, MixKind, OutputCable, OutputDevice, RowMove, Stagebox, StageMulti } from '../types'
+import type { AudioPatchOutput, AudioPatchResponse, Console, DeskMapping, DeskMix, DeskModel, DeskRoute, InputCable, InputChannel, InputDevice, InputSource, MixKind, OutputCable, OutputDevice, PortChange, RowMove, Stagebox, StageMulti } from '../types'
 import { get, request } from './client'
 
 // Forwards TanStack Query's AbortSignal — this query is invalidated very
@@ -66,6 +66,9 @@ export const deleteInputSource = (eventId: number, sourceId: number) =>
   request<void>(`/events/${eventId}/input-sources/${sourceId}`, { method: 'DELETE' })
 export const moveInputSource = (eventId: number, { id, beforeId }: SourceMove) =>
   request<void>(`/events/${eventId}/input-sources/${id}/move`, { method: 'POST', body: JSON.stringify({ before_id: beforeId }) })
+
+export const setHiddenPorts = (eventId: number, change: PortChange) =>
+  request<void>(`/events/${eventId}/hidden-ports`, { method: 'POST', body: JSON.stringify(change) })
 
 export const createInputDevice = (eventId: number, data: Omit<InputDevice, 'id' | 'event_id'>) =>
   request<InputDevice>(`/events/${eventId}/input-devices`, { method: 'POST', body: JSON.stringify(data) })
