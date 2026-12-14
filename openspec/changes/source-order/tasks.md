@@ -16,5 +16,5 @@
 - [x] 3.1 `design/` edits
 - [x] 3.2 Gates and golangci-lint
 - [x] 3.3 Browser on a copy of the database: drag, Esc, outside, Order, phone, viewer, zoom; both sheets' drag again
-- [ ] 3.4 Independent review; fix what it finds
+- [x] 3.4 Independent review; fix what it finds
 - [x] 3.5 `ROADMAP.md`: Slice 51

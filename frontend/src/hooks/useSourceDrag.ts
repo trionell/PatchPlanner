@@ -17,7 +17,7 @@ const REACH = 24
  * The rows stay still and a line shows the place, as on the sheets. Rows are found by
  * `data-source` inside the container.
  */
-export function useSourceDrag(sources: { id: number }[], onMove?: (move: SourceMove) => void) {
+export function useSourceDrag(onMove?: (move: SourceMove) => void) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<SourceDrag | null>(null)
   const stopRef = useRef<(() => void) | null>(null)
@@ -37,7 +37,10 @@ export function useSourceDrag(sources: { id: number }[], onMove?: (move: SourceM
           return y < rect.top + rect.height / 2
         })
         const line = below < 0 ? rows.length : below
-        move = inside ? moveToLine(sources, id, line) : null
+        // The order is read from the rows the line is drawn between: the list can be
+        // refetched while a source is held, and a captured one would name another neighbour.
+        const order = rows.map((row) => ({ id: Number(row.dataset.source) }))
+        move = inside ? moveToLine(order, id, line) : null
         const last = rows[rows.length - 1]
         setDrag({ id, line: move ? (rows[line]?.offsetTop ?? last.offsetTop + last.offsetHeight) : null })
       },
