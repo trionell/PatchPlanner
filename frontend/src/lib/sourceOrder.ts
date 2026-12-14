@@ -26,6 +26,6 @@ export function moveToPlace(sources: { id: number }[], id: number, place: number
 /** The move that drops a source on the line above row `line`, or null on either side of itself. */
 export function moveToLine(sources: { id: number }[], id: number, line: number): SourceMove | null {
   const from = sources.findIndex((source) => source.id === id)
-  if (line === from || line === from + 1) return null
+  if (from < 0 || line === from || line === from + 1) return null
   return { id, beforeId: sources[line]?.id ?? null }
 }

@@ -16,6 +16,10 @@ describe('source order', () => {
     expect(moveToLine(list, 9, 2)).toBeNull()
   })
 
+  it('is no move when the held source was deleted', () => {
+    for (const line of [0, 1, 4]) expect(moveToLine(list, 1, line)).toBeNull()
+  })
+
   it('puts a source at exactly the place asked for', () => {
     for (const { id } of list)
       for (const place of [1, 2, 3, 4]) {

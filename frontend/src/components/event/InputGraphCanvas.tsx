@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useMutationState } from '@tanstack/react-query'
 import { Plus, Unplug } from 'lucide-react'
 import {
   createInputCable,
@@ -267,6 +267,9 @@ export function InputGraphCanvas({
   }, [fit, onFitChange])
 
   const moveSourceMutation = useMutation({
+    mutationKey: ['move-input-source', eventId],
+    // One at a time: a move names its neighbour, so the order they arrive in matters.
+    scope: { id: `move-input-source-${eventId}` },
     mutationFn: (move: SourceMove) => moveInputSource(eventId, move),
     onSuccess: onChanged,
     onError: (reason) => {
@@ -274,10 +277,13 @@ export function InputGraphCanvas({
       void onChanged()
     },
   })
-  // A move shows at once. It is laid over the saved order rather than stored, so a refused
+  // Moves show at once. They are laid over the saved order rather than stored, so a refused
   // one puts the old order back by itself.
-  const pendingMove = moveSourceMutation.isPending ? moveSourceMutation.variables : null
-  const sources = useMemo(() => (pendingMove ? applyMove(savedSources, pendingMove) : savedSources), [savedSources, pendingMove])
+  const pendingMoves = useMutationState({
+    filters: { mutationKey: ['move-input-source', eventId], status: 'pending' },
+    select: (mutation) => mutation.state.variables as SourceMove,
+  })
+  const sources = useMemo(() => pendingMoves.reduce(applyMove<InputSource>, savedSources), [savedSources, pendingMoves])
   const portContext = { sources, channels, devices, stageboxes, stageMultis, consoles }
   const colorContext = { channels, devices, stageboxes, stageMultis, cables }
 
@@ -1416,7 +1422,7 @@ export function SourcesNode({ x, y, sources, cables, pendingPort, onPortClick, o
   onAdd?: () => void
 }) {
   const wiring = wiringFor(cables, pendingPort, colorContext, onPortClick, onPortPointerDown, registerPort)
-  const { containerRef, drag, start } = useSourceDrag(sources, onMove)
+  const { containerRef, drag, start } = useSourceDrag(onMove)
   return (
     <div
       className={`absolute ${NODE_CHROME} ${NODE_BORDER} overflow-hidden`}
