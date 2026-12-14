@@ -4,15 +4,20 @@ import { createAudioOutput, createOutputCable, deleteOutputCable, setFedBy, upda
 import { fedByKey, fedByOptions, fedBySource } from '../../lib/fedBy'
 import { computeOutputRoutingSave, resolveOutputRouting, type OutputRouting } from '../../lib/mobileOutputList'
 import { deskModelOf } from '../../hooks/useDeskModels'
+import { ApiError } from '../../api/client'
+import { useScrollIntoView } from '../../hooks/useScrollIntoView'
+import { moveQuestion, outputLane } from '../../lib/cascade'
 import { deskLabel } from '../../lib/deskStrips'
 import { toOptionalNumber } from '../../lib/utils'
-import type { AudioPatchOutput, Console, DeskMix, DeskModel, DeskRoute, InputChannel, OutputCable, Stagebox } from '../../types'
+import type { AudioPatchOutput, Console, DeskMix, DeskModel, DeskRoute, InputChannel, OutputCable, Stagebox, StripRefusal } from '../../types'
+import { CascadePrompt } from '../event/CascadePrompt'
 import { ColorSelect } from '../event/ColorSelect'
 import { Button } from '../ui/Button'
 import { FieldStack } from '../ui/GearList'
 import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
 import { Sheet } from '../ui/Sheet'
+import { NumberInput } from './NumberInput'
 
 /** Output-side mirror of MobileChannelEditSheet — same fields, routing is a single mixer→stagebox hop (research.md R3/mobileOutputList.ts). */
 export function MobileOutputEditSheet({
@@ -71,22 +76,37 @@ export function MobileOutputEditSheet({
   const [fedBy, setFedByKey] = useState(initialFedBy)
   const fedByDesk = consoles.find((candidate) => candidate.id === consoleId)
   const [saving, setSaving] = useState(false)
+  const [number, setNumber] = useState(output?.output_number ?? 0)
+  const [asking, setAsking] = useState(false)
+
+  /* What a taken number asks (Slice 50). A new output gets the next number, which is free. */
+  const question =
+    !output || consoleId == null || (number === output.output_number && consoleId === output.console_id)
+      ? null
+      : moveQuestion(outputLane(outputs.filter((candidate) => candidate.console_id === consoleId)), { id: output.id, name: name || 'this output', w: 1 }, number)
+  const noticeRef = useScrollIntoView(asking && question != null)
 
   const selectedStagebox = stageboxes.find((sb) => sb.id === stageboxId)
 
-  async function handleSave() {
+  async function handleSave(accepted = false) {
     setError(null)
     if (consoleId == null) {
       setError('Pick the desk this output is on.')
       return
     }
+    if (question && !accepted) {
+      setAsking(true)
+      return
+    }
+    setAsking(false)
     setSaving(true)
     try {
       let outputId = output?.id
       if (output) {
         await updateAudioOutput(eventId, output.id, {
           event_id: eventId,
-          output_number: output.output_number,
+          output_number: number,
+          moves: question?.moves,
           output_name: name,
           output_type: output.output_type,
           color,
@@ -122,7 +142,7 @@ export function MobileOutputEditSheet({
       }
       const target = consoles.find((candidate) => candidate.id === consoleId)
       if (output && target && consoleId !== output.console_id) {
-        onMoved?.({ text: `${name || 'The output'} is now on ${deskLabel(target, deskModelOf(models, target))}, as ${output.output_number}.`, deskId: target.id, deskName: target.name || 'that desk' })
+        onMoved?.({ text: `${name || 'The output'} is now on ${deskLabel(target, deskModelOf(models, target))}, as ${number}.`, deskId: target.id, deskName: target.name || 'that desk' })
       }
       await queryClient.invalidateQueries({ queryKey: ['audio-patch', eventId] })
       await queryClient.invalidateQueries({ queryKey: ['rental-summary', eventId] })
@@ -130,6 +150,11 @@ export function MobileOutputEditSheet({
       onClose()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save output.')
+      // The list changed under the question: read it again, then ask again.
+      if (err instanceof ApiError && (err.body as StripRefusal | undefined)?.stale) {
+        await queryClient.invalidateQueries({ queryKey: ['audio-patch', eventId] })
+        setAsking(true)
+      }
     } finally {
       setSaving(false)
     }
@@ -142,20 +167,32 @@ export function MobileOutputEditSheet({
       title={output ? `Output ${output.output_number}` : 'Add output'}
       footer={
         readOnly ? undefined : (
-          <Button className="w-full" onClick={handleSave} disabled={saving || !name.trim()}>
+          <Button className="w-full" onClick={() => void handleSave()} disabled={saving || !name.trim()}>
             {saving ? 'Saving…' : 'Save output'}
           </Button>
         )
       }
     >
       {error && <div className="rounded-md border border-red-800 bg-red-950/50 px-3 py-2 text-sm text-red-300">{error}</div>}
+      {asking && question && (
+        <div ref={noticeRef}>
+          <CascadePrompt question={question} roomy pending={saving} onAccept={() => void handleSave(true)} onBack={() => setAsking(false)} />
+        </div>
+      )}
       {/* Inert rather than absent: the values are the point of opening it. */}
       <fieldset className="flex min-w-0 flex-col gap-3.5" disabled={readOnly}>
-      <FieldStack label="Output" width="full">
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Monitor 2" autoFocus />
-      </FieldStack>
+      <div className="flex gap-2.5">
+        {output && (
+          <FieldStack label="Out" width="count">
+            <NumberInput value={number} onChange={(next) => { setAsking(false); setNumber(next) }} />
+          </FieldStack>
+        )}
+        <FieldStack label="Output" width="grow">
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Monitor 2" autoFocus />
+        </FieldStack>
+      </div>
       <FieldStack label="Desk" width="full">
-        <Select value={consoleId ?? ''} onChange={(e) => setConsoleId(toOptionalNumber(e.target.value))}>
+        <Select value={consoleId ?? ''} onChange={(e) => { setAsking(false); setConsoleId(toOptionalNumber(e.target.value)) }}>
           {consoleId == null && <option value="">Pick a desk…</option>}
           {consoles.map((option) => (
             <option key={option.id} value={option.id}>

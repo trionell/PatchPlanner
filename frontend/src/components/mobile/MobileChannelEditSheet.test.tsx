@@ -83,4 +83,8 @@ describe('MobileChannelEditSheet · Into + Jack', () => {
     expect(html).toMatch(/<option value="1" selected="">Aux 2<\/option>/)
     expect(html).not.toContain('Mon local in')
   })
+
+  it('has the number beside the name when editing', () => {
+    expect(render([])).toMatch(/type="number"[^>]*value="20"/)
+  })
 })

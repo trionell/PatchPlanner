@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Copy } from 'lucide-react'
 import { createAudioOutput, deleteAudioOutput, updateAudioOutput } from '../../api/audioPatch'
+import { moveQuestion, outputLane } from '../../lib/cascade'
 import { useReferenceData } from '../../hooks/useReferenceData'
 import { duplicateOf, landsOn } from '../../lib/outputInspector'
 import { derivedOutputPortColor } from '../../lib/outputGraph'
 import { vocabularyTint } from '../../lib/vocabularyTint'
 import { outputChainSegments } from '../../lib/patchSheet'
 import type { OutputFlowContext } from '../../lib/signalFlow'
-import type { AudioPatchOutput, Console, OutputCable, OutputDevice, StageMulti, Stagebox } from '../../types'
+import type { AudioPatchOutput, Console, OutputCable, OutputDevice, StageMulti, RowMove, Stagebox } from '../../types'
+import { CascadePrompt } from './CascadePrompt'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Input } from '../ui/Input'
@@ -92,12 +94,16 @@ export function OutputFlowInspector({
   // vanish underneath it (see `orphaned` below), and an open confirm that silently
   // re-aims at a different output is the one outcome a confirm exists to prevent.
   const [confirmingDelete, setConfirmingDelete] = useState<number | null>(null)
+  /* A taken number waiting for an answer (Slice 50), by output for the same reason. Bumping
+     `reset` remounts the field, which is uncontrolled, on the number still stored. */
+  const [asking, setAsking] = useState<{ id: number; to: number } | null>(null)
+  const [reset, setReset] = useState(0)
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: ['rental-summary', eventId] })
     await onChanged()
   }
   const update = useMutation({
-    mutationFn: ({ id, data }: { id: number; data: Omit<AudioPatchOutput, 'id'> }) => updateAudioOutput(eventId, id, data),
+    mutationFn: ({ id, data }: { id: number; data: Parameters<typeof updateAudioOutput>[2] }) => updateAudioOutput(eventId, id, data),
     onSuccess: invalidate,
   })
   const create = useMutation({ mutationFn: (data: Omit<AudioPatchOutput, 'id'>) => createAudioOutput(eventId, data), onSuccess: invalidate })
@@ -120,12 +126,12 @@ export function OutputFlowInspector({
 
   const close = () => onSelectionChange(null)
 
-  const saveOutput = (patch: Partial<AudioPatchOutput>) => {
+  const saveOutput = (patch: Partial<AudioPatchOutput>, moves?: RowMove[]) => {
     if (!output) return
     // The whole row, because the route takes the whole row. `output` is read from the
     // live query on every render, so this is never more than one refetch stale — the
     // same shape the source rail's save uses.
-    update.mutate({ id: output.id, data: { ...output, ...patch } })
+    update.mutate({ id: output.id, data: { ...output, ...patch, moves } })
   }
 
   if (!output) {
@@ -148,6 +154,11 @@ export function OutputFlowInspector({
   const { landings, patched } = landsOn(chain)
   const color = derivedOutputPortColor('mixer', output.id, 0, { outputs, cables, devices })
   const portCount = output.width === 'stereo' ? 2 : 1
+
+  const placing = outputLane(outputs.filter((candidate) => candidate.console_id === output.console_id))
+  const questionOn = (to: number) =>
+    output.console_id == null ? null : moveQuestion(placing, { id: output.id, name: output.output_name || 'this output', w: 1 }, to)
+  const question = asking?.id === output.id ? questionOn(asking.to) : null
 
   const label = `${output.output_number}${output.output_name ? ` ${output.output_name}` : ''}`
 
@@ -177,15 +188,36 @@ export function OutputFlowInspector({
             type="number"
             defaultValue={output.output_number}
             disabled={readOnly}
-            key={`${output.id}-number`}
+            key={`${output.id}-number-${output.output_number}-${reset}`}
             // On blur, not per keystroke: typing "12" would otherwise save 1 and then
             // 12, and briefly renumber the row to a number someone else may hold.
             onBlur={(event) => {
               const next = Number(event.target.value)
-              if (Number.isFinite(next) && next > 0 && next !== output.output_number) saveOutput({ output_number: next })
+              if (!Number.isFinite(next) || next <= 0 || next === output.output_number) {
+                setAsking(null)
+                return
+              }
+              if (questionOn(next)) setAsking({ id: output.id, to: next })
+              else saveOutput({ output_number: next })
             }}
           />
         </Field>
+        {question && asking && (
+          <CascadePrompt
+            question={question}
+            stacked
+            roomy={!dense}
+            pending={update.isPending}
+            onAccept={() => {
+              setAsking(null)
+              saveOutput({ output_number: asking.to }, question.moves)
+            }}
+            onBack={() => {
+              setAsking(null)
+              setReset((count) => count + 1)
+            }}
+          />
+        )}
         <Field label="Type">
           <Select size={ctl} value={output.output_type} disabled={readOnly} onChange={(event) => saveOutput({ output_type: event.target.value })}>
             {options('output_types', output.output_type).map((value) => (

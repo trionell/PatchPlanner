@@ -72,6 +72,9 @@ sheet (the canvas has none), so a slot here would be an unused API.
 | `TapeBar` | `mr-1.5 inline-block h-3.5 w-[3px] rounded-sm align-middle`, colour or `#3f3f46` |
 | `Pill` | `inline-flex items-center rounded-full px-1.5 py-px text-[10px] font-medium` — caller supplies the tint |
 | `PhantomBar` | `h-[3px] w-2 rounded-sm bg-red-500 shadow-[0_0_5px_rgba(239,68,68,0.65)]` |
+| `RowGrip` | 16 px wide, inside the number cell before the number, never a column. `text-zinc-600`, `text-zinc-300` on row hover, `cursor-grab touch-none`. `aria-hidden`: the number field is the keyboard's way. Its space is kept when it is hidden for an open row or a filter |
+| `DropLine` | 2 px `bg-amber-500` laid over the row rule, so nothing moves, with a label `rounded-md border-amber-500 bg-zinc-900 text-[11px]` over the Chain column, so no name is covered |
+| `GapMarker` | `rounded-full border-zinc-700 bg-zinc-900 font-mono text-[10px] text-zinc-400`, flush right on the row rule. `border-amber-500 text-amber-300` when it is the target |
 
 The tape bar sits immediately before the name, not as a shadow on the number cell —
 that is where the tape is on the actual channel strip, so it reads as a property of

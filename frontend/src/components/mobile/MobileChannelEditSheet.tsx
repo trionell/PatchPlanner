@@ -3,17 +3,21 @@ import { useQueryClient } from '@tanstack/react-query'
 import { createInputCable, createInputChannel, deleteInputCable, updateInputChannel } from '../../api/audioPatch'
 import { ApiError } from '../../api/client'
 import { deskModelOf } from '../../hooks/useDeskModels'
-import { deskLabel, stripLabel } from '../../lib/deskStrips'
+import { channelLane, moveQuestion } from '../../lib/cascade'
+import { deskLabel, poolOf, stripLabel, stripWidth } from '../../lib/deskStrips'
 import { auxJackCount, localJackCount } from '../../lib/inputGraph'
 import { computeRoutingSave, resolveChannelRouting, type ChannelRouting, type JackPanel, type JackPanelKind } from '../../lib/mobileChannelList'
 import { toOptionalNumber } from '../../lib/utils'
 import type { Console, DeskModel, InputCable, InputChannel, InputSource, Stagebox, StripPool, StripRefusal } from '../../types'
+import { CascadePrompt } from '../event/CascadePrompt'
 import { ColorSelect } from '../event/ColorSelect'
 import { Button } from '../ui/Button'
 import { FieldStack } from '../ui/GearList'
 import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
 import { Sheet } from '../ui/Sheet'
+import { NumberInput } from './NumberInput'
+import { useScrollIntoView } from '../../hooks/useScrollIntoView'
 
 /**
  * On-site edit form for one audio input channel — name, color, notes, and
@@ -35,11 +39,14 @@ export function MobileChannelEditSheet({
   consoles,
   models,
   deskId,
+  channels = [],
   onMoved,
 }: {
   /** Called when a save moves the channel to another desk, with B7's line. */
   onMoved?: (line: { text: string; deskId: number; deskName: string }) => void
   eventId: number
+  /** Every desk's channels: who is in the way of a changed number (Slice 50). */
+  channels?: InputChannel[]
   consoles: Console[]
   models: DeskModel[]
   /** The desk a new channel is added to — the selected one (Slice 47). */
@@ -76,6 +83,17 @@ export function MobileChannelEditSheet({
   const desk = consoles.find((candidate) => candidate.id === consoleId)
   const hasAux = desk ? deskModelOf(models, desk).aux_in > 0 : false
   const [saving, setSaving] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const savedPool: StripPool = hasAux ? pool : 'channel'
+
+  /* What a taken number asks. A new channel has no number to ask about: the server picks one. */
+  const question = (() => {
+    if (!channel || !desk) return null
+    if (number === channel.channel_number && savedPool === poolOf(channel) && consoleId === channel.console_id) return null
+    const model = deskModelOf(models, desk)
+    const lane = channelLane(model, channels.filter((candidate) => candidate.console_id === desk.id), savedPool)
+    return moveQuestion(lane, { id: channel.id, name: name || 'this channel', w: stripWidth(model, channel) }, number)
+  })()
 
   // The chosen panel's jacks, labelled as the Jack field lists them.
   const jackCount = (() => {
@@ -88,13 +106,20 @@ export function MobileChannelEditSheet({
   const jackPrefix = panel?.kind === 'console_local' ? 'Local' : panel?.kind === 'console_aux' ? 'Aux' : 'In'
   const panelValue = panel ? `${panel.kind}:${panel.id}` : ''
 
-  async function handleSave() {
+  const noticeRef = useScrollIntoView(asking && question != null)
+
+  async function handleSave(accepted = false) {
     setError(null)
     setFix(undefined)
     if (consoleId == null) {
       setError('Pick the desk this channel is on.')
       return
     }
+    if (question && !accepted) {
+      setAsking(true)
+      return
+    }
+    setAsking(false)
     setSaving(true)
     try {
       let channelId = channel?.id
@@ -102,7 +127,8 @@ export function MobileChannelEditSheet({
       if (channel) {
         saved = await updateInputChannel(eventId, channel.id, {
           channel_number: number,
-          strip_pool: hasAux ? pool : 'channel',
+          moves: question?.moves,
+          strip_pool: savedPool,
           channel_name: name,
           color,
           // A desk change drops the old desk's routes on the server; otherwise they stay.
@@ -118,7 +144,7 @@ export function MobileChannelEditSheet({
         const created = await createInputChannel(eventId, {
           channel_number: 0,
           console_id: consoleId,
-          strip_pool: hasAux ? pool : 'channel',
+          strip_pool: savedPool,
           channel_name: name,
           color,
           width: 'mono',
@@ -147,7 +173,16 @@ export function MobileChannelEditSheet({
       // Sheet stays open, form values (React state) are untouched — the
       // user's edit is never silently discarded on a failed save (FR-017).
       setError(err instanceof Error ? err.message : 'Failed to save channel.')
-      if (err instanceof ApiError) setFix((err.body as StripRefusal | undefined)?.fix)
+      if (err instanceof ApiError) {
+        const refusal = err.body as StripRefusal | undefined
+        setFix(refusal?.fix)
+        // The list changed under the question: read it again, then ask again.
+        if (refusal?.stale) {
+          await queryClient.invalidateQueries({ queryKey: ['audio-patch', eventId] })
+          setFix(undefined)
+          setAsking(true)
+        }
+      }
     } finally {
       setSaving(false)
     }
@@ -160,7 +195,7 @@ export function MobileChannelEditSheet({
       title={channel ? `Channel ${channel.channel_number}` : 'Add channel'}
       footer={
         readOnly ? undefined : (
-          <Button className="w-full" onClick={handleSave} disabled={saving || !name.trim()}>
+          <Button className="w-full" onClick={() => void handleSave()} disabled={saving || !name.trim()}>
             {saving ? 'Saving…' : 'Save channel'}
           </Button>
         )
@@ -187,14 +222,26 @@ export function MobileChannelEditSheet({
           )}
         </div>
       )}
+      {asking && question && (
+        <div ref={noticeRef}>
+          <CascadePrompt question={question} roomy pending={saving} onAccept={() => void handleSave(true)} onBack={() => setAsking(false)} />
+        </div>
+      )}
       {/* Inert rather than absent: the values are the point of opening it. */}
       <fieldset className="flex min-w-0 flex-col gap-3.5" disabled={readOnly}>
-      <FieldStack label="Channel" width="full">
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Kick In" autoFocus />
-      </FieldStack>
+      <div className="flex gap-2.5">
+        {channel && (
+          <FieldStack label={savedPool === 'aux' ? 'Aux' : 'Ch'} width="count">
+            <NumberInput value={number} onChange={(next) => { setAsking(false); setNumber(next) }} />
+          </FieldStack>
+        )}
+        <FieldStack label="Channel" width="grow">
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Kick In" autoFocus />
+        </FieldStack>
+      </div>
       <div className="flex gap-2.5">
         <FieldStack label="Desk" width="grow">
-          <Select value={consoleId ?? ''} onChange={(e) => setConsoleId(toOptionalNumber(e.target.value))}>
+          <Select value={consoleId ?? ''} onChange={(e) => { setAsking(false); setConsoleId(toOptionalNumber(e.target.value)) }}>
             {consoleId == null && <option value="">Pick a desk…</option>}
             {consoles.map((option) => (
               <option key={option.id} value={option.id}>
@@ -205,7 +252,7 @@ export function MobileChannelEditSheet({
         </FieldStack>
         {hasAux && (
           <FieldStack label="Strip" width="short">
-            <Select value={pool} onChange={(e) => setPool(e.target.value as StripPool)}>
+            <Select value={pool} onChange={(e) => { setAsking(false); setPool(e.target.value as StripPool) }}>
               <option value="channel">Channel</option>
               <option value="aux">Aux in</option>
             </Select>
