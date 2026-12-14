@@ -4,10 +4,15 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"sync"
 
 	dbstore "github.com/trionell/patchplanner/internal/db"
 	"github.com/trionell/patchplanner/internal/domain"
 )
+
+// placing holds a row's collision check and its write together, so two saves
+// cannot both find the same number free. One process owns the database.
+var placing sync.Mutex
 
 const noDeskRefusal = "A channel is added to a desk, and this event has none yet. Add the desk in Rig first."
 

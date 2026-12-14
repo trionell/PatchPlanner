@@ -54,3 +54,16 @@ stays empty, and LV1 may push lower.
 - [The client could send an order-breaking plan] → Harmless: the server guarantees integrity, and order
   is a courtesy of the client.
 - [Moving a row back does not always undo a move] → Accepted by the user at approval; no undo.
+
+## Changed after review
+
+- **Every 409 reads the list again**, not only a `stale` one: a number can be free in the
+  client's list and taken on the server without any moves being sent.
+- **An untouched number follows the list.** The draft is re-read against the live row, so a
+  notes edit is never refused, or turned into a move, because someone else renumbered it.
+- **A refused save parks the row that was opened after it** and gives it back when the
+  refused row closes. Overwriting it lost what was typed there.
+- **"Asking" is derived.** The hook holds a save only while `canSave` still says no.
+- **One lock spans the check and the write** for channel and output saves, so two saves
+  cannot both find one number free.
+- **The Flow rail's Desk field asks too**, for the reason D8 gives for its Out field.

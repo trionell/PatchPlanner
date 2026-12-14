@@ -453,6 +453,8 @@ func (h AudioPatchHandler) createInputChannel(w http.ResponseWriter, r *http.Req
 	}
 	payload.EventID = eventID
 	defaultInputChannelWidthFields(&payload)
+	placing.Lock()
+	defer placing.Unlock()
 	if !h.validStereoEnums(w, payload) || !h.placeChannel(w, eventID, &payload, nil, nil) {
 		return
 	}
@@ -491,6 +493,8 @@ func (h AudioPatchHandler) updateInputChannel(w http.ResponseWriter, r *http.Req
 	if !h.validStereoEnums(w, payload) {
 		return
 	}
+	placing.Lock()
+	defer placing.Unlock()
 	existing, err := dbstore.GetInputChannel(h.DB, channelID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -1169,6 +1173,8 @@ func (h AudioPatchHandler) createOutput(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	payload.ConsoleID = &desk.ID
+	placing.Lock()
+	defer placing.Unlock()
 	created, err := dbstore.CreateAudioPatchOutput(h.DB, payload)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -1210,6 +1216,8 @@ func (h AudioPatchHandler) updateOutput(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	payload.ConsoleID = &desk.ID
+	placing.Lock()
+	defer placing.Unlock()
 	existing, err := dbstore.GetAudioPatchOutput(h.DB, outputID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())

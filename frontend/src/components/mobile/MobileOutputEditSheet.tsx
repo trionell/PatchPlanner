@@ -6,7 +6,7 @@ import { computeOutputRoutingSave, resolveOutputRouting, type OutputRouting } fr
 import { deskModelOf } from '../../hooks/useDeskModels'
 import { ApiError } from '../../api/client'
 import { useScrollIntoView } from '../../hooks/useScrollIntoView'
-import { moveQuestion, outputLane } from '../../lib/cascade'
+import { LIST_CHANGED, moveQuestion, outputLane } from '../../lib/cascade'
 import { deskLabel } from '../../lib/deskStrips'
 import { toOptionalNumber } from '../../lib/utils'
 import type { AudioPatchOutput, Console, DeskMix, DeskModel, DeskRoute, InputChannel, OutputCable, Stagebox, StripRefusal } from '../../types'
@@ -76,8 +76,12 @@ export function MobileOutputEditSheet({
   const [fedBy, setFedByKey] = useState(initialFedBy)
   const fedByDesk = consoles.find((candidate) => candidate.id === consoleId)
   const [saving, setSaving] = useState(false)
-  const [number, setNumber] = useState(output?.output_number ?? 0)
+  /* Null until typed: an untouched number follows the list, which another save can change. */
+  const [typedNumber, setNumber] = useState<number | null>(null)
+  const number = typedNumber ?? output?.output_number ?? 0
   const [asking, setAsking] = useState(false)
+  /* The last refusal was about the list having changed, which the question does not say. */
+  const [stale, setStale] = useState(false)
 
   /* What a taken number asks (Slice 50). A new output gets the next number, which is free. */
   const question =
@@ -150,9 +154,12 @@ export function MobileOutputEditSheet({
       onClose()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save output.')
-      // The list changed under the question: read it again, then ask again.
-      if (err instanceof ApiError && (err.body as StripRefusal | undefined)?.stale) {
+      // The list is not what the plan was made from: read it again, then ask again.
+      if (err instanceof ApiError && err.status === 409 && output) {
+        const moved = typedNumber != null || consoleId !== output.console_id
         await queryClient.invalidateQueries({ queryKey: ['audio-patch', eventId] })
+        setStale((err.body as StripRefusal | undefined)?.stale || !moved)
+        if (!moved) setError(LIST_CHANGED)
         setAsking(true)
       }
     } finally {
@@ -173,7 +180,7 @@ export function MobileOutputEditSheet({
         )
       }
     >
-      {error && <div className="rounded-md border border-red-800 bg-red-950/50 px-3 py-2 text-sm text-red-300">{error}</div>}
+      {error && !(asking && question && !stale) && <div className="rounded-md border border-red-800 bg-red-950/50 px-3 py-2 text-sm text-red-300">{error}</div>}
       {asking && question && (
         <div ref={noticeRef}>
           <CascadePrompt question={question} roomy pending={saving} onAccept={() => void handleSave(true)} onBack={() => setAsking(false)} />
