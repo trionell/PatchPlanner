@@ -89,6 +89,18 @@ export function drawnPorts(group: PortGroup): { port: number; gap: boolean }[] {
   return drawn
 }
 
+/**
+ * Whether a free jack is out of sight. A half-made cable must not hang on one: there would
+ * be nothing to click to cancel it, and finishing it would patch a jack nobody can see.
+ */
+export function isPortHidden(graph: PortBox['graph'], port: { kind: string; id: number; port: number; direction: 'in' | 'out' }, marks: HiddenPort[]): boolean {
+  const link = port.kind === 'device_link'
+  const side: PortSide = link ? 'link' : port.kind === 'device' ? port.direction : 'both'
+  return marks.some(
+    (mark) => mark.graph === graph && mark.kind === (link ? 'device' : port.kind) && mark.ref_id === port.id && mark.side === side && mark.port === port.port,
+  )
+}
+
 /** What a panel's footer says about its hidden jacks; undefined when there are none. */
 export function hiddenSummary(groups: PortGroup[]): { count: number; all: boolean } | undefined {
   const count = groups.reduce((sum, group) => sum + group.hidden.size, 0)

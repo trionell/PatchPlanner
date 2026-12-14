@@ -91,8 +91,7 @@ func showCabledPorts(tx *sql.Tx, graph, fromKind string, fromID int64, fromPort 
 	return clearHiddenPort(tx, to)
 }
 
-// clearHiddenPortsOf forgets a deleted box's marks: SQLite can give its id to
-// the next box made.
+// clearHiddenPortsOf forgets a deleted box's marks, as its cables are.
 func clearHiddenPortsOf(tx *sql.Tx, graph, kind string, id int64) error {
 	if _, err := tx.Exec(`DELETE FROM hidden_flow_ports WHERE graph = ? AND kind = ? AND ref_id = ?`, graph, kind, id); err != nil {
 		return fmt.Errorf("clear hidden ports of %s %d: %w", kind, id, err)

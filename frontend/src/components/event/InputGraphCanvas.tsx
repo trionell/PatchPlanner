@@ -33,7 +33,7 @@ import { useIsMobile } from '../../hooks/useIsMobile'
 import { useSourceDrag } from '../../hooks/useSourceDrag'
 import { usePlaneView } from '../../hooks/usePlaneView'
 import { usePortHiding } from '../../hooks/usePortHiding'
-import { deviceGroups, drawnPorts, hiddenSummary, portGroup } from '../../lib/hiddenPorts'
+import { deviceGroups, drawnPorts, hiddenSummary, isPortHidden, portGroup } from '../../lib/hiddenPorts'
 import { usePinchZoom } from '../../hooks/usePinchZoom'
 import { fitScale } from '../../lib/canvasFit'
 import { firstMatch, focusOffset } from '../../lib/canvasFocus'
@@ -293,6 +293,8 @@ export function InputGraphCanvas({
   const colorContext = { channels, devices, stageboxes, stageMultis, cables }
 
   const { hidden, changeHidden } = usePortHiding(eventId, hiddenPorts, { onChanged, onError: setError })
+  // A jack hidden with a cable half made from it, here or by another planner, drops the cable.
+  if (pendingPort && isPortHidden('input', pendingPort, hidden)) setPendingPort(null)
 
   const createCableMutation = useMutation({
     mutationFn: (data: Omit<InputCable, 'id' | 'event_id'>) => createInputCable(eventId, data),

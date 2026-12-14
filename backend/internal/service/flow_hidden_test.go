@@ -1,8 +1,11 @@
 package service
 
 import (
+	"bytes"
 	"reflect"
 	"testing"
+
+	"github.com/go-pdf/fpdf"
 
 	"github.com/trionell/patchplanner/internal/domain"
 )
@@ -106,5 +109,24 @@ func TestABoxWithEveryJackHiddenIsStillDrawn(t *testing.T) {
 	layout, _ := LayoutAndRouteFlow(graph, 250, 150)
 	if len(layout.Boxes) != 1 || layout.Boxes[0].H != nodeHeaderMM+nodeFooterMM {
 		t.Errorf("boxes = %+v", layout.Boxes)
+	}
+}
+
+func TestAGapIsRuledOnPaper(t *testing.T) {
+	lines := func(gap bool) int {
+		node := FlowNode{Key: "stagebox:1", Title: "SB", Inputs: []FlowPort{{Label: "In 1"}, {Label: "In 9", Gap: gap}}, Outputs: []FlowPort{{Label: "Out 1"}, {Label: "Out 9", Gap: gap}}}
+		pdf := fpdf.New("P", "mm", "A4", "")
+		pdf.SetCompression(false)
+		pdf.AddPage()
+		w, h := nodeSize(node, 1)
+		drawFlowNode(pdf, func(s string) string { return s }, NodeBox{Node: node, X: 20, Y: 20, W: w, H: h}, 0, 0)
+		var out bytes.Buffer
+		if err := pdf.Output(&out); err != nil {
+			t.Fatal(err)
+		}
+		return bytes.Count(out.Bytes(), []byte(" l S"))
+	}
+	if got := lines(true) - lines(false); got != 2 {
+		t.Errorf("a gap adds %d lines, want one on each half", got)
 	}
 }
