@@ -437,3 +437,45 @@ type Console struct {
 	AuxInputPositionX float64 `json:"aux_input_position_x"`
 	AuxInputPositionY float64 `json:"aux_input_position_y"`
 }
+
+// HiddenPort is one jack a planner has hidden on a flow graph (Slice 52). It is
+// drawn all the same while a cable reaches it.
+type HiddenPort struct {
+	// Graph is GraphInput or GraphOutput. A box on both keeps a set for each.
+	Graph string `json:"graph"`
+	// Kind and RefID name the box as the cables do.
+	Kind  string `json:"kind"`
+	RefID int64  `json:"ref_id"`
+	// Side is PortBoth for a pass-through, whose in and out are one jack.
+	Side string `json:"side"`
+	Port int    `json:"port"`
+}
+
+const (
+	GraphInput  = "input"
+	GraphOutput = "output"
+
+	PortBoth = "both"
+	PortIn   = "in"
+	PortOut  = "out"
+	PortLink = "link"
+)
+
+// HideableSides is which sides of a box have jacks to hide on a graph, or nil
+// for a box that offers none.
+func HideableSides(graph, kind string) []string {
+	switch kind {
+	case "stagebox", "stage_multi", "console_local":
+		return []string{PortBoth}
+	case "console_aux":
+		if graph == GraphInput {
+			return []string{PortBoth}
+		}
+	case "device":
+		if graph == GraphOutput {
+			return []string{PortIn, PortOut, PortLink}
+		}
+		return []string{PortIn, PortOut}
+	}
+	return nil
+}
