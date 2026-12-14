@@ -17,9 +17,20 @@ func DesklessStripRows(db *sql.DB, eventID int64) ([]domain.StripRow, error) {
 	return stripRows(db, `WHERE event_id = ? AND console_id IS NULL`, eventID)
 }
 
+// DeskOutputRows lists a desk's outputs in the same shape. An output takes one
+// number whatever its width, so each is a mono row.
+func DeskOutputRows(db *sql.DB, consoleID int64) ([]domain.StripRow, error) {
+	return scanStripRows(db, `SELECT id, output_number, 'mono', '', 'channel', COALESCE(output_name, '')
+		FROM audio_patch_outputs WHERE console_id = ? ORDER BY output_number, id`, consoleID)
+}
+
 func stripRows(db *sql.DB, where string, arg int64) ([]domain.StripRow, error) {
-	rows, err := db.Query(`SELECT id, channel_number, width, mixer_behavior, strip_pool, COALESCE(channel_name, '')
+	return scanStripRows(db, `SELECT id, channel_number, width, mixer_behavior, strip_pool, COALESCE(channel_name, '')
 		FROM input_channels `+where+` ORDER BY channel_number, id`, arg)
+}
+
+func scanStripRows(db *sql.DB, query string, arg int64) ([]domain.StripRow, error) {
+	rows, err := db.Query(query, arg)
 	if err != nil {
 		return nil, fmt.Errorf("strip rows: %w", err)
 	}

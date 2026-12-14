@@ -229,6 +229,11 @@ func TestEveryRowIsOnADesk(t *testing.T) {
 	}
 	kick.ChannelName = "Kick in"
 	kick.ConsoleID = nil
+	// Coming onto the desk is a change of place, and 5 is Snare's there (Slice 50).
+	if status, raw := doJSON(t, http.MethodPatch, fmt.Sprintf("%s/%d", f.channels, kick.ID), kick); status != http.StatusConflict || !strings.Contains(string(raw), "Ch 5 is Snare's.") {
+		t.Errorf("deskless row onto a taken number: %d %s", status, raw)
+	}
+	kick.ChannelNumber = 6
 	if status, raw := doJSON(t, http.MethodPatch, fmt.Sprintf("%s/%d", f.channels, kick.ID), kick); status != http.StatusOK {
 		// One desk left: a save without a desk repairs onto it.
 		t.Errorf("saving a deskless row on a one-desk event: %d %s", status, raw)

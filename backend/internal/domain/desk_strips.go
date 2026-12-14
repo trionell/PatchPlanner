@@ -26,6 +26,9 @@ type StripFix struct {
 type StripRefusal struct {
 	Message string    `json:"error"`
 	Fix     *StripFix `json:"fix,omitempty"`
+	// Stale says the moves sent with the save no longer hold against the list
+	// as it is now, so the question has to be asked again (Slice 50).
+	Stale bool `json:"stale,omitempty"`
 }
 
 func (r *StripRefusal) Error() string { return r.Message }
@@ -171,6 +174,87 @@ func CheckStrip(deskName string, model DeskModel, row StripRow, others []StripRo
 			}
 			return &StripRefusal{Message: fmt.Sprintf("%s is %s.", StripLabel(row.Pool, row.Number+s, 1), whose), Fix: fix(row.Number)}
 		}
+	}
+	return nil
+}
+
+// StripMove is one other row making room for a saved one (Slice 50). From is
+// where the planner saw it, so a list that changed meanwhile is caught.
+type StripMove struct {
+	ID     int64 `json:"id"`
+	From   int   `json:"from"`
+	Number int   `json:"number"`
+}
+
+// StaleRefusal is what a save whose moves no longer hold is told.
+func StaleRefusal() *StripRefusal {
+	return &StripRefusal{Message: "The list changed while you were deciding. Nothing was saved.", Stale: true}
+}
+
+// ApplyMoves returns a desk's rows with the moves made, or a refusal. It checks
+// the result and not how it was worked out: every moved row is in the saved
+// row's pool, is still where the planner saw it, stays on a strip the model
+// has, and shares no strip it did not share before.
+func ApplyMoves(model DeskModel, row StripRow, others []StripRow, moves []StripMove) ([]StripRow, *StripRefusal) {
+	if len(moves) == 0 {
+		return others, nil
+	}
+	index := map[int64]int{}
+	for i, other := range others {
+		if other.ID != row.ID && other.Pool == row.Pool {
+			index[other.ID] = i
+		}
+	}
+	after := append([]StripRow(nil), others...)
+	moved := map[int64]bool{}
+	for _, move := range moves {
+		i, ok := index[move.ID]
+		if !ok || moved[move.ID] || others[i].Number != move.From {
+			return nil, StaleRefusal()
+		}
+		moved[move.ID] = true
+		after[i].Number = move.Number
+	}
+
+	width := func(r StripRow) int { return model.StripWidth(r.Width, r.MixerBehavior) }
+	overlap := func(a, b StripRow) bool {
+		return a.Number < b.Number+width(b) && b.Number < a.Number+width(a)
+	}
+	capacity := model.PoolCapacity(row.Pool, 0)
+	for id := range moved {
+		i := index[id]
+		last := after[i].Number + width(after[i]) - 1
+		if after[i].Number < 1 || model.Engine != EngineGeneric && last > capacity ||
+			model.Engine == EngineX32 && width(after[i]) == 2 && after[i].Number%2 == 0 {
+			return nil, StaleRefusal()
+		}
+		if overlap(after[i], row) {
+			return nil, StaleRefusal()
+		}
+		for _, j := range index {
+			if j != i && overlap(after[i], after[j]) && !overlap(others[i], others[j]) {
+				return nil, StaleRefusal()
+			}
+		}
+	}
+	return after, nil
+}
+
+// CheckTaken refuses a row put on a number another row holds. CheckStrip does
+// this for a real model; Generic desks and outputs, which have no last number
+// and no odd start, get this check alone (Slice 50). label is "Ch" or "Out".
+func CheckTaken(model DeskModel, label string, row StripRow, others []StripRow) *StripRefusal {
+	taken := occupancy(model, row.Pool, others, row.ID)
+	for s := 0; s < model.StripWidth(row.Width, row.MixerBehavior); s++ {
+		other, ok := taken[row.Number+s]
+		if !ok {
+			continue
+		}
+		whose := "an unnamed row's"
+		if other.Name != "" {
+			whose = other.Name + "'s"
+		}
+		return &StripRefusal{Message: fmt.Sprintf("%s %d is %s.", label, row.Number+s, whose)}
 	}
 	return nil
 }
