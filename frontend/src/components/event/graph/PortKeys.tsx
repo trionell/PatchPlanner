@@ -12,6 +12,9 @@ const ONE: Record<PortSide, string> = { both: 'Jack', in: 'In', out: 'Out', link
 /** Keys a row: most stageboxes are laid out in eights, and six is what 44 px leaves a phone. */
 const ACROSS = { desk: 8, hand: 6 }
 
+/** How finely a drag is followed, in px: well under a key's width and height. */
+const SWEEP_STEP = 8
+
 interface Sweep {
   side: PortSide
   hidden: boolean
@@ -90,6 +93,12 @@ export function PortKeys({
     if (isMobile || event.pointerType === 'touch' || event.button !== 0 || group.patched.has(port)) return
     stopRef.current?.()
     const current: Sweep = { side: group.side, hidden: !group.hidden.has(port), ports: new Set([port]) }
+    let x = event.clientX
+    let y = event.clientY
+    const portAt = (left: number, top: number): number | undefined => {
+      const key = document.elementFromPoint(left, top)?.closest<HTMLElement>('[data-port-key-side]')
+      return key && rootRef.current?.contains(key) && key.dataset.portKeySide === group.side ? Number(key.dataset.portNumber) : undefined
+    }
     const listeners = new AbortController()
     const options = { signal: listeners.signal }
     const end = () => {
@@ -102,11 +111,17 @@ export function PortKeys({
       'pointermove',
       (move) => {
         if (move.pointerId !== event.pointerId) return
-        const key = document.elementFromPoint(move.clientX, move.clientY)?.closest<HTMLElement>('[data-port-key-side]')
-        if (!key || !rootRef.current?.contains(key) || key.dataset.portKeySide !== group.side) return
-        const over = Number(key.dataset.portNumber)
-        if (group.patched.has(over) || current.ports.has(over)) return
-        current.ports.add(over)
+        // Every key on the way, not only the one each event lands on: a quick drag
+        // reports positions further apart than a key is wide.
+        const steps = Math.ceil(Math.hypot(move.clientX - x, move.clientY - y) / SWEEP_STEP)
+        const before = current.ports.size
+        for (let step = 1; step <= steps; step++) {
+          const over = portAt(x + ((move.clientX - x) * step) / steps, y + ((move.clientY - y) * step) / steps)
+          if (over !== undefined && !group.patched.has(over)) current.ports.add(over)
+        }
+        x = move.clientX
+        y = move.clientY
+        if (current.ports.size === before) return
         swept.current = true
         setSweep({ ...current, ports: new Set(current.ports) })
       },

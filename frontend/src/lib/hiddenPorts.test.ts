@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HiddenPort, OutputDevice, PortChange, PortSide } from '../types'
-import { applyPortChange, deviceGroups, drawnPorts, hiddenSummary, portGroup, portSpans } from './hiddenPorts'
+import { applyPortChange, deviceGroups, drawnPorts, hiddenSummary, isPortHidden, portGroup, portSpans } from './hiddenPorts'
 
 const mark = (port: number, side: PortSide = 'both', kind: HiddenPort['kind'] = 'stagebox', graph: HiddenPort['graph'] = 'input'): HiddenPort => ({ graph, kind, ref_id: 1, side, port })
 const cable = (from_kind: string, from_id: number, from_port: number, to_kind: string, to_id: number, to_port: number) => ({ from_kind, from_id, from_port, to_kind, to_id, to_port })
@@ -60,6 +60,18 @@ describe('applyPortChange', () => {
     expect(once).toEqual([other, mark(1), mark(2)])
     expect(applyPortChange(once, change(true, 1, 2))).toEqual(once)
     expect(applyPortChange(once, change(false, 1))).toEqual([other, mark(2)])
+  })
+})
+
+describe('isPortHidden', () => {
+  it('knows a jack by its side and its graph', () => {
+    const port = (kind: string, direction: 'in' | 'out') => ({ kind, id: 1, port: 2, direction })
+    expect(isPortHidden('input', port('stagebox', 'in'), [mark(2)])).toBe(true)
+    expect(isPortHidden('input', port('stagebox', 'out'), [mark(2)])).toBe(true)
+    expect(isPortHidden('output', port('stagebox', 'out'), [mark(2)])).toBe(false)
+    expect(isPortHidden('output', port('device', 'in'), [mark(2, 'out', 'device', 'output')])).toBe(false)
+    expect(isPortHidden('output', port('device_link', 'out'), [mark(2, 'link', 'device', 'output')])).toBe(true)
+    expect(isPortHidden('output', port('device', 'out'), [mark(2, 'link', 'device', 'output')])).toBe(false)
   })
 })
 

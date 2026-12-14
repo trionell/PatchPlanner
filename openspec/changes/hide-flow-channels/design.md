@@ -32,9 +32,14 @@ cables' ends. Layout, routing and drawing keep working on a box of N ports.
 one takes itself back. They are sent one at a time.
 
 **D6. Marks past a box's jack count are kept** and ignored, so lowering a count in the Rig drawer and raising
-it again changes nothing. Deleting a box deletes its marks, because SQLite can give its id to a new box.
+it again changes nothing. Deleting a box deletes its marks, as it does its cables.
 
 ## Risks / Trade-offs
 
 - [The footer is 22 px and a row 18, so hiding one jack makes a panel 4 px taller] → accepted in the mockup.
 - [Showing jacks again can cover a panel placed close below] → accepted by the user; it is dragged clear.
+
+## Changed after review
+
+- **A half-made cable is dropped when its jack is hidden.** There was nothing left to click to cancel it.
+- **A drag across the keys follows the whole path**, not only where each pointer event lands. A quick one skipped keys.

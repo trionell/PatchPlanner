@@ -24,7 +24,7 @@ import { useSelectedDesk } from '../../hooks/useSelectedDesk'
 import { deskLabel } from '../../lib/deskStrips'
 import { usePlaneView } from '../../hooks/usePlaneView'
 import { usePortHiding } from '../../hooks/usePortHiding'
-import { deviceGroups, drawnPorts, hiddenSummary, portGroup } from '../../lib/hiddenPorts'
+import { deviceGroups, drawnPorts, hiddenSummary, isPortHidden, portGroup } from '../../lib/hiddenPorts'
 import { usePinchZoom } from '../../hooks/usePinchZoom'
 import { fitScale } from '../../lib/canvasFit'
 import { firstMatch, focusOffset } from '../../lib/canvasFocus'
@@ -763,6 +763,8 @@ function OutputGraphCanvas({
   const portContext = { outputs, stageboxes, stageMultis, devices, consoles }
 
   const { hidden, changeHidden } = usePortHiding(eventId, hiddenPorts, { onChanged, onError: setError })
+  // A jack hidden with a cable half made from it, here or by another planner, drops the cable.
+  if (pendingPort && isPortHidden('output', pendingPort, hidden)) setPendingPort(null)
 
   const createCableMutation = useMutation({
     mutationFn: (data: Omit<OutputCable, 'id' | 'event_id'>) => createOutputCable(eventId, data),
