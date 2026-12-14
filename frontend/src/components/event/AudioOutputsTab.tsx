@@ -591,7 +591,6 @@ export function AudioOutputsTab({ eventId, readOnly = false }: { eventId: number
 
 
 const NODE_WIDTH = 200
-const CANVAS_HEIGHT = 640
 /*
   The one node with nowhere to store a position (Slice 37 A1): `mixer:0`, which exists
   only so outputs belonging to no desk stay patchable. Every node that has columns of its
@@ -708,7 +707,7 @@ function OutputGraphCanvas({
   // panel's edges and follow the browser window when resized, instead of
   // a hardcoded canvas width drifting out of view on any screen narrower
   // than that constant.
-  const [viewport, setViewport] = useState({ width: 1180, height: CANVAS_HEIGHT })
+  const [viewport, setViewport] = useState({ width: 1180, height: 640 })
   /*
     The plane's own size in logical px, measured rather than computed — see the note on
     the input canvas's copy. Absolutely positioned children contribute to a positioned
@@ -1376,14 +1375,17 @@ function OutputGraphCanvas({
        definite heights breaks here and the canvas is content-sized: the panel's rows
        region takes the vertical pan and the withheld-gesture note scrolls away with it.
        Both halves of the flex rule (patterns.md §7b) have to hold at every link. */
-    <div className={isMobile ? 'flex min-h-0 flex-1 flex-col' : undefined}>
+    <div className={isMobile ? 'flex min-h-0 flex-1 flex-col' : 'flex grow flex-col'}>
       {error && <div className="border-b border-red-500/40 bg-red-500/10 px-3 py-1.5 text-[11px] text-red-300">{error}</div>}
       {pendingPort && !dragGhost && (
         <div className="border-b border-amber-500/30 bg-amber-500/[0.05] px-3 py-1.5 text-[11px] text-amber-300">
           Selected {pendingPort.label} — click a free {pendingPort.direction === 'out' ? 'input' : 'output'} port to connect, or click it again to cancel.
         </div>
       )}
-      <div className={isMobile ? 'flex min-h-0 flex-1 flex-col' : 'flex items-start gap-3'}>
+      {/* On a desk the row takes what the window has left. `contain: size` is what makes that
+          possible: neither the plane nor a long inspector adds to the row's height, so they
+          scroll in their own boxes and the page gets no scrollbar. */}
+      <div className={isMobile ? 'flex min-h-0 flex-1 flex-col' : 'flex min-h-[320px] grow gap-3 [contain:size]'}>
       {/* The viewport. On a phone the pan is the platform's own scrolling — see the
           inputs canvas and Slice 36 R4. */}
       <div
@@ -1393,7 +1395,7 @@ function OutputGraphCanvas({
         onPointerCancel={isMobile ? cancelPress : undefined}
         onPointerMove={isMobile ? trackPress : undefined}
         onScroll={rememberView}
-        style={isMobile ? { touchAction: 'pan-x pan-y' } : { height: CANVAS_HEIGHT }}
+        style={isMobile ? { touchAction: 'pan-x pan-y' } : undefined}
       >
         {/*
           The scrolled box, sized to the plane at the current scale, and inside it the plane

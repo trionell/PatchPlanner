@@ -159,13 +159,15 @@ export function Layout() {
           })}
         </nav>
       </aside>
-      <div className="ml-60 min-h-screen print:ml-0">
+      {/* A column at least one window tall, so a surface that wants the rest of the window
+          can `grow` into it. Pages that do not ask are as tall as their content, as ever. */}
+      <div className="ml-60 flex min-h-screen flex-col print:ml-0">
         {/*
           `text-base`, not `text-2xl`: a 24 px page title above a 14 px panel
           title inverts the hierarchy, and the page name is the least useful
           thing on the screen to someone already looking at the page.
         */}
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-zinc-800 bg-zinc-950/95 px-8 backdrop-blur print:hidden">
+        <header className="sticky top-0 z-20 flex h-14 flex-none items-center justify-between border-b border-zinc-800 bg-zinc-950/95 px-8 backdrop-blur print:hidden">
           <h1 className="text-base font-semibold text-zinc-100">{title}</h1>
           {user && (
             <div className="flex items-center gap-3">
@@ -189,7 +191,7 @@ export function Layout() {
             </div>
           )}
         </header>
-        <main className="px-8 py-6 print:p-0">
+        <main className="flex grow flex-col px-8 py-6 print:p-0">
           <Outlet />
         </main>
       </div>
