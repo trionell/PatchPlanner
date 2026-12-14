@@ -213,7 +213,7 @@ export function PortKeys({
           ] as const
         ).map(([meaning, look]) => (
           <span key={meaning} className="flex items-center gap-1">
-            <span aria-hidden className={`${PORT_KEY} pointer-events-none h-4 w-5 text-[9px] ${look}`}>
+            <span aria-hidden className={`${PORT_KEY} pointer-events-none h-4 w-5 text-[9px] leading-none ${look}`}>
               5{look === PORT_KEY_PATCHED && <PatchedDot />}
             </span>
             {meaning}
