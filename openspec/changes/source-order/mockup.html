@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<!-- PatchPlanner, OpenSpec change `source-order`. Design mockup, FOR APPROVAL.
+     Reorder the Sources panel on the Inputs flow graph. Row values are the app's own
+     (design/tokens.md, components.md §2): 200 px node, 20 px port slot, zinc + amber. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Source order mockup</title>
+<meta name="claude:search" content="Interactive design mockup for PatchPlanner's audio Inputs flow graph. Drag a source in the Sources panel by its grip, or type its place in the inspector's Order field, and the cables follow. Shows the desktop graph, a viewer's read-only panel and the phone form.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f5,#0c0c0e);--ink:light-dark(#18181b,#f4f4f5);--soft:light-dark(#52525b,#a1a1aa);--rule:light-dark(#d4d4d8,#27272a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1080px;margin:auto;padding:36px 20px 80px}
+h1{font-size:34px;line-height:1.1;margin:0 0 10px}h2{font-size:21px;margin:44px 0 6px}p{max-width:68ch;margin:0 0 14px;color:var(--soft)}
+li{max-width:68ch;margin-bottom:8px;color:var(--soft)}li b,p b{color:var(--ink)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px}
+/* app */
+.app{color-scheme:dark;background:#18181b;border:1px solid #27272a;border-radius:8px;color:#e4e4e7;font-size:14px;display:flex;overflow:hidden}
+.scroll{flex:1;overflow:auto}.plane{position:relative;width:620px;height:380px}
+.mono,.lab{font-family:ui-monospace,Menlo,Consolas,monospace}
+.lab{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#a1a1aa;font-weight:500}
+.node{position:absolute;width:200px;background:#1f2028;border:1px solid #3f3f46;border-radius:7px;box-shadow:0 2px 8px #0006}
+.node.desk{border-color:#f59e0b8c}
+.nh{height:20px;display:flex;align-items:center;justify-content:space-between;padding:0 6px;border-bottom:1px solid #27272a;background:#09090b99;border-radius:6px 6px 0 0}
+.nf{height:24px;display:flex;align-items:center;padding:0 6px;border-top:1px solid #27272a;font-size:10px;color:#a1a1aa}
+.row{position:relative;display:flex;align-items:center;gap:5px;padding-right:6px;font-size:11px;border-bottom:1px solid #27272a99}
+.row:last-child{border:0}.row.on,.row.held{background:#f59e0b1a}
+.tape{width:3px;align-self:stretch}
+.grip{width:14px;align-self:stretch;display:grid;place-items:center;color:#52525b;cursor:grab;touch-action:none;margin-left:-1px}
+.row:hover .grip{color:#d4d4d8}.held .grip{color:#fcd34d!important;cursor:grabbing}
+.nm{flex:1;display:flex;gap:6px;align-items:center;background:none;border:0;color:#d4d4d8;font:inherit;padding:0;text-align:left;height:100%;cursor:pointer}
+.nm span:first-child{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.on .nm span:first-child{font-weight:600;color:#fafafa}
+.md{font-size:10px;color:#71717a;white-space:nowrap}
+.pv{width:8px;height:3px;border-radius:2px;background:#3f3f46}.pv.v{background:#ef4444;box-shadow:0 0 5px #ef4444a6}
+.ports span{display:flex;height:20px;align-items:center;justify-content:flex-end;gap:4px;font:9px ui-monospace,monospace;color:#52525b}
+.dot{width:8px;height:8px;border-radius:9px;border:1px solid #71717a;display:block}
+.line{position:absolute;left:0;right:0;height:2px;margin-top:-1px;background:#f59e0b;z-index:3;pointer-events:none}
+svg.c{position:absolute;inset:0;width:620px;height:380px;pointer-events:none}
+.insp{width:240px;flex:none;border-left:1px solid #27272a;padding:10px;display:flex;flex-direction:column;gap:10px}
+.fld{display:grid;grid-template-columns:44px 1fr;gap:8px;align-items:center}
+.box{height:28px;border:1px solid #3f3f46;border-radius:6px;background:#09090b;color:#f4f4f5;font-size:12px;padding:0 8px;display:flex;align-items:center;width:100%;font-family:inherit}
+.ord{display:flex;align-items:center;gap:8px;font-size:11px;color:#71717a}.ord input{width:56px;flex:none;font-family:ui-monospace,monospace}
+input:focus-visible,button:focus-visible{outline:2px solid #f59e0b;outline-offset:1px}
+.phone{flex-direction:column;max-width:340px;background:#1f2028;border-radius:16px 16px 0 0;padding:14px;gap:12px}
+.phone .box{height:40px;font-size:16px}.phone .fld{grid-template-columns:52px 1fr}.phone .ord{font-size:13px}.phone .ord input{width:76px}
+.still{padding:24px}.still .node{position:relative;box-shadow:none}
+@media(max-width:700px){.app.live{flex-direction:column}.insp{width:auto;border-left:0;border-top:1px solid #27272a}}
+</style></head><body><main>
+<h1>Reorder the Sources panel</h1>
+<p>Drag a source by the dots beside its name. An amber line shows where it lands, and the cables follow when you let go. Clicking a name still selects it, and dragging from a port still patches a cable. Sample data.</p>
+<div class="app live"><div class="scroll"><div class="plane" id="plane"></div></div><div class="insp" id="insp"></div></div>
+<p style="margin-top:10px" id="say" role="status">Try it: drag Kick in below Bass DI, or type 4 in Order.</p>
+
+<h2>What it does</h2>
+<ul>
+<li><b>Only the panel's order changes.</b> Cables stay on their ports and channel numbers stay put, so a drop saves without asking.</li>
+<li><b>Same drag as the Sheet.</b> Rows stay still while one is held. Esc, or letting go outside the panel, changes nothing. A stereo source moves as one, L and R together.</li>
+<li><b>There is also an Order field</b> in the inspector. It does what a drag does, so the keyboard and the phone can reorder too. Too high a number means last.</li>
+<li><b>The order is saved for the whole event.</b> Everyone sees it, and the flow page in the audio PDF follows it. A new or duplicated source goes last, as today.</li>
+<li><b>Existing events look the same</b> until somebody moves a source.</li>
+</ul>
+
+<div class="two"><div><h2>For a viewer</h2><p>No dots, and Order cannot be edited. Names get the space back.</p><div class="app still" id="viewer"></div></div>
+<div><h2>On a phone</h2><p>No dragging, as on the Sheet. Tap a source and change Order in its sheet.</p><div class="app phone" id="phone"></div></div></div>
+</main><script>{
+const S=[["Kick in","Beta 91A","#ef4444",1,1],["Snare top","SM57","#f97316",0,1],["Bass DI","xlr","#22c55e",1,1],["Keys","trs","#38bdf8",0,2],["Vox Sara","Beta 58A","#eab308",0,1],["Gtr Jonas","e906","#a78bfa",0,1],["OH","KM184","#f472b6",1,2],["Talkback","SM58","",0,1]].map((a,i)=>({id:i,n:a[0],m:a[1],c:a[2],v:a[3],w:a[4]}));
+const CH=[[0,0],[1,0],[6,0],[6,1],[2,0],[5,0],[3,0],[3,1],[4,0]]; // channel -> source, port
+let order=S.map(s=>s.id),sel=0,held=null,at=null;
+const $=q=>document.querySelector(q),by=id=>S.find(s=>s.id===id);
+const grip='<svg width="8" height="12" fill="currentColor"><circle cx="2" cy="2" r="1"/><circle cx="6" cy="2" r="1"/><circle cx="2" cy="6" r="1"/><circle cx="6" cy="6" r="1"/><circle cx="2" cy="10" r="1"/><circle cx="6" cy="10" r="1"/></svg>';
+const row=(s,edit)=>`<div class="row ${edit&&s.id===sel?'on':''} ${edit&&s.id===held?'held':''}" data-id="${s.id}" style="height:${s.w*20}px"><i class="tape" style="background:${s.c||'#3f3f46'}"></i>${edit?`<span class="grip" aria-hidden="true">${grip}</span>`:''}<button class="nm" type="button"><span>${s.n}</span><span class="md mono">${s.m}</span></button><i class="pv ${s.v?'v':''}"></i><div class="ports">${[...Array(s.w)].map((_,p)=>`<span>${s.w>1?'LR'[p]:''}<i class="dot" style="background:${s.c||'#18181b'}"></i></span>`).join('')}</div></div>`;
+const panel=edit=>`<div class="nh"><span class="lab">Sources</span><span class="md mono">${S.length}</span></div><div class="rows" style="position:relative">${order.map(i=>row(by(i),edit)).join('')}</div>${edit?'<div class="nf">+ Source</div>':''}`;
+const top_=id=>{let y=0;for(const i of order){if(i===id)return y;y+=by(i).w*20}};
+function cables(){return CH.map(([s,p],i)=>{const y=24+21+top_(s)+p*20+10,Y=24+21+i*20+10,c=by(s).c;return`<path d="M218 ${y}C310 ${y} 310 ${Y} 402 ${Y}" fill="none" stroke="${c}" stroke-width="2"/>`}).join('')}
+function draw(){
+ $('#plane').innerHTML=`<svg class="c">${cables()}</svg><div class="node" id="src" style="left:24px;top:24px">${panel(true)}</div><div class="node desk" style="left:396px;top:24px"><div class="nh"><span class="lab">FOH channels</span><span class="md mono">${CH.length}</span></div>${CH.map(([s,p],i)=>`<div class="row" style="height:20px;padding-left:6px"><i class="dot" style="background:${by(s).c}"></i><span class="md mono">${i+1}</span><span>${by(s).n}${by(s).w>1?' '+'LR'[p]:''}</span></div>`).join('')}</div>`;
+ const s=by(sel),pos=order.indexOf(sel)+1;
+ const f=(id,extra)=>`<div class="lab">Source</div><div class="box" style="font-weight:600">${s.n}</div><label class="fld"><span class="lab">Order</span><span class="ord"><input class="box" id="${id}" type="number" min="1" max="${S.length}" value="${pos}">of ${S.length}</span></label><div class="fld"><span class="lab">Mic</span><div class="box">${s.m}</div></div>${extra}`;
+ $('#insp').innerHTML=f('o1',`<div class="fld"><span class="lab">Width</span><div class="box">${s.w>1?'Stereo':'Mono'}</div></div>`);$('#phone').innerHTML=f('o2','');
+ $('#viewer').innerHTML=`<div class="node">${panel(false)}</div>`;
+ for(const q of['#o1','#o2']){const e=$(q);e.onchange=()=>{const n=Math.round(+e.value);if(e.value&&n)place(sel,Math.max(1,Math.min(S.length,n))-1);else draw()};e.onkeydown=k=>{if(k.key==='Enter')e.blur();if(k.key==='Escape'){e.value=pos;e.blur()}}}
+}
+function place(id,i){const was=order.indexOf(id);order=order.filter(x=>x!==id);order.splice(i,0,id);draw();if(was!==i)$('#say').textContent=`${by(id).n} is now ${i+1} of ${S.length}. Its cables and channel numbers are unchanged.`}
+$('#plane').addEventListener('click',e=>{const r=e.target.closest('.nm')&&e.target.closest('#src .row');if(r){sel=+r.dataset.id;draw()}});
+$('#plane').addEventListener('pointerdown',e=>{const g=e.target.closest('.grip');if(!g||e.button)return;e.preventDefault();
+ const id=+g.closest('.row').dataset.id,y0=e.clientY,ac=new AbortController(),o={signal:ac.signal};let go=false;
+ const move=m=>{if(!go&&Math.abs(m.clientY-y0)<4)return;if(!go){go=true;held=id;draw()}
+  $('.line')?.remove();at=null;const box=$('#src').getBoundingClientRect();if(m.clientX<box.left||m.clientX>box.right||m.clientY<box.top-20||m.clientY>box.bottom+20)return;
+  const rs=[...document.querySelectorAll('#src .row')];let i=rs.findIndex(r=>{const b=r.getBoundingClientRect();return m.clientY<b.top+b.height/2});if(i<0)i=rs.length;
+  const me=order.indexOf(id);if(i===me||i===me+1)return;at=i>me?i-1:i;
+  const l=document.createElement('div');l.className='line';l.style.top=(i<rs.length?rs[i].offsetTop:rs[i-1].offsetTop+rs[i-1].offsetHeight)+'px';$('#src .rows').append(l)};
+ const end=drop=>{ac.abort();held=null;const t=at;at=null;if(drop&&t!=null)place(id,t);else if(go)draw()};
+ addEventListener('pointermove',move,o);addEventListener('pointerup',()=>end(true),o);addEventListener('pointercancel',()=>end(false),o);addEventListener('keydown',k=>k.key==='Escape'&&end(false),o)});
+draw();
+}</script></body></html>
