@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/trionell/patchplanner/internal/domain"
@@ -286,7 +287,29 @@ func consoleIDForUpdate(db *sql.DB, table string, rowID int64, sent *int64) *int
 	return defaultID
 }
 
-func UpdateInputChannel(db *sql.DB, id int64, channel domain.InputChannel) (domain.InputChannel, error) {
+// ErrStaleMove is a row that is no longer on the number it was to move from.
+var ErrStaleMove = errors.New("a row that was to make room has moved")
+
+// moveRows renumbers the rows that make room for a saved one, in that save's
+// own transaction (Slice 50). The from guard is what makes it safe against a
+// save that landed after the check.
+func moveRows(tx *sql.Tx, table, column string, moves []domain.StripMove) error {
+	for _, move := range moves {
+		result, err := tx.Exec(`UPDATE `+table+` SET `+column+` = ? WHERE id = ? AND `+column+` = ?`, move.Number, move.ID, move.From)
+		if err != nil {
+			return fmt.Errorf("move row: %w", err)
+		}
+		if n, err := result.RowsAffected(); err != nil {
+			return fmt.Errorf("move row: %w", err)
+		} else if n != 1 {
+			return ErrStaleMove
+		}
+	}
+	return nil
+}
+
+// UpdateInputChannel saves a channel, and the rows that make room for it.
+func UpdateInputChannel(db *sql.DB, id int64, channel domain.InputChannel, moves ...domain.StripMove) (domain.InputChannel, error) {
 	consoleID := consoleIDForUpdate(db, "input_channels", id, channel.ConsoleID)
 	before, err := GetInputChannel(db, id)
 	if err != nil {
@@ -301,6 +324,9 @@ func UpdateInputChannel(db *sql.DB, id int64, channel domain.InputChannel) (doma
 	}
 	defer tx.Rollback()
 
+	if err := moveRows(tx, "input_channels", "channel_number", moves); err != nil {
+		return domain.InputChannel{}, err
+	}
 	_, err = tx.Exec(`UPDATE input_channels SET channel_number = ?, channel_name = ?, color = ?, width = ?, mixer_behavior = ?, notes = ?, console_id = ?, strip_pool = ? WHERE id = ?`,
 		channel.ChannelNumber, nullString(channel.ChannelName), nullString(channel.Color), channel.Width, channel.MixerBehavior, nullString(channel.Notes), nullInt64(consoleID), stripPoolOrChannel(channel.StripPool), id)
 	if err != nil {
@@ -417,21 +443,33 @@ func CreateAudioPatchOutput(db *sql.DB, output domain.AudioPatchOutput) (domain.
 	return GetAudioPatchOutput(db, id)
 }
 
-func UpdateAudioPatchOutput(db *sql.DB, id int64, output domain.AudioPatchOutput) (domain.AudioPatchOutput, error) {
+// UpdateAudioPatchOutput saves an output, and the rows that make room for it.
+func UpdateAudioPatchOutput(db *sql.DB, id int64, output domain.AudioPatchOutput, moves ...domain.StripMove) (domain.AudioPatchOutput, error) {
 	consoleID := consoleIDForUpdate(db, "audio_patch_outputs", id, output.ConsoleID)
 	// An output that changes desk loses its Fed by: it named the old desk's mix.
 	before, err := GetAudioPatchOutput(db, id)
 	if err != nil {
 		return domain.AudioPatchOutput{}, err
 	}
+	tx, err := db.Begin()
+	if err != nil {
+		return domain.AudioPatchOutput{}, fmt.Errorf("update audio output: %w", err)
+	}
+	defer tx.Rollback()
+	if err := moveRows(tx, "audio_patch_outputs", "output_number", moves); err != nil {
+		return domain.AudioPatchOutput{}, err
+	}
 	if before.ConsoleID == nil || consoleID == nil || *before.ConsoleID != *consoleID {
-		if _, err := db.Exec(`DELETE FROM desk_routes WHERE dst_kind = 'output' AND dst_id = ?`, id); err != nil {
+		if _, err := tx.Exec(`DELETE FROM desk_routes WHERE dst_kind = 'output' AND dst_id = ?`, id); err != nil {
 			return domain.AudioPatchOutput{}, fmt.Errorf("clear fed by: %w", err)
 		}
 	}
-	_, err = db.Exec(`UPDATE audio_patch_outputs SET output_number = ?, output_name = ?, output_type = ?, color = ?, width = ?, notes = ?, console_id = ? WHERE id = ?`,
+	_, err = tx.Exec(`UPDATE audio_patch_outputs SET output_number = ?, output_name = ?, output_type = ?, color = ?, width = ?, notes = ?, console_id = ? WHERE id = ?`,
 		output.OutputNumber, nullString(output.OutputName), output.OutputType, nullString(output.Color), output.Width, nullString(output.Notes), nullInt64(consoleID), id)
 	if err != nil {
+		return domain.AudioPatchOutput{}, fmt.Errorf("update audio output: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
 		return domain.AudioPatchOutput{}, fmt.Errorf("update audio output: %w", err)
 	}
 	return GetAudioPatchOutput(db, id)

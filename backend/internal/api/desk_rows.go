@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 
@@ -45,8 +46,9 @@ func (h AudioPatchHandler) resolveRowDesk(w http.ResponseWriter, eventID int64, 
 
 // placeChannel applies the desk's model to a channel being created or saved:
 // the desk, the pool, the stereo behaviour the model imposes, the suggested
-// number when none was sent, and the strip check. existing is nil on create.
-func (h AudioPatchHandler) placeChannel(w http.ResponseWriter, eventID int64, payload *domain.InputChannel, existing *domain.InputChannel) bool {
+// number when none was sent, and the strip check, made with the rows that make
+// room already moved. existing is nil on create, and moves with it.
+func (h AudioPatchHandler) placeChannel(w http.ResponseWriter, eventID int64, payload *domain.InputChannel, existing *domain.InputChannel, moves []domain.StripMove) bool {
 	desk, ok := h.resolveRowDesk(w, eventID, payload.ConsoleID, "channel")
 	if !ok {
 		return false
@@ -99,7 +101,7 @@ func (h AudioPatchHandler) placeChannel(w http.ResponseWriter, eventID int64, pa
 	}
 	// An over row keeps every other field editable: only a change to where it
 	// sits is checked.
-	if existing != nil && existing.ConsoleID != nil && *existing.ConsoleID == desk.ID &&
+	if len(moves) == 0 && existing != nil && existing.ConsoleID != nil && *existing.ConsoleID == desk.ID &&
 		existing.ChannelNumber == payload.ChannelNumber && existing.Width == payload.Width && existing.StripPool == payload.StripPool {
 		return true
 	}
@@ -107,9 +109,56 @@ func (h AudioPatchHandler) placeChannel(w http.ResponseWriter, eventID int64, pa
 	if existing != nil {
 		row.ID = existing.ID
 	}
-	if refusal := domain.CheckStrip(desk.Name, model, row, others); refusal != nil {
+	others, refusal := domain.ApplyMoves(model, row, others, moves)
+	if refusal == nil {
+		refusal = domain.CheckStrip(desk.Name, model, row, others)
+	}
+	// Generic still warns about everything but this: a save that changes the
+	// number may not put two channels on one. A width change may, as before.
+	if refusal == nil && model.Engine == domain.EngineGeneric && existing != nil &&
+		(existing.ConsoleID == nil || *existing.ConsoleID != desk.ID || existing.ChannelNumber != payload.ChannelNumber) {
+		refusal = domain.CheckTaken(model, "Ch", row, others)
+	}
+	if refusal != nil {
+		// Moves were sent and the number is still taken: another row arrived.
+		refusal.Stale = refusal.Stale || len(moves) > 0
 		writeJSON(w, http.StatusConflict, refusal)
 		return false
 	}
 	return true
+}
+
+// placeOutput checks an output whose number or desk changed. No model limits
+// outputs, so they are checked as one-number rows on a Generic desk.
+func (h AudioPatchHandler) placeOutput(w http.ResponseWriter, deskID int64, payload, existing domain.AudioPatchOutput, moves []domain.StripMove) bool {
+	if len(moves) == 0 && existing.ConsoleID != nil && *existing.ConsoleID == deskID && existing.OutputNumber == payload.OutputNumber {
+		return true
+	}
+	others, err := dbstore.DeskOutputRows(h.DB, deskID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return false
+	}
+	model := domain.DeskModel{Engine: domain.EngineGeneric}
+	row := domain.StripRow{ID: existing.ID, Number: payload.OutputNumber, Width: "mono", Pool: domain.PoolChannel, Name: payload.OutputName}
+	others, refusal := domain.ApplyMoves(model, row, others, moves)
+	if refusal == nil {
+		refusal = domain.CheckTaken(model, "Out", row, others)
+	}
+	if refusal != nil {
+		refusal.Stale = refusal.Stale || len(moves) > 0
+		writeJSON(w, http.StatusConflict, refusal)
+		return false
+	}
+	return true
+}
+
+// writeUpdateError answers a failed row save: a move lost to another save is
+// the same stale 409 the check gives, anything else is ours.
+func writeUpdateError(w http.ResponseWriter, err error) {
+	if errors.Is(err, dbstore.ErrStaleMove) {
+		writeJSON(w, http.StatusConflict, domain.StaleRefusal())
+		return
+	}
+	writeError(w, http.StatusInternalServerError, err.Error())
 }

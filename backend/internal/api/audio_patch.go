@@ -453,7 +453,7 @@ func (h AudioPatchHandler) createInputChannel(w http.ResponseWriter, r *http.Req
 	}
 	payload.EventID = eventID
 	defaultInputChannelWidthFields(&payload)
-	if !h.validStereoEnums(w, payload) || !h.placeChannel(w, eventID, &payload, nil) {
+	if !h.validStereoEnums(w, payload) || !h.placeChannel(w, eventID, &payload, nil, nil) {
 		return
 	}
 	created, err := dbstore.CreateInputChannel(h.DB, payload)
@@ -477,11 +477,16 @@ func (h AudioPatchHandler) updateInputChannel(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusNotFound, "input channel not found")
 		return
 	}
-	var payload domain.InputChannel
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+	var body struct {
+		domain.InputChannel
+		// The rows that make room for this one, saved with it (Slice 50).
+		Moves []domain.StripMove `json:"moves"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json body")
 		return
 	}
+	payload := body.InputChannel
 	defaultInputChannelWidthFields(&payload)
 	if !h.validStereoEnums(w, payload) {
 		return
@@ -491,12 +496,12 @@ func (h AudioPatchHandler) updateInputChannel(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if !h.placeChannel(w, eventID, &payload, &existing) {
+	if !h.placeChannel(w, eventID, &payload, &existing, body.Moves) {
 		return
 	}
-	updated, err := dbstore.UpdateInputChannel(h.DB, channelID, payload)
+	updated, err := dbstore.UpdateInputChannel(h.DB, channelID, payload, body.Moves...)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeUpdateError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, updated)
@@ -1185,11 +1190,15 @@ func (h AudioPatchHandler) updateOutput(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusNotFound, "output not found")
 		return
 	}
-	var payload domain.AudioPatchOutput
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+	var body struct {
+		domain.AudioPatchOutput
+		Moves []domain.StripMove `json:"moves"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json body")
 		return
 	}
+	payload := body.AudioPatchOutput
 	if payload.Width == "" {
 		payload.Width = "mono"
 	}
@@ -1201,9 +1210,17 @@ func (h AudioPatchHandler) updateOutput(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	payload.ConsoleID = &desk.ID
-	updated, err := dbstore.UpdateAudioPatchOutput(h.DB, outputID, payload)
+	existing, err := dbstore.GetAudioPatchOutput(h.DB, outputID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if !h.placeOutput(w, desk.ID, payload, existing, body.Moves) {
+		return
+	}
+	updated, err := dbstore.UpdateAudioPatchOutput(h.DB, outputID, payload, body.Moves...)
+	if err != nil {
+		writeUpdateError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, updated)
