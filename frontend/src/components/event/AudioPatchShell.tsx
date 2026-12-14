@@ -76,8 +76,10 @@ export function AudioPatchShell({
   const [exporting, setExporting] = useState(false)
 
   return (
-    <div className="print:hidden">
+    <div className="flex grow flex-col print:hidden">
       <PatchPanel
+        // Flow fills the window; a sheet ends at its last row.
+        className={view === 'flow' ? 'flex grow flex-col' : undefined}
         bar={
           <>
             <span className="mr-1 shrink-0 text-sm font-semibold text-zinc-100">{nouns.title}</span>

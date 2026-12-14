@@ -159,7 +159,7 @@ worse than saying nothing.
 
 | Export | Value |
 |---|---|
-| `InspectorRail` | `<aside>` · `flex w-60 shrink-0 flex-col gap-2.5 border-l border-zinc-800 p-2.5` — a left border, not a card floating on the canvas. Takes `className` for the one thing that legitimately differs: a canvas laid out `items-start` lets the rail set the row's height, a canvas with a fixed height stretches it and needs `overflow-y-auto` |
+| `InspectorRail` | `<aside>` · `flex w-60 shrink-0 flex-col gap-2.5 border-l border-zinc-800 p-2.5 overflow-y-auto` — a left border, not a card floating on the canvas. The canvas row sets its height and a long inspector scrolls inside it |
 | `InspectorHeader` | `flex items-center gap-1.5`: micro-label, a `pill` slot, close `X` at `h-3.5 w-3.5`, `ml-auto`, `aria-label="Close inspector"` |
 | `Field` | `<label>` · `grid grid-cols-[44px_minmax(0,1fr)] items-center gap-2` — label **beside** the control |
 | `Note` | `flex flex-col gap-1 rounded-[5px] border border-zinc-800 bg-zinc-950/60 p-1.5`, for things read rather than edited |

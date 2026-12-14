@@ -262,8 +262,11 @@ Its bar carries a second trough, and that one is correct: Top / Front / Side *ar
 alternative views of one thing. Which plot you are looking at is not, so the plot
 picker is a row of `Tab`s with no trough (§6).
 
-The canvas is `h-[70vh] min-h-[560px]`. A canvas height is a fraction of the
-viewport or a stated constant — never `100vh` minus the sum of the chrome above it,
+The canvas is `h-[70vh] min-h-[560px]`. The two audio flow canvases instead **fill the
+window**: every box from the desktop shell down is a column that `grow`s, and the canvas
+row is `min-h-[320px] grow [contain:size]`, so the graph and a long inspector scroll
+inside it and the page does not. A canvas height is a fraction of the viewport, a stated
+constant, or what the layout has left — never `100vh` minus the sum of the chrome above it,
 which is a number that goes stale the first time the chrome changes and did.
 
 ## 4b · The summary surface

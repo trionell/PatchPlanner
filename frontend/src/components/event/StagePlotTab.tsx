@@ -898,7 +898,7 @@ export function StagePlotTab({ eventId, readOnly = false }: { eventId: number; r
           // The far column, on the rail both flow canvases already use: a left
           // border rather than a stack of cards floating beside the drawing.
           const sidePanels = (
-            <InspectorRail className="overflow-y-auto">
+            <InspectorRail>
               {selectedMeasurement && (
                 <MeasurementInspector
                   measurement={selectedMeasurement}

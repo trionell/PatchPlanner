@@ -118,7 +118,7 @@ export function EventDetailPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="flex grow flex-col space-y-6">
       <div className="flex items-center justify-between gap-4 print:hidden">
         <div>
           <h2 className="text-lg font-semibold">{eventQuery.data.name}</h2>
@@ -136,7 +136,7 @@ export function EventDetailPage() {
       {/* Controlled from `?tab=` so a tab can hand off to another one, and so
           any tab is reachable by link (FR-084). The phone's `?section=` above
           is the same idea, and predates this. */}
-      <Tabs defaultValue={DEFAULT_EVENT_TAB} value={tab} onValueChange={openTab}>
+      <Tabs className="flex grow flex-col" defaultValue={DEFAULT_EVENT_TAB} value={tab} onValueChange={openTab}>
         <TabList className="print:hidden">
           <Tab value="overview">Overview</Tab>
           <Tab value="audio-inputs">Audio Inputs</Tab>
@@ -151,9 +151,9 @@ export function EventDetailPage() {
         </TabList>
 
         <TabPanel value="overview"><OverviewTab eventId={eventId} readOnly={readOnly} /></TabPanel>
-        <TabPanel value="audio-inputs"><AudioInputsTab eventId={eventId} readOnly={readOnly} /></TabPanel>
+        <TabPanel className="flex grow flex-col" value="audio-inputs"><AudioInputsTab eventId={eventId} readOnly={readOnly} /></TabPanel>
         <TabPanel value="desk-routing"><DeskRoutingTab eventId={eventId} readOnly={readOnly} /></TabPanel>
-        <TabPanel value="audio-outputs"><AudioOutputsTab eventId={eventId} readOnly={readOnly} /></TabPanel>
+        <TabPanel className="flex grow flex-col" value="audio-outputs"><AudioOutputsTab eventId={eventId} readOnly={readOnly} /></TabPanel>
         <TabPanel value="lighting-rig"><LightingTab eventId={eventId} readOnly={readOnly} /></TabPanel>
         <TabPanel value="stage-plots"><StagePlotTab eventId={eventId} readOnly={readOnly} /></TabPanel>
         <TabPanel value="signal-flow"><SignalFlowTab eventId={eventId} /></TabPanel>
