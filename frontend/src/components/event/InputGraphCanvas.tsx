@@ -32,6 +32,8 @@ import {
 import { useIsMobile } from '../../hooks/useIsMobile'
 import { useSourceDrag } from '../../hooks/useSourceDrag'
 import { usePlaneView } from '../../hooks/usePlaneView'
+import { usePortHiding } from '../../hooks/usePortHiding'
+import { deviceGroups, drawnPorts, hiddenSummary, portGroup } from '../../lib/hiddenPorts'
 import { usePinchZoom } from '../../hooks/usePinchZoom'
 import { fitScale } from '../../lib/canvasFit'
 import { firstMatch, focusOffset } from '../../lib/canvasFocus'
@@ -42,7 +44,7 @@ import { deskModelOf, useDeskModels } from '../../hooks/useDeskModels'
 import { applyMove, type SourceMove } from '../../lib/sourceOrder'
 import { matchesSearch } from '../../lib/patchSearch'
 import { itemLabel } from '../../lib/utils'
-import type { Console, DeskModel, InputCable, InputChannel, InputDevice, InputSource, InventoryItem, StageMulti, Stagebox } from '../../types'
+import type { Console, DeskModel, HiddenPort, InputCable, InputChannel, InputDevice, InputSource, InventoryItem, StageMulti, Stagebox } from '../../types'
 import { FlowInspector, type InputFlowSelection } from './InputFlowInspector'
 import { NodeShell as SharedNodeShell } from './graph/NodeShell'
 import { PortDot as SharedPortDot } from './graph/PortDot'
@@ -118,6 +120,7 @@ export function InputGraphCanvas({
   stageboxes,
   stageMultis,
   cables,
+  hiddenPorts,
   cableItems,
   consoles,
   micItems,
@@ -140,6 +143,8 @@ export function InputGraphCanvas({
   stageboxes: Stagebox[]
   stageMultis: StageMulti[]
   cables: InputCable[]
+  /** The stored hidden jacks of both graphs; this one draws its own. */
+  hiddenPorts: HiddenPort[]
   cableItems: InventoryItem[]
   /** The event's desks — one node each in the Channels lane (Slice 23). */
   consoles: Console[]
@@ -286,6 +291,8 @@ export function InputGraphCanvas({
   const sources = useMemo(() => pendingMoves.reduce(applyMove<InputSource>, savedSources), [savedSources, pendingMoves])
   const portContext = { sources, channels, devices, stageboxes, stageMultis, consoles }
   const colorContext = { channels, devices, stageboxes, stageMultis, cables }
+
+  const { hidden, changeHidden } = usePortHiding(eventId, hiddenPorts, { onChanged, onError: setError })
 
   const createCableMutation = useMutation({
     mutationFn: (data: Omit<InputCable, 'id' | 'event_id'>) => createInputCable(eventId, data),
@@ -478,7 +485,7 @@ export function InputGraphCanvas({
     const width = el.scrollWidth
     const height = el.scrollHeight
     setContent((current) => (current.width === width && current.height === height ? current : { width, height }))
-  }, [layout, sources, channels, consoles, stageboxes, stageMultis, devices])
+  }, [layout, sources, channels, consoles, stageboxes, stageMultis, devices, hidden, cables])
 
 
   /*
@@ -534,7 +541,7 @@ export function InputGraphCanvas({
       .filter((p): p is { id: number; d: string; hasItem: boolean; network: boolean; color: string | undefined } => p !== null)
     setPaths(next)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cables, layout, zoom, content, sources])
+  }, [cables, layout, zoom, content, sources, hidden])
 
   /*
     Whether a node matches the search term — **one** predicate, used both to dim and to
@@ -1046,6 +1053,7 @@ export function InputGraphCanvas({
                     y={node.y - origin.y}
                     desk={desk}
                     cables={cables}
+                    hidden={hidden}
                     pendingPort={pendingPort}
                     onPortClick={handlePortClick}
                     onPortPointerDown={handlePortPointerDown}
@@ -1074,6 +1082,7 @@ export function InputGraphCanvas({
                     y={node.y - origin.y}
                     desk={desk}
                     cables={cables}
+                    hidden={hidden}
                     pendingPort={pendingPort}
                     onPortClick={handlePortClick}
                     onPortPointerDown={handlePortPointerDown}
@@ -1137,6 +1146,7 @@ export function InputGraphCanvas({
                     y={node.y - origin.y}
                     stagebox={sb}
                     cables={cables}
+                    hidden={hidden}
                     pendingPort={pendingPort}
                     onPortClick={handlePortClick}
                     onPortPointerDown={handlePortPointerDown}
@@ -1159,6 +1169,7 @@ export function InputGraphCanvas({
                     y={node.y - origin.y}
                     stageMulti={sm}
                     cables={cables}
+                    hidden={hidden}
                     pendingPort={pendingPort}
                     onPortClick={handlePortClick}
                     onPortPointerDown={handlePortPointerDown}
@@ -1180,6 +1191,7 @@ export function InputGraphCanvas({
                   y={node.y - origin.y}
                   device={device}
                   cables={cables}
+                  hidden={hidden}
                   pendingPort={pendingPort}
                   onPortClick={handlePortClick}
                   onPortPointerDown={handlePortPointerDown}
@@ -1207,6 +1219,8 @@ export function InputGraphCanvas({
           stageMultis={stageMultis}
           consoles={consoles}
           cables={cables}
+          hidden={hidden}
+          onHiddenChange={changeHidden}
           micItems={micItems}
           standItems={standItems}
           itemLabelById={itemLabelById}
@@ -1298,7 +1312,7 @@ function PortDot({ port, connected, selected, color, onClick, onPointerDown, reg
   )
 }
 
-function NodeShell({ x, y, title, badge, dimmed, selected, footer, footerAlarm, onDragStart, onDelete, onSelect, children }: {
+function NodeShell({ x, y, title, badge, dimmed, selected, footer, footerAlarm, hidden, onDragStart, onDelete, onSelect, children }: {
   x: number
   y: number
   title: string
@@ -1307,6 +1321,7 @@ function NodeShell({ x, y, title, badge, dimmed, selected, footer, footerAlarm, 
   selected?: boolean
   footer?: ReactNode
   footerAlarm?: boolean
+  hidden?: { count: number; all: boolean }
   onDragStart?: (e: ReactPointerEvent) => void
   onDelete?: () => void
   onSelect?: () => void
@@ -1321,6 +1336,7 @@ function NodeShell({ x, y, title, badge, dimmed, selected, footer, footerAlarm, 
       badge={badge}
       footer={footer}
       footerAlarm={footerAlarm}
+      hidden={hidden}
       dimmed={dimmed}
       selected={selected}
       desk={badge === 'DESK'}
@@ -1341,7 +1357,7 @@ interface ColorContext {
   cables: InputCable[]
 }
 
-function PortRow({ label, port, cables, pendingPort, onPortClick, onPortPointerDown, registerPort, align, colorContext, dimmed }: {
+function PortRow({ label, port, cables, pendingPort, onPortClick, onPortPointerDown, registerPort, align, colorContext, dimmed, gap }: {
   label: string
   port: PortRef
   cables: InputCable[]
@@ -1352,6 +1368,7 @@ function PortRow({ label, port, cables, pendingPort, onPortClick, onPortPointerD
   align: 'left' | 'right'
   colorContext: ColorContext
   dimmed?: boolean
+  gap?: boolean
 }) {
   return (
     <SharedPortRow
@@ -1359,6 +1376,7 @@ function PortRow({ label, port, cables, pendingPort, onPortClick, onPortPointerD
       label={label}
       align={align}
       dimmed={dimmed}
+      gap={gap}
       wiring={wiringFor(cables, pendingPort, colorContext, onPortClick, onPortPointerDown, registerPort)}
     />
   )
@@ -1680,11 +1698,12 @@ export function ConsoleNode({ x, y, desk, model, channels, cables, pendingPort, 
  * their cable to be drawable at all: inside one box the run would have to loop
  * right, back across the box, and in from the left (research.md R6).
  */
-function LocalJackNode({ x, y, desk, cables, pendingPort, onPortClick, onPortPointerDown, registerPort, colorContext, onDragStart, dimmed , selected, onSelect }: {
+function LocalJackNode({ x, y, desk, cables, hidden, pendingPort, onPortClick, onPortPointerDown, registerPort, colorContext, onDragStart, dimmed , selected, onSelect }: {
   x: number
   y: number
   desk: Console
   cables: InputCable[]
+  hidden: HiddenPort[]
   pendingPort: PortRef | null
   onPortClick: (port: PortRef) => void
   onPortPointerDown: (port: PortRef, e: ReactPointerEvent) => void
@@ -1696,17 +1715,19 @@ function LocalJackNode({ x, y, desk, cables, pendingPort, onPortClick, onPortPoi
   onSelect?: () => void
 }) {
   const { inputs, outputs } = consoleLocalPorts(desk, localJackCount(desk, cables))
+  const group = portGroup({ graph: 'input', kind: 'console_local', id: desk.id }, 'both', localJackCount(desk, cables), cables, hidden)
   const wiring = wiringFor(cables, pendingPort, colorContext, onPortClick, onPortPointerDown, registerPort)
   return (
-    <NodeShell x={x} y={y} title={desk.name || 'Console'} badge="LOCAL" onDragStart={onDragStart} dimmed={dimmed} selected={selected} onSelect={onSelect}>
-      {inputs.map((inPort, index) => (
+    <NodeShell x={x} y={y} title={desk.name || 'Console'} badge="LOCAL" onDragStart={onDragStart} dimmed={dimmed} selected={selected} onSelect={onSelect} hidden={hiddenSummary([group])}>
+      {drawnPorts(group).map(({ port, gap }) => (
         <SplitPortRow
-          key={inPort.port}
-          inPort={inPort}
-          outPort={outputs[index]}
-          label={String(inPort.port + 1)}
+          key={port}
+          inPort={inputs[port]}
+          outPort={outputs[port]}
+          label={String(port + 1)}
           // Past the model's count: kept from before a switch, and said so (B2).
-          over={inPort.port >= desk.local_input_count}
+          over={port >= desk.local_input_count}
+          gap={gap}
           wiring={wiring}
         />
       ))}
@@ -1719,11 +1740,12 @@ function LocalJackNode({ x, y, desk, cables, pendingPort, onPortClick, onPortPoi
  * neither count takes in the other. Badged LOCAL AUX: they are the desk's own
  * sockets, not a box on stage (user, 2026-10-21).
  */
-export function AuxJackNode({ x, y, desk, cables, pendingPort, onPortClick, onPortPointerDown, registerPort, onDragStart, colorContext, dimmed, selected, onSelect }: {
+export function AuxJackNode({ x, y, desk, cables, hidden, pendingPort, onPortClick, onPortPointerDown, registerPort, onDragStart, colorContext, dimmed, selected, onSelect }: {
   x: number
   y: number
   desk: Console
   cables: InputCable[]
+  hidden: HiddenPort[]
   pendingPort: PortRef | null
   onPortClick: (port: PortRef) => void
   onPortPointerDown: (port: PortRef, e: ReactPointerEvent) => void
@@ -1735,17 +1757,19 @@ export function AuxJackNode({ x, y, desk, cables, pendingPort, onPortClick, onPo
   onSelect?: () => void
 }) {
   const { inputs, outputs } = consoleAuxPorts(desk, auxJackCount(desk, cables))
+  const group = portGroup({ graph: 'input', kind: 'console_aux', id: desk.id }, 'both', auxJackCount(desk, cables), cables, hidden)
   const wiring = wiringFor(cables, pendingPort, colorContext, onPortClick, onPortPointerDown, registerPort)
   return (
-    <NodeShell x={x} y={y} title={desk.name || 'Console'} badge="LOCAL AUX" onDragStart={onDragStart} dimmed={dimmed} selected={selected} onSelect={onSelect}>
-      {inputs.map((inPort, index) => (
+    <NodeShell x={x} y={y} title={desk.name || 'Console'} badge="LOCAL AUX" onDragStart={onDragStart} dimmed={dimmed} selected={selected} onSelect={onSelect} hidden={hiddenSummary([group])}>
+      {drawnPorts(group).map(({ port, gap }) => (
         <SplitPortRow
-          key={inPort.port}
-          inPort={inPort}
-          outPort={outputs[index]}
-          label={String(inPort.port + 1)}
+          key={port}
+          inPort={inputs[port]}
+          outPort={outputs[port]}
+          label={String(port + 1)}
           // Past the model's sockets: kept from before a switch, and said so.
-          over={inPort.port >= desk.aux_socket_count}
+          over={port >= desk.aux_socket_count}
+          gap={gap}
           wiring={wiring}
         />
       ))}
@@ -1753,11 +1777,12 @@ export function AuxJackNode({ x, y, desk, cables, pendingPort, onPortClick, onPo
   )
 }
 
-function StageboxNode({ x, y, stagebox, cables, pendingPort, onPortClick, onPortPointerDown, registerPort, onDragStart, colorContext, dimmed , selected, onSelect }: {
+function StageboxNode({ x, y, stagebox, cables, hidden, pendingPort, onPortClick, onPortPointerDown, registerPort, onDragStart, colorContext, dimmed , selected, onSelect }: {
   x: number
   y: number
   stagebox: Stagebox
   cables: InputCable[]
+  hidden: HiddenPort[]
   pendingPort: PortRef | null
   onPortClick: (port: PortRef) => void
   onPortPointerDown: (port: PortRef, e: ReactPointerEvent) => void
@@ -1769,21 +1794,23 @@ function StageboxNode({ x, y, stagebox, cables, pendingPort, onPortClick, onPort
   onSelect?: () => void
 }) {
   const { inputs, outputs } = stageboxPorts(stagebox, stagebox.input_count)
+  const group = portGroup({ graph: 'input', kind: 'stagebox', id: stagebox.id }, 'both', stagebox.input_count, cables, hidden)
   const wiring = wiringFor(cables, pendingPort, colorContext, onPortClick, onPortPointerDown, registerPort)
   return (
-    <NodeShell x={x} y={y} title={stagebox.name} badge="SB" onDragStart={onDragStart} dimmed={dimmed} selected={selected} onSelect={onSelect}>
-      {inputs.map((inPort, index) => (
-        <SplitPortRow key={inPort.port} inPort={inPort} outPort={outputs[index]} label={String(inPort.port + 1)} wiring={wiring} />
+    <NodeShell x={x} y={y} title={stagebox.name} badge="SB" onDragStart={onDragStart} dimmed={dimmed} selected={selected} onSelect={onSelect} hidden={hiddenSummary([group])}>
+      {drawnPorts(group).map(({ port, gap }) => (
+        <SplitPortRow key={port} inPort={inputs[port]} outPort={outputs[port]} label={String(port + 1)} gap={gap} wiring={wiring} />
       ))}
     </NodeShell>
   )
 }
 
-function StageMultiNode({ x, y, stageMulti, cables, pendingPort, onPortClick, onPortPointerDown, registerPort, onDragStart, colorContext, dimmed , selected, onSelect }: {
+function StageMultiNode({ x, y, stageMulti, cables, hidden, pendingPort, onPortClick, onPortPointerDown, registerPort, onDragStart, colorContext, dimmed , selected, onSelect }: {
   x: number
   y: number
   stageMulti: StageMulti
   cables: InputCable[]
+  hidden: HiddenPort[]
   pendingPort: PortRef | null
   onPortClick: (port: PortRef) => void
   onPortPointerDown: (port: PortRef, e: ReactPointerEvent) => void
@@ -1795,21 +1822,23 @@ function StageMultiNode({ x, y, stageMulti, cables, pendingPort, onPortClick, on
   onSelect?: () => void
 }) {
   const { inputs, outputs } = stageMultiPorts(stageMulti)
+  const group = portGroup({ graph: 'input', kind: 'stage_multi', id: stageMulti.id }, 'both', stageMulti.channels, cables, hidden)
   const wiring = wiringFor(cables, pendingPort, colorContext, onPortClick, onPortPointerDown, registerPort)
   return (
-    <NodeShell x={x} y={y} title={stageMulti.name} badge="Multi" onDragStart={onDragStart} dimmed={dimmed} selected={selected} onSelect={onSelect}>
-      {inputs.map((inPort, index) => (
-        <SplitPortRow key={inPort.port} inPort={inPort} outPort={outputs[index]} label={String(inPort.port + 1)} wiring={wiring} />
+    <NodeShell x={x} y={y} title={stageMulti.name} badge="Multi" onDragStart={onDragStart} dimmed={dimmed} selected={selected} onSelect={onSelect} hidden={hiddenSummary([group])}>
+      {drawnPorts(group).map(({ port, gap }) => (
+        <SplitPortRow key={port} inPort={inputs[port]} outPort={outputs[port]} label={String(port + 1)} gap={gap} wiring={wiring} />
       ))}
     </NodeShell>
   )
 }
 
-function DeviceNode({ x, y, device, cables, pendingPort, onPortClick, onPortPointerDown, registerPort, onDragStart, colorContext, dimmed , selected, onSelect }: {
+function DeviceNode({ x, y, device, cables, hidden, pendingPort, onPortClick, onPortPointerDown, registerPort, onDragStart, colorContext, dimmed , selected, onSelect }: {
   x: number
   y: number
   device: InputDevice
   cables: InputCable[]
+  hidden: HiddenPort[]
   pendingPort: PortRef | null
   onPortClick: (port: PortRef) => void
   onPortPointerDown: (port: PortRef, e: ReactPointerEvent) => void
@@ -1821,17 +1850,19 @@ function DeviceNode({ x, y, device, cables, pendingPort, onPortClick, onPortPoin
   onSelect?: () => void
 }) {
   const { inputs, outputs } = devicePorts(device)
+  const groups = deviceGroups('input', device, cables, hidden)
+  const [ins, outs] = groups.map(drawnPorts)
   return (
-    <NodeShell x={x} y={y} title={device.name} onDragStart={onDragStart} dimmed={dimmed} selected={selected} onSelect={onSelect}>
+    <NodeShell x={x} y={y} title={device.name} onDragStart={onDragStart} dimmed={dimmed} selected={selected} onSelect={onSelect} hidden={hiddenSummary(groups)}>
       <div className="grid grid-cols-2 gap-x-2">
         <div className="space-y-1">
-          {inputs.map((port) => (
-            <PortRow key={portKey(port.kind, port.id, port.port, 'in')} label={port.label} port={port} cables={cables} pendingPort={pendingPort} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} registerPort={registerPort} align="left" colorContext={colorContext} />
+          {ins.map(({ port, gap }) => (
+            <PortRow key={port} label={inputs[port].label} port={inputs[port]} gap={gap} cables={cables} pendingPort={pendingPort} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} registerPort={registerPort} align="left" colorContext={colorContext} />
           ))}
         </div>
         <div className="space-y-1">
-          {outputs.map((port) => (
-            <PortRow key={portKey(port.kind, port.id, port.port, 'out')} label={port.label} port={port} cables={cables} pendingPort={pendingPort} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} registerPort={registerPort} align="right" colorContext={colorContext} />
+          {outs.map(({ port, gap }) => (
+            <PortRow key={port} label={outputs[port].label} port={outputs[port]} gap={gap} cables={cables} pendingPort={pendingPort} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} registerPort={registerPort} align="right" colorContext={colorContext} />
           ))}
         </div>
       </div>

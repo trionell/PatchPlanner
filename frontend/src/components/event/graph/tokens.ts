@@ -35,7 +35,8 @@ export const NODE_BORDER_SELECTED = 'border-amber-500 ring-2 ring-amber-500/30'
 export const NODE_HEADER = 'flex items-center gap-1.5 border-b border-zinc-800 px-1.5 py-1 text-[11px] font-semibold text-zinc-100'
 export const NODE_BADGE = 'ml-auto shrink-0 rounded-[3px] bg-zinc-800 px-1 font-mono text-[10px] font-normal text-zinc-400'
 export const NODE_BODY = 'py-1'
-export const NODE_FOOTER = 'border-t border-zinc-800 px-1.5 pb-1 pt-0.5 font-mono text-[10px] text-zinc-500'
+export const NODE_FOOTER_TEXT = 'px-1.5 pb-1 pt-0.5 font-mono text-[10px] text-zinc-500'
+export const NODE_FOOTER = `border-t border-zinc-800 ${NODE_FOOTER_TEXT}`
 
 /** One port row. Fixed height is what makes a column of ports read as a rack. */
 export const PORT_ROW = 'flex h-[18px] items-center gap-1.5 px-1.5 text-[11px]'
@@ -49,9 +50,21 @@ export const NODE_RUN_FILL = 'ml-auto font-mono text-[10px] tabular-nums text-zi
 export const PORT_ROW_TEXT = 'text-zinc-300'
 
 // No truncation limit here, deliberately. The mockup ends a long port list with a
-// "⋯ N more" row, and it was built that way — but a planner working a patch has to
-// see every jack, and a box that hides eight of them is not a readable box, it is an
-// incomplete one. Boxes grow; the canvas scrolls.
+// "⋯ N more" row, and it was built that way — but a box that drops eight jacks by
+// itself is not a readable box, it is an incomplete one. Boxes grow; the canvas scrolls.
+// Only the planner hides a jack, by name, and the box then says how many are missing.
+
+/** Hidden jacks are missing above this row. A line on the boundary, adding no height to the pitch. */
+export const PORT_GAP = "relative before:pointer-events-none before:absolute before:inset-x-5 before:top-[-0.5px] before:h-px before:bg-zinc-500 before:content-['']"
+/** The same in one column of a device, whose rows stand 4 px apart. */
+export const PORT_GAP_COLUMN = "relative before:pointer-events-none before:absolute before:inset-x-1.5 before:top-[-2.5px] before:h-px before:bg-zinc-500 before:content-['']"
+
+/** A jack's key in the inspector. Its three states differ in shape as well as shade. */
+export const PORT_KEY =
+  'flex items-center justify-center gap-0.5 rounded-md border font-mono tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500'
+export const PORT_KEY_SHOWN = 'border-zinc-600 bg-zinc-900 text-zinc-100 hover:border-zinc-400'
+export const PORT_KEY_HIDDEN = 'border-dashed border-zinc-600 bg-transparent text-zinc-400 line-through hover:border-zinc-400'
+export const PORT_KEY_PATCHED = 'cursor-default border-transparent bg-zinc-800 text-zinc-300'
 
 /**
  * A source row in the rail. The height is deliberately *not* in here: a stereo

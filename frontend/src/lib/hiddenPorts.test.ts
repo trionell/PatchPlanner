@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest'
+import type { HiddenPort, OutputDevice, PortChange, PortSide } from '../types'
+import { applyPortChange, deviceGroups, drawnPorts, hiddenSummary, portGroup, portSpans } from './hiddenPorts'
+
+const mark = (port: number, side: PortSide = 'both', kind: HiddenPort['kind'] = 'stagebox', graph: HiddenPort['graph'] = 'input'): HiddenPort => ({ graph, kind, ref_id: 1, side, port })
+const cable = (from_kind: string, from_id: number, from_port: number, to_kind: string, to_id: number, to_port: number) => ({ from_kind, from_id, from_port, to_kind, to_id, to_port })
+const box = { graph: 'input', kind: 'stagebox', id: 1 } as const
+
+describe('portGroup', () => {
+  it('draws a patched jack whatever is stored, with a cable on either side', () => {
+    const cables = [cable('source', 5, 0, 'stagebox', 1, 2), cable('stagebox', 1, 4, 'channel', 9, 0)]
+    const group = portGroup(box, 'both', 8, cables, [1, 2, 3, 4, 5].map((port) => mark(port)))
+    expect([...group.patched].sort()).toEqual([2, 4])
+    expect([...group.hidden].sort()).toEqual([1, 3, 5])
+  })
+
+  it('takes only its own marks: this box, this graph, within the count', () => {
+    const marks = [mark(1), mark(9), mark(2, 'both', 'stagebox', 'output'), mark(3, 'both', 'stage_multi'), { ...mark(4), ref_id: 2 }]
+    expect([...portGroup(box, 'both', 8, [], marks).hidden]).toEqual([1])
+  })
+})
+
+describe('deviceGroups', () => {
+  it('keeps ins, outs and links apart, and links only on Outputs', () => {
+    const device = { id: 1, input_port_count: 2, output_port_count: 2, link_port_count: 1 } as OutputDevice
+    const marks = [mark(0, 'in', 'device', 'output'), mark(1, 'out', 'device', 'output'), mark(0, 'link', 'device', 'output')]
+    const groups = deviceGroups('output', device, [cable('device_link', 1, 0, 'device', 2, 0), cable('device', 1, 0, 'device', 3, 0)], marks)
+    expect(groups.map((group) => [group.side, [...group.hidden], [...group.patched]])).toEqual([
+      ['in', [0], []],
+      ['out', [1], [0]],
+      ['link', [], [0]],
+    ])
+    expect(deviceGroups('input', device, [], [])).toHaveLength(2)
+  })
+})
+
+describe('drawnPorts and hiddenSummary', () => {
+  it('marks a gap where the numbers jump, and none before the first row', () => {
+    const group = portGroup(box, 'both', 6, [], [mark(0), mark(2), mark(3)])
+    expect(drawnPorts(group)).toEqual([
+      { port: 1, gap: false },
+      { port: 4, gap: true },
+      { port: 5, gap: false },
+    ])
+    expect(hiddenSummary([group])).toEqual({ count: 3, all: false })
+  })
+
+  it('says when every jack is hidden, and nothing when none is', () => {
+    expect(hiddenSummary([portGroup(box, 'both', 2, [], [mark(0), mark(1)])])).toEqual({ count: 2, all: true })
+    expect(hiddenSummary([portGroup(box, 'both', 2, [], [])])).toBeUndefined()
+  })
+})
+
+describe('applyPortChange', () => {
+  const change = (hidden: boolean, ...ports: number[]): PortChange => ({ graph: 'input', kind: 'stagebox', ref_id: 1, hidden, ports: ports.map((port) => ({ side: 'both', port })) })
+
+  it('hides and shows, leaves other boxes alone, and applied twice is applied once', () => {
+    const other = { ...mark(1), ref_id: 2 }
+    const once = applyPortChange([other, mark(1)], change(true, 1, 2))
+    expect(once).toEqual([other, mark(1), mark(2)])
+    expect(applyPortChange(once, change(true, 1, 2))).toEqual(once)
+    expect(applyPortChange(once, change(false, 1))).toEqual([other, mark(2)])
+  })
+})
+
+describe('portSpans', () => {
+  it('reads as the numbers on the panel', () => {
+    expect(portSpans(new Set([7, 4, 5, 6, 0]))).toBe('1, 5-8')
+  })
+})
