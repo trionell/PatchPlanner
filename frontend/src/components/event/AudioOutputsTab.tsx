@@ -543,6 +543,7 @@ export function AudioOutputsTab({ eventId, readOnly = false }: { eventId: number
             channels={audioQuery.data?.input_channels ?? []}
             eventId={eventId}
             outputs={listedOutputs}
+            allOutputs={outputs}
             desk={selectedDesk}
             models={models}
             desklessCount={desklessOutputs.length}

@@ -1,10 +1,14 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { deleteAudioOutput, deleteOutputCable, setFedBy, updateAudioOutput, updateOutputCable } from '../../api/audioPatch'
 import { fedByKey, fedByLabel, fedByOptions, fedBySource } from '../../lib/fedBy'
 import { deskModelOf } from '../../hooks/useDeskModels'
+import { ApiError } from '../../api/client'
+import { moveQuestion, outputLane, type MoveQuestion } from '../../lib/cascade'
 import { deskLabel } from '../../lib/deskStrips'
+import { cn } from '../../lib/utils'
 import { useReferenceData } from '../../hooks/useReferenceData'
+import { useRowDrag } from '../../hooks/useRowDrag'
 import { useRowEditor } from '../../hooks/useRowEditor'
 import { isCablelessToKind } from '../../lib/outputGraph'
 import { outputPatchStatus, type PatchStatus, type SelectedDesk } from '../../lib/patchCapacity'
@@ -12,18 +16,20 @@ import { matchesSearch } from '../../lib/patchSearch'
 import { vocabularyTint } from '../../lib/vocabularyTint'
 import { outputChainSegments, type ChainCellModel, type SegmentNode } from '../../lib/patchSheet'
 import type { OutputFlowContext } from '../../lib/signalFlow'
-import type { AudioPatchOutput, Console, DeskMix, DeskModel, DeskRoute, InputChannel, InventoryItem, OutputCable, OutputDevice, StageMulti, Stagebox } from '../../types'
+import type { AudioPatchOutput, Console, DeskMix, DeskModel, DeskRoute, InputChannel, InventoryItem, OutputCable, OutputDevice, StageMulti, Stagebox, StripRefusal } from '../../types'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { FieldStack } from '../ui/GearList'
 import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
-import { NumCell, Pill, SheetBody, SheetCell, SheetHead, SheetHeadCell, SheetRow, SheetTable, TapeBar } from '../ui/SheetTable'
+import { NumCell, Pill, RowGrip, SheetBody, SheetCell, SheetHead, SheetHeadCell, SheetRow, SheetTable, TapeBar } from '../ui/SheetTable'
+import { CascadePrompt } from './CascadePrompt'
 import { ChainCell, type HopCable } from './ChainCell'
 import { ColorSelect } from './ColorSelect'
 import { DesklessNote } from './DesklessNote'
 import { RefusalNotice, type SheetRefusal } from './RefusalNotice'
 import { PatchStatusRail } from './PatchStatusRail'
+import { RowDragLayer } from './RowDragLayer'
 import { RowEditor } from './RowEditor'
 
 // No Desk column: the sheet lists one desk at a time (Slice 47, B6).
@@ -51,6 +57,8 @@ interface OutputDraft {
 interface OutputSheetProps {
   eventId: number
   outputs: AudioPatchOutput[]
+  /** Every desk's outputs: a row moved to another desk makes room there (Slice 50). */
+  allOutputs?: AudioPatchOutput[]
   stageboxes: Stagebox[]
   stageMultis: StageMulti[]
   devices: OutputDevice[]
@@ -91,6 +99,7 @@ interface OutputSheetProps {
 export function OutputSheet({
   eventId,
   outputs,
+  allOutputs = outputs,
   stageboxes,
   stageMultis,
   devices,
@@ -130,7 +139,7 @@ export function OutputSheet({
     setMoved(null)
   }
   const saveOutput = useMutation({
-    mutationFn: ({ id, payload }: { id: number; payload: Omit<AudioPatchOutput, 'id'> }) => updateAudioOutput(eventId, id, payload),
+    mutationFn: ({ id, payload }: { id: number; payload: Parameters<typeof updateAudioOutput>[2] }) => updateAudioOutput(eventId, id, payload),
     onSuccess: async (saved) => {
       if (desk && saved.console_id !== desk.console.id) {
         const target = consoles.find((candidate) => candidate.id === saved.console_id)
@@ -167,30 +176,75 @@ export function OutputSheet({
     [ordered, stageboxes, stageMultis, devices, cables, consoles, itemLabelById],
   )
 
+  /** What saving this draft has to ask: the outputs in the way of a changed number or desk (Slice 50). */
+  const questionFor = (output: AudioPatchOutput, draft: Pick<OutputDraft, 'output_number' | 'output_name' | 'console_id'>): MoveQuestion | null => {
+    if (draft.console_id == null || (draft.output_number === output.output_number && draft.console_id === output.console_id)) return null
+    const lane = outputLane(allOutputs.filter((candidate) => candidate.console_id === draft.console_id))
+    return moveQuestion(lane, { id: output.id, name: draft.output_name || 'this output', w: 1 }, draft.output_number)
+  }
+  const draftOf = (output: AudioPatchOutput): OutputDraft => ({
+    output_number: output.output_number,
+    output_name: output.output_name ?? '',
+    output_type: output.output_type ?? 'foh',
+    width: output.width,
+    color: output.color,
+    notes: output.notes ?? '',
+    console_id: output.console_id,
+    fed_by: fedByKey(routes, output.id),
+  })
+
   const editor = useRowEditor<AudioPatchOutput, OutputDraft>({
     rows: ordered,
     idOf: (output) => output.id,
-    draftOf: (output) => ({
-      output_number: output.output_number,
-      output_name: output.output_name ?? '',
-      output_type: output.output_type ?? 'foh',
-      width: output.width,
-      color: output.color,
-      notes: output.notes ?? '',
-      console_id: output.console_id,
-      fed_by: fedByKey(routes, output.id),
-    }),
+    draftOf,
+    canSave: (output, draft) => questionFor(output, draft) == null,
     persist: (output, draft) => {
+      setRowRefusal(null)
       const { fed_by, ...fields } = draft
       const changed = fed_by !== fedByKey(routes, output.id) && draft.console_id === output.console_id
       // Fed by is a route, saved after the row: the server reads the output's width to
       // know whether a side applies, so the row's new width has to be there first.
       saveOutput.mutate(
-        { id: output.id, payload: { ...output, ...fields } },
-        { onSuccess: () => changed && fedBy.mutate({ id: output.id, key: fed_by }) },
+        { id: output.id, payload: { ...output, ...fields, moves: questionFor(output, draft)?.moves } },
+        {
+          onSuccess: () => changed && fedBy.mutate({ id: output.id, key: fed_by }),
+          // As on the inputs sheet: what was typed comes back with the refusal beside it.
+          onError: async (error) => {
+            const stale = error instanceof ApiError && (error.body as StripRefusal | undefined)?.stale
+            if (stale) await invalidate()
+            editor.reopen(output, draft, stale)
+            setRowRefusal({ id: output.id, message: error.message })
+          },
+        },
       )
     },
   })
+  const openOutput = editor.openId == null ? undefined : ordered.find((output) => output.id === editor.openId)
+  const question = editor.held && openOutput && editor.draft ? questionFor(openOutput, editor.draft) : null
+  const acceptMoves = () => {
+    const to = new Map(question?.moves.map((move) => [move.id, move.number]))
+    editor.proceed((output) => ({ ...output, output_number: to.get(output.id) ?? output.output_number }))
+  }
+  /** A change to where the row sits withdraws the question about where it sat. */
+  const setPlace = (patch: Partial<OutputDraft>) => {
+    editor.release()
+    editor.setDraft({ ...editor.draft!, ...patch })
+  }
+
+  const { containerRef, drag, start } = useRowDrag({
+    laneOf: () => (desk ? outputLane(outputs) : undefined),
+    onDrop: (id, { to }) => {
+      const output = outputs.find((candidate) => candidate.id === id)
+      if (!output) return
+      setMoved(null)
+      setRowRefusal(null)
+      const moves = questionFor(output, { ...draftOf(output), output_number: to })?.moves
+      return saveOutput.mutateAsync({ id, payload: { ...output, output_number: to, moves } })
+    },
+  })
+  /** Every number is in view and nothing is being edited, so a drop means what it shows. */
+  const canDrag = !readOnly && !!desk && editor.openId == null && !gapsOnly && !search.trim()
+
   const saveRow = () => {
     if (editor.draft && editor.draft.console_id == null && editor.openId != null) {
       setRowRefusal({ id: editor.openId, message: 'Pick the desk this output is on.' })
@@ -256,7 +310,7 @@ export function OutputSheet({
           <DesklessNote eventId={eventId} kind="outputs" ids={outputs.map((output) => output.id)} consoles={consoles} readOnly={readOnly} onOpenRig={onOpenRig} onPlaced={invalidate} />
         </div>
       )}
-      <div className="overflow-x-auto">
+      <div ref={containerRef} className={cn('relative overflow-x-auto', drag && 'cursor-grabbing select-none [&_tbody]:pointer-events-none')}>
         <SheetTable>
           <SheetHead>
             <tr>{columns.map((column) => <SheetHeadCell key={column}>{column}</SheetHeadCell>)}</tr>
@@ -265,12 +319,19 @@ export function OutputSheet({
             {shown.map(({ output, chain }, index) => (
               <Fragment key={output.id}>
                 <SheetRow
+                  data-row={output.id}
                   striped={index % 2 === 1}
                   open={editor.openId === output.id}
+                  lifted={drag?.id === output.id}
                   className={readOnly ? undefined : 'cursor-pointer'}
                   onClick={readOnly ? undefined : () => openRow(output)}
                 >
-                  <NumCell className={desk ? undefined : 'text-zinc-500'}>{output.output_number}</NumCell>
+                  <NumberCell
+                    number={output.output_number}
+                    onDesk={!!desk}
+                    preview={drag?.target ? (drag.id === output.id ? drag.target.to : drag.target.plan.moves.get(output.id)) : undefined}
+                    grip={readOnly || !desk ? undefined : <RowGrip hidden={!canDrag} lifted={drag?.id === output.id} onPointerDown={canDrag ? (event) => start(output.id, event) : undefined} />}
+                  />
                   <SheetCell className="whitespace-nowrap text-zinc-100">
                     <TapeBar color={output.color} />
                     {output.output_name || <span className="text-zinc-500">unnamed</span>}
@@ -280,7 +341,7 @@ export function OutputSheet({
                     <Pill className={vocabularyTint(output.output_type)}>{output.output_type}</Pill>
                   </SheetCell>
                   <NumCell>{output.width === 'stereo' ? 'S' : 'M'}</NumCell>
-                  <SheetCell onClick={(event) => event.stopPropagation()}>
+                  <SheetCell data-drop-label onClick={(event) => event.stopPropagation()}>
                     <ChainCell
                       model={chain}
                       cableItems={cableItems}
@@ -300,7 +361,15 @@ export function OutputSheet({
                       <RowEditor
                         saveLabel="Save output"
                         onSave={saveRow}
-                        notice={rowRefusal?.id === output.id ? <RefusalNotice refusal={{ message: rowRefusal.message }} /> : undefined}
+                        asking={question != null}
+                        notice={
+                          (rowRefusal?.id === output.id || question) && (
+                            <div className="space-y-2">
+                              {rowRefusal?.id === output.id && <RefusalNotice refusal={{ message: rowRefusal.message }} />}
+                              {question && <CascadePrompt question={question} onAccept={acceptMoves} onBack={editor.release} />}
+                            </div>
+                          )
+                        }
                         onCancel={editor.close}
                         onDelete={() => setPendingOutput(output)}
                         handoff={
@@ -315,7 +384,7 @@ export function OutputSheet({
                             size="sm"
                             type="number"
                             value={editor.draft.output_number}
-                            onChange={(event) => editor.setDraft({ ...editor.draft!, output_number: Number(event.target.value) || editor.draft!.output_number })}
+                            onChange={(event) => setPlace({ output_number: Number(event.target.value) || editor.draft!.output_number })}
                           />
                         </FieldStack>
                         <FieldStack label="Name" width="grow">
@@ -369,7 +438,7 @@ export function OutputSheet({
                             <Select
                               size="sm"
                               value={editor.draft.console_id ?? ''}
-                              onChange={(event) => editor.setDraft({ ...editor.draft!, console_id: event.target.value ? Number(event.target.value) : undefined })}
+                              onChange={(event) => setPlace({ console_id: event.target.value ? Number(event.target.value) : undefined })}
                             >
                               {editor.draft.console_id == null && <option value="">Pick a desk…</option>}
                               {consoles.map((option) => (
@@ -391,6 +460,8 @@ export function OutputSheet({
             ))}
           </SheetBody>
         </SheetTable>
+        {canDrag && <div className="h-3.5" />}
+        <RowDragLayer drag={drag} name={outputs.find((output) => output.id === drag?.id)?.output_name || 'this output'} label={`${drag?.target?.to ?? ''}`} />
         {shown.length === 0 && (
           <p className="px-3 py-3 text-xs text-zinc-500">
             {outputs.length === 0 ? 'No output channels yet.' : gapsOnly ? 'Every output is patched.' : `Nothing matches “${search}”.`}
@@ -436,5 +507,15 @@ export function OutputSheet({
         )}
       </ConfirmDialog>
     </>
+  )
+}
+
+/** The number, or while a row is held the number it would get. */
+function NumberCell({ number, onDesk, preview, grip }: { number: number; onDesk: boolean; preview?: number; grip?: ReactNode }) {
+  return (
+    <NumCell className={cn('whitespace-nowrap', preview != null ? 'text-amber-300' : !onDesk && 'text-zinc-500')}>
+      {grip}
+      {preview != null ? `→ ${preview}` : number}
+    </NumCell>
   )
 }

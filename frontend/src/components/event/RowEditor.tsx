@@ -41,6 +41,8 @@ interface RowEditorProps {
    * flow in the first place.
    */
   notice?: ReactNode
+  /** The notice is a question waiting for an answer, so Esc answers it rather than discarding. */
+  asking?: boolean
   onKeyDown?: (event: KeyboardEvent) => void
 }
 
@@ -58,7 +60,7 @@ interface RowEditorProps {
  * The amber left rail and matching ground are what make the strip read as hanging
  * off the row above it rather than floating in the table.
  */
-export function RowEditor({ children, saveLabel, onSave, onCancel, onDelete, handoff, notice, onKeyDown }: RowEditorProps) {
+export function RowEditor({ children, saveLabel, onSave, onCancel, onDelete, handoff, notice, asking = false, onKeyDown }: RowEditorProps) {
   return (
     <div className="-mx-1 flex flex-col gap-2" onKeyDown={onKeyDown}>
       <div className="flex flex-wrap items-end gap-3 rounded-r-md border-l-2 border-amber-500 bg-amber-500/[0.05] px-3 py-2.5">
@@ -101,7 +103,15 @@ export function RowEditor({ children, saveLabel, onSave, onCancel, onDelete, han
       </div>
       <p className="px-3 text-[11px] text-zinc-500">
         <MicroLabel className="mr-2">Keys</MicroLabel>
-        <kbd>Esc</kbd> discards · <kbd>⌘↵</kbd> saves and opens the next row
+        {asking ? (
+          <>
+            <kbd>Esc</kbd> goes back to the fields
+          </>
+        ) : (
+          <>
+            <kbd>Esc</kbd> discards · <kbd>⌘↵</kbd> saves and opens the next row
+          </>
+        )}
       </p>
     </div>
   )

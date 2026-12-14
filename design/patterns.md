@@ -146,6 +146,27 @@ that wrap, confirm at `ml-auto`, delete kept apart from confirm.
   only on an exact match, *make room* unless it would not fit, *place anyway*
   always, because nothing here is ever blocked.
 
+  The audio sheets' `Ch` and `Out` numbers are the second instance. The answers are
+  *Make room · moves 6* and *Back*. The question names a channel that will stay empty
+  and says why; from two up it counts them, and from five up it no longer lists them.
+  Where the order of the other channels cannot be kept, the question says so, names the
+  pairs to be passed, and its answer reads *Step over · moves 7*, never *Make room*.
+  There is no *place anyway*, because two channels cannot share a strip. Up to three
+  moves are named; from four up they are written as ranges (*7–12 → 6–11*), with the
+  full list folded below. Every way of saving the row asks, including opening another
+  row.
+- **A sheet ordered by a number can be reordered by dragging.** The preview is the
+  confirmation, so a drop does not ask. **The one exception** is a drop that can only be
+  done by breaking the order: the drop line says *asks first*, and the drop opens the row
+  with the question showing. While a row is held the rows stay where they are, each
+  number that would change reads *→ 11* in `amber-300`, a drop line sits between the row's
+  new neighbours and names the held row, its new number, how many others move and any
+  channel that stays empty, and each run of free numbers shows as a marker on the line
+  between its neighbours. Dropping on a row takes that row's number. Dropping on a marker
+  takes the first free one. `Esc` cancels. A drag stays in its section. The grip is absent
+  for a restricted role, while a row is open, and while a filter hides rows. Whatever a
+  drag does, the number field also does.
+
 ## 3 · Drawer over stacked cards
 
 Anything that is *declared once and referenced often* — the rig, the buses,
@@ -640,6 +661,9 @@ and containers do not have opinions about drafts:
 - **A failed save keeps the sheet open with every value intact**, error inline
   above the fields. Already true, and worth stating: a phone edit happens in a
   loading bay on a bad connection, and losing it retypes the form.
+- **A question a save raises goes where a failed save's error goes**, above the fields,
+  with its answers at 44 px, and the sheet scrolls to it. The footer's button does not
+  change into the answer: a double tap would give it unread.
 - The sheet scrolls inside itself; the page behind it does not.
 
 **The footer holds the confirm, full width, and nothing else.** Settled in Wave
@@ -797,6 +821,9 @@ Exactly one thing, stated once so it stops being decided per tab: **direct
 manipulation of a spatial artifact.** Dragging a cable from one port to another,
 and positioning an element on a scale drawing. Both are a mouse's precision over a
 picture, and both have a desk-shaped answer already.
+
+Dragging a sheet row is also left to the desk, and it needs no sentence on the phone,
+because nothing is lost there: the number field gives the same result.
 
 The line is the **gesture**, not the object and not the screen. Everything an
 element *is* — its name, its kind, its mic, its stand, its notes, its address — is

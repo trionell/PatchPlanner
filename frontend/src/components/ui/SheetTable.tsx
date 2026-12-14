@@ -1,4 +1,4 @@
-import type { HTMLAttributes, TdHTMLAttributes, ThHTMLAttributes } from 'react'
+import type { HTMLAttributes, ReactNode, TdHTMLAttributes, ThHTMLAttributes } from 'react'
 import { cn } from '../../lib/utils'
 import { MICRO_LABEL } from './Label'
 
@@ -51,15 +51,17 @@ interface SheetRowProps extends HTMLAttributes<HTMLTableRowElement> {
   striped?: boolean
   /** This row's editor is open, so the two read as one block. */
   open?: boolean
+  /** This row is being dragged. */
+  lifted?: boolean
 }
 
-export function SheetRow({ className, striped, open, ...props }: SheetRowProps) {
+export function SheetRow({ className, striped, open, lifted, ...props }: SheetRowProps) {
   return (
     <tr
       className={cn(
         'border-b border-zinc-800/60',
         striped && !open && 'bg-white/[0.014]',
-        open ? 'border-b-0 bg-amber-500/[0.04] hover:bg-amber-500/[0.04]' : 'hover:bg-zinc-800/40',
+        open ? 'border-b-0 bg-amber-500/[0.04] hover:bg-amber-500/[0.04]' : lifted ? 'bg-amber-500/10' : 'group/row hover:bg-zinc-800/40',
         className,
       )}
       {...props}
@@ -114,5 +116,58 @@ export function PhantomBar() {
       aria-label="48 V on"
       className="inline-block h-[3px] w-2 rounded-sm bg-red-500 align-middle shadow-[0_0_5px_rgba(239,68,68,0.65)]"
     />
+  )
+}
+
+/**
+ * What a row is dragged by, inside the number cell so the sheet gains no column. Shown at
+ * rest because a touch screen has no hover. `hidden` keeps its width, so opening a row or
+ * typing a search does not shift the numbers.
+ */
+export function RowGrip({ hidden, lifted, className, ...props }: HTMLAttributes<HTMLSpanElement> & { hidden?: boolean; lifted?: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        '-my-1 mr-1 inline-grid h-[25px] w-4 touch-none select-none place-items-center align-middle',
+        hidden ? 'invisible' : 'cursor-grab',
+        lifted ? 'text-amber-300' : 'text-zinc-600 group-hover/row:text-zinc-300',
+        className,
+      )}
+      {...props}
+    >
+      <svg width="8" height="12" viewBox="0 0 8 12" fill="currentColor" className="pointer-events-none">
+        {[2, 6, 10].flatMap((y) => [2, 6].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1" />))}
+      </svg>
+    </span>
+  )
+}
+
+/** Where a dragged row will land, laid over the row rule so that nothing moves. */
+export function DropLine({ y, labelX, children }: { y: number; labelX: number; children: ReactNode }) {
+  return (
+    <div className="pointer-events-none absolute inset-x-0 z-10 -mt-px h-0.5 bg-amber-500" style={{ top: y }}>
+      <span
+        className="absolute -top-2.5 inline-flex h-[22px] items-center gap-1.5 whitespace-nowrap rounded-md border border-amber-500 bg-zinc-900 px-2 text-[11px] text-zinc-100"
+        style={{ left: labelX }}
+      >
+        {children}
+      </span>
+    </div>
+  )
+}
+
+/** A run of free numbers, on the rule between its neighbours. Only while a row is held. */
+export function GapMarker({ y, target, children }: { y: number; target: boolean; children: ReactNode }) {
+  return (
+    <span
+      className={cn(
+        'pointer-events-none absolute right-3 z-20 inline-flex h-4 -translate-y-1/2 items-center rounded-full border bg-zinc-900 px-1.5 font-mono text-[10px] tabular-nums',
+        target ? 'border-amber-500 text-amber-300' : 'border-zinc-700 text-zinc-400',
+      )}
+      style={{ top: y }}
+    >
+      {children}
+    </span>
   )
 }

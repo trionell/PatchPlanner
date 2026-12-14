@@ -130,7 +130,7 @@ tool look like a terminal emulator.
 
 | Hue | Means | Where |
 |---|---|---|
-| `amber-500` | **Focus and action.** Primary button, active tab, selected node, open row, the desk, an active form's left edge. | Everywhere — see P4 for the limit. |
+| `amber-500` | **Focus and action.** Primary button, active tab, selected node, open row, the desk, an active form's left edge, a drop line. | Everywhere — see P4 for the limit. |
 | `amber-500/55` | The desk's border — present but not selected. | `NODE_BORDER_DESK` |
 | `amber-300` | A chain hop through the desk's own socket, i.e. the one hop that is **not** a billable cable. | `ChainCell` |
 | `red-500` / `red-400` | Destructive action · over capacity · a missing link in a chain · 48 V phantom power. | Reserved; nothing else. |
@@ -171,8 +171,8 @@ the edge of vision rather than only on reading:
 | gaps | `border-amber-500/40` | `bg-amber-500/[0.05]` |
 | over capacity | `border-red-400/40` | `bg-red-500/[0.05]` |
 
-Selected row / open editor: `bg-amber-500/[0.04]`. Selected rail row:
-`bg-amber-500/10`. Inline error block: `border-red-800 bg-red-950/50 text-red-300`.
+Selected row / open editor: `bg-amber-500/[0.04]`. Selected rail row, and a
+row being dragged: `bg-amber-500/10`. Inline error block: `border-red-800 bg-red-950/50 text-red-300`.
 
 **A collision between two events is amber and a word, never red.** Two shows
 sharing days is a *fact about a plan, not an error in it* — you may be sending a

@@ -1,4 +1,4 @@
-import type { AudioPatchOutput, AudioPatchResponse, Console, DeskMapping, DeskMix, DeskModel, DeskRoute, InputCable, InputChannel, InputDevice, InputSource, MixKind, OutputCable, OutputDevice, Stagebox, StageMulti } from '../types'
+import type { AudioPatchOutput, AudioPatchResponse, Console, DeskMapping, DeskMix, DeskModel, DeskRoute, InputCable, InputChannel, InputDevice, InputSource, MixKind, OutputCable, OutputDevice, RowMove, Stagebox, StageMulti } from '../types'
 import { get, request } from './client'
 
 // Forwards TanStack Query's AbortSignal — this query is invalidated very
@@ -49,7 +49,10 @@ export const fillRecorder = (eventId: number, consoleId: number) =>
 
 export const createInputChannel = (eventId: number, data: Omit<InputChannel, 'id' | 'event_id'>) =>
   request<InputChannel>(`/events/${eventId}/input-channels`, { method: 'POST', body: JSON.stringify(data) })
-export const updateInputChannel = (eventId: number, channelId: number, data: Omit<InputChannel, 'id' | 'event_id'>) =>
+/** A row's whole state, and the rows that make room for it: the server writes both or neither (Slice 50). */
+type RowSave<Row> = Row & { moves?: RowMove[] }
+
+export const updateInputChannel = (eventId: number, channelId: number, data: RowSave<Omit<InputChannel, 'id' | 'event_id'>>) =>
   request<InputChannel>(`/events/${eventId}/input-channels/${channelId}`, { method: 'PATCH', body: JSON.stringify(data) })
 export const deleteInputChannel = (eventId: number, channelId: number) =>
   request<void>(`/events/${eventId}/input-channels/${channelId}`, { method: 'DELETE' })
@@ -77,7 +80,7 @@ export const deleteInputCable = (eventId: number, cableId: number) =>
 
 export const createAudioOutput = (eventId: number, data: Omit<AudioPatchOutput, 'id'>) =>
   request<AudioPatchOutput>(`/events/${eventId}/audio-outputs`, { method: 'POST', body: JSON.stringify(data) })
-export const updateAudioOutput = (eventId: number, outputId: number, data: Omit<AudioPatchOutput, 'id'>) =>
+export const updateAudioOutput = (eventId: number, outputId: number, data: RowSave<Omit<AudioPatchOutput, 'id'>>) =>
   request<AudioPatchOutput>(`/events/${eventId}/audio-outputs/${outputId}`, { method: 'PATCH', body: JSON.stringify(data) })
 export const deleteAudioOutput = (eventId: number, outputId: number) =>
   request<void>(`/events/${eventId}/audio-outputs/${outputId}`, { method: 'DELETE' })

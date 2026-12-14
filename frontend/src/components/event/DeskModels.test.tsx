@@ -110,4 +110,16 @@ describe('an X32 desk on the Inputs sheet', () => {
     expect(html).toContain('Put on FOH')
     expect(html).toContain('Put on Mon')
   })
+
+  it('gives a grip to every row of an editor, hidden by a search, and none to a viewer or to No desk', () => {
+    const on = { ...props, consoles: [desk(1, 'FOH')], desk: { console: desk(1, 'FOH'), model: M32 }, channels: [ch(1, 1), ch(2, 2)] }
+    const grips = (html: string) => html.match(/touch-none/g)?.length ?? 0
+    expect(grips(withQuery(<InputSheet {...on} />))).toBe(2)
+    expect(withQuery(<InputSheet {...on} />)).toContain('cursor-grab')
+    // Its width stays, so the numbers do not shift.
+    expect(grips(withQuery(<InputSheet {...on} search="Ch" />))).toBe(2)
+    expect(withQuery(<InputSheet {...on} search="Ch" />)).not.toContain('cursor-grab')
+    expect(grips(withQuery(<InputSheet {...on} readOnly />))).toBe(0)
+    expect(grips(withQuery(<InputSheet {...on} desk={undefined} channels={[ch(1, 1, { console_id: undefined })]} />))).toBe(0)
+  })
 })

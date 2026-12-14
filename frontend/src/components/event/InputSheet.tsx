@@ -3,15 +3,17 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { deleteInputCable, deleteInputChannel, updateInputCable, updateInputChannel } from '../../api/audioPatch'
 import { ApiError } from '../../api/client'
 import { deskModelOf } from '../../hooks/useDeskModels'
-import { deskLabel, isOver, orderChannels, poolCapacity, poolOf, poolUsage, stripLabel } from '../../lib/deskStrips'
+import { channelLane, moveQuestion, type MoveQuestion } from '../../lib/cascade'
+import { deskLabel, isOver, orderChannels, poolCapacity, poolOf, poolUsage, stripLabel, stripWidth } from '../../lib/deskStrips'
 import type { SelectedDesk } from '../../lib/patchCapacity'
+import { useRowDrag } from '../../hooks/useRowDrag'
 import { useRowEditor } from '../../hooks/useRowEditor'
 import { isCablelessEdge } from '../../lib/inputGraph'
 import { inputPatchStatus, type PatchStatus } from '../../lib/patchCapacity'
 import { matchesSearch } from '../../lib/patchSearch'
 import { chainSourceNode, inputChainSegments, type ChainCellModel, type SegmentNode } from '../../lib/patchSheet'
 import type { InputFlowContext } from '../../lib/inputSignalFlow'
-import { busTint } from '../../lib/utils'
+import { busTint, cn } from '../../lib/utils'
 import type { Console, DeskMix, DeskModel, DeskRoute, InputCable, InputChannel, InputDevice, InputSource, InventoryItem, StageMulti, Stagebox, StripPool, StripRefusal } from '../../types'
 import { channelRoutes, mixLabel } from '../../lib/deskRouting'
 import { Button } from '../ui/Button'
@@ -20,13 +22,15 @@ import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { FieldStack } from '../ui/GearList'
 import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
-import { NumCell, PhantomBar, Pill, SheetBody, SheetCell, SheetHead, SheetHeadCell, SheetRow, SheetTable, TapeBar } from '../ui/SheetTable'
+import { NumCell, PhantomBar, Pill, RowGrip, SheetBody, SheetCell, SheetHead, SheetHeadCell, SheetRow, SheetTable, TapeBar } from '../ui/SheetTable'
 import { BusMultiSelect } from './BusMultiSelect'
+import { CascadePrompt } from './CascadePrompt'
 import { ChainCell, type HopCable } from './ChainCell'
 import { ColorSelect } from './ColorSelect'
 import { DesklessNote } from './DesklessNote'
 import { RefusalNotice, type SheetRefusal } from './RefusalNotice'
 import { PatchStatusRail } from './PatchStatusRail'
+import { RowDragLayer } from './RowDragLayer'
 import { RowEditor } from './RowEditor'
 
 const COLUMNS = ['Ch', 'Name', 'W', 'Chain', '48 V', 'Routes', 'Notes']
@@ -53,6 +57,8 @@ interface ChannelDraft {
 interface InputSheetProps {
   eventId: number
   channels: InputChannel[]
+  /** Every desk's channels: a row moved to another desk makes room there (Slice 50). */
+  allChannels?: InputChannel[]
   sources: InputSource[]
   devices: InputDevice[]
   stageboxes: Stagebox[]
@@ -99,6 +105,7 @@ interface InputSheetProps {
 export function InputSheet({
   eventId,
   channels,
+  allChannels = channels,
   sources,
   devices,
   stageboxes,
@@ -145,7 +152,7 @@ export function InputSheet({
     await queryClient.invalidateQueries({ queryKey: ['rental-summary', eventId] })
   }
   const updateChannel = useMutation({
-    mutationFn: ({ id, data }: { id: number; data: Omit<InputChannel, 'id' | 'event_id'> }) => updateInputChannel(eventId, id, data),
+    mutationFn: ({ id, data }: { id: number; data: Parameters<typeof updateInputChannel>[2] }) => updateInputChannel(eventId, id, data),
     onSuccess: async (saved) => {
       if (desk && saved.console_id !== desk.console.id) {
         const target = consoles.find((candidate) => candidate.id === saved.console_id)
@@ -178,45 +185,49 @@ export function InputSheet({
     [ordered, sources, devices, stageboxes, stageMultis, cables, consoles, itemLabelById],
   )
 
+  const laneOn = (target: Console, pool: StripPool) =>
+    channelLane(modelOf(target), allChannels.filter((channel) => channel.console_id === target.id), modelOf(target).aux_in > 0 ? pool : 'channel')
+
+  /** What saving this draft has to ask: the rows in the way of a changed number, strip or desk (Slice 50). */
+  const questionFor = (channel: InputChannel, draft: ChannelDraft): MoveQuestion | null => {
+    const target = consoles.find((candidate) => candidate.id === draft.console_id)
+    const placed = draft.channel_number === channel.channel_number && draft.strip_pool === poolOf(channel) && draft.console_id === channel.console_id
+    if (!target || placed) return null
+    const w = stripWidth(modelOf(target), { width: draft.width, mixer_behavior: channel.mixer_behavior })
+    return moveQuestion(laneOn(target, draft.strip_pool), { id: channel.id, name: draft.channel_name || 'this channel', w }, draft.channel_number)
+  }
+  const payloadOf = (channel: InputChannel, draft: ChannelDraft) => ({
+    channel_number: draft.channel_number,
+    channel_name: draft.channel_name,
+    width: draft.width,
+    color: draft.color,
+    // A desk change drops the old desk's routes on the server; the ids would be refused.
+    mix_ids: draft.console_id === channel.console_id ? draft.mix_ids : undefined,
+    notes: draft.notes,
+    console_id: draft.console_id,
+    strip_pool: draft.strip_pool,
+    mixer_behavior: channel.mixer_behavior,
+    moves: questionFor(channel, draft)?.moves,
+  })
+
   const editor = useRowEditor<InputChannel, ChannelDraft>({
     rows: ordered,
     idOf: (channel) => channel.id,
-    draftOf: (channel) => ({
-      channel_number: channel.channel_number,
-      channel_name: channel.channel_name ?? '',
-      width: channel.width,
-      color: channel.color,
-      mix_ids: channel.mix_ids ?? [],
-      notes: channel.notes ?? '',
-      console_id: channel.console_id,
-      strip_pool: poolOf(channel),
-    }),
+    draftOf: draftOfChannel,
+    canSave: (channel, draft) => questionFor(channel, draft) == null,
     persist: (channel, draft) => {
       setRowRefusal(null)
       updateChannel.mutate(
-        {
-          id: channel.id,
-          data: {
-            channel_number: draft.channel_number,
-            channel_name: draft.channel_name,
-            width: draft.width,
-            color: draft.color,
-            // A desk change drops the old desk's routes on the server; the ids would be refused.
-            mix_ids: draft.console_id === channel.console_id ? draft.mix_ids : undefined,
-            notes: draft.notes,
-            console_id: draft.console_id,
-            strip_pool: draft.strip_pool,
-            mixer_behavior: channel.mixer_behavior,
-          },
-        },
+        { id: channel.id, data: payloadOf(channel, draft) },
         {
           // A refused save reopens the row with what was typed, the refusal and its fix
           // beside it — the editor closed optimistically, and the planner's work must not.
-          onError: (error) => {
+          onError: async (error) => {
             const body = error instanceof ApiError ? (error.body as StripRefusal | undefined) : undefined
             const fix = body?.fix
-            editor.openRow(channel)
-            editor.setDraft(draft)
+            // The list changed under the question: read it again, then ask again.
+            if (body?.stale) await invalidate()
+            editor.reopen(channel, draft, body?.stale)
             setRowRefusal({
               id: channel.id,
               refusal: {
@@ -243,6 +254,37 @@ export function InputSheet({
     }
     editor.save()
   }
+  const openChannel = editor.openId == null ? undefined : ordered.find((channel) => channel.id === editor.openId)
+  const question = editor.held && openChannel && editor.draft ? questionFor(openChannel, editor.draft) : null
+  const acceptMoves = () => {
+    const to = new Map(question?.moves.map((move) => [move.id, move.number]))
+    editor.proceed((channel) => ({ ...channel, channel_number: to.get(channel.id) ?? channel.channel_number }))
+  }
+  /** A change to where the row sits withdraws the question about where it sat. */
+  const setPlace = (patch: Partial<ChannelDraft>) => {
+    editor.release()
+    editor.setDraft({ ...editor.draft!, ...patch })
+  }
+
+  const { containerRef, drag, start } = useRowDrag({
+    laneOf: (id) => {
+      const channel = channels.find((candidate) => candidate.id === id)
+      return desk && channel && laneOn(desk.console, poolOf(channel))
+    },
+    onDrop: (id, { to, plan }) => {
+      const channel = channels.find((candidate) => candidate.id === id)
+      if (!channel) return
+      const draft = { ...draftOfChannel(channel), channel_number: to }
+      setMoved(null)
+      setRowRefusal(null)
+      if (plan.over) return editor.reopen(channel, draft, true)
+      return updateChannel.mutateAsync({ id, data: payloadOf(channel, draft) })
+    },
+  })
+  const dragged = drag && channels.find((channel) => channel.id === drag.id)
+  /** Every number is in view and nothing is being edited, so a drop means what it shows. */
+  const canDrag = !readOnly && !!desk && editor.openId == null && !gapsOnly && !search.trim()
+
   const openRow = (channel: InputChannel) => {
     setMoved(null)
     setRowRefusal(null)
@@ -295,7 +337,7 @@ export function InputSheet({
           <DesklessNote eventId={eventId} kind="channels" ids={channels.map((channel) => channel.id)} consoles={consoles} readOnly={readOnly} onOpenRig={onOpenRig} onPlaced={invalidate} />
         </div>
       )}
-      <div className="overflow-x-auto">
+      <div ref={containerRef} className={cn('relative overflow-x-auto', drag && 'cursor-grabbing select-none [&_tbody]:pointer-events-none')}>
         <SheetTable>
           <SheetHead>
             <tr>{COLUMNS.map((column) => <SheetHeadCell key={column}>{column}</SheetHeadCell>)}</tr>
@@ -322,18 +364,25 @@ export function InputSheet({
             {section.rows.map(({ channel, chain, phantom }, index) => (
               <Fragment key={channel.id}>
                 <SheetRow
+                  data-row={channel.id}
                   striped={index % 2 === 1}
                   open={editor.openId === channel.id}
+                  lifted={drag?.id === channel.id}
                   className={readOnly ? undefined : 'cursor-pointer'}
                   onClick={readOnly ? undefined : () => openRow(channel)}
                 >
-                  <NumberCell channel={channel} desk={desk} />
+                  <NumberCell
+                    channel={channel}
+                    desk={desk}
+                    preview={drag?.target ? (drag.id === channel.id ? drag.target.to : drag.target.plan.moves.get(channel.id)) : undefined}
+                    grip={readOnly || !desk ? undefined : <RowGrip hidden={!canDrag} lifted={drag?.id === channel.id} onPointerDown={canDrag ? (event) => start(channel.id, event) : undefined} />}
+                  />
                   <SheetCell className="whitespace-nowrap text-zinc-100">
                     <TapeBar color={channel.color} />
                     {channel.channel_name || <span className="text-zinc-500">unnamed</span>}
                   </SheetCell>
                   <NumCell>{channel.width === 'stereo' ? 'S' : 'M'}</NumCell>
-                  <SheetCell onClick={(event) => event.stopPropagation()}>
+                  <SheetCell data-drop-label onClick={(event) => event.stopPropagation()}>
                     <ChainCell
                       model={chain}
                       cableItems={cableItems}
@@ -357,9 +406,11 @@ export function InputSheet({
                       <RowEditor
                         saveLabel="Save channel"
                         onSave={saveRow}
+                        asking={question != null}
                         notice={
                           <>
                             {rowRefusal?.id === channel.id && <RefusalNotice refusal={rowRefusal.refusal} />}
+                            {question && <CascadePrompt question={question} onAccept={acceptMoves} onBack={editor.release} />}
                             <EditorRouteNotes
                               channel={channel}
                               draftDesk={editor.draft.console_id}
@@ -384,7 +435,7 @@ export function InputSheet({
                             size="sm"
                             type="number"
                             value={editor.draft.channel_number}
-                            onChange={(event) => editor.setDraft({ ...editor.draft!, channel_number: Number(event.target.value) || editor.draft!.channel_number })}
+                            onChange={(event) => setPlace({ channel_number: Number(event.target.value) || editor.draft!.channel_number })}
                           />
                         </FieldStack>
                         <FieldStack label="Name" width="grow">
@@ -399,7 +450,7 @@ export function InputSheet({
                           <Select
                             size="sm"
                             value={editor.draft.width}
-                            onChange={(event) => editor.setDraft({ ...editor.draft!, width: event.target.value as InputChannel['width'] })}
+                            onChange={(event) => setPlace({ width: event.target.value as InputChannel['width'] })}
                           >
                             <option value="mono">Mono</option>
                             <option value="stereo">Stereo</option>
@@ -423,8 +474,7 @@ export function InputSheet({
                               value={editor.draft.console_id ?? ''}
                               onChange={(event) => {
                                 const target = consoles.find((candidate) => candidate.id === Number(event.target.value))
-                                editor.setDraft({
-                                  ...editor.draft!,
+                                setPlace({
                                   console_id: target?.id,
                                   strip_pool: target && modelOf(target).aux_in > 0 ? editor.draft!.strip_pool : 'channel',
                                 })
@@ -447,7 +497,7 @@ export function InputSheet({
                               <Select
                                 size="sm"
                                 value={editor.draft.strip_pool}
-                                onChange={(event) => editor.setDraft({ ...editor.draft!, strip_pool: event.target.value as StripPool })}
+                                onChange={(event) => setPlace({ strip_pool: event.target.value as StripPool })}
                               >
                                 <option value="channel">Channel</option>
                                 <option value="aux">Aux in</option>
@@ -468,6 +518,12 @@ export function InputSheet({
             ))}
           </SheetBody>
         </SheetTable>
+        {canDrag && <div className="h-3.5" />}
+        <RowDragLayer
+          drag={drag}
+          name={dragged?.channel_name || 'this channel'}
+          label={desk && dragged && drag?.target ? stripLabel(desk.model, { ...dragged, channel_number: drag.target.to }) : ''}
+        />
         {visible.length === 0 && (
           <p className="px-3 py-3 text-xs text-zinc-500">
             {channels.length === 0 ? 'No input channels yet.' : gapsOnly ? 'No gaps — every channel has a source.' : `Nothing matches “${search}”.`}
@@ -517,18 +573,42 @@ export function InputSheet({
   )
 }
 
+const draftOfChannel = (channel: InputChannel): ChannelDraft => ({
+  channel_number: channel.channel_number,
+  channel_name: channel.channel_name ?? '',
+  width: channel.width,
+  color: channel.color,
+  mix_ids: channel.mix_ids ?? [],
+  notes: channel.notes ?? '',
+  console_id: channel.console_id,
+  strip_pool: poolOf(channel),
+})
+
 /** The number cell: the model's label, grey on No desk, red with "over" past the pool (B2). */
-function NumberCell({ channel, desk }: { channel: InputChannel; desk?: SelectedDesk }) {
+function NumberCell({ channel, desk, preview, grip }: { channel: InputChannel; desk?: SelectedDesk; preview?: number; grip?: ReactNode }) {
+  if (desk && preview != null) {
+    return (
+      <NumCell className="whitespace-nowrap text-amber-300">
+        {grip}→ {stripLabel(desk.model, { ...channel, channel_number: preview })}
+      </NumCell>
+    )
+  }
   if (!desk) return <NumCell className="text-zinc-500">{channel.channel_number}</NumCell>
   const label = stripLabel(desk.model, channel)
   if (isOver(desk.model, desk.console, channel)) {
     return (
       <NumCell className="whitespace-nowrap text-red-400">
+        {grip}
         {label} <span className="font-mono text-[10px]">over</span>
       </NumCell>
     )
   }
-  return <NumCell className="whitespace-nowrap">{label}</NumCell>
+  return (
+    <NumCell className="whitespace-nowrap">
+      {grip}
+      {label}
+    </NumCell>
+  )
 }
 
 interface SheetSection<Row> {

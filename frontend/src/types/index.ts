@@ -282,6 +282,15 @@ export interface DeskModel {
 export interface StripRefusal {
   error: string
   fix?: { number: number; pool: StripPool }
+  /** The moves sent no longer hold: the list changed, and nothing was saved (Slice 50). */
+  stale?: boolean
+}
+
+/** One other row making room for a saved one. `from` is where the planner saw it. */
+export interface RowMove {
+  id: number
+  from: number
+  number: number
 }
 
 export interface MappedRow {
