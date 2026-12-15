@@ -3,14 +3,13 @@
 ## What remains
 
 **Slices 0–43 and 46–52 are delivered.** This file is a per-slice record written
-after delivery; everything below this section is history. Two defects are open: D7 and D10.
+after delivery; everything below this section is history. One defect is open: D7.
 Slice 46 — the stage plot icon set redrawn by hand — is on
 `redraw-stage-plot-icons` and awaiting the user's decision to merge.
 
 | | |
 |---|---|
 | **D7** — Resizing an element leaves the third dimension behind | open |
-| **D10** — Clicking a free jack starts a cable and cancels it | open |
 
 The table is empty because the roadmap is **asking**, not because the tool is
 finished. Slices 40 and 41 — the audio plan and the stage plot as generated
@@ -2469,7 +2468,7 @@ also takes a row in **What remains** at the top of this file, and loses that row
 when it is fixed. The section stays either way: the index is the worklist, the
 sections are the record.
 
-### D10 — Clicking a free jack starts a cable and cancels it
+### D10 — Clicking a free jack starts a cable and cancels it ✅ fixed 2026-12-15
 
 **Found:** 2026-12-15, by the browser walk for Slice 52. Clicking a free jack's dot on
 either flow graph never shows the amber "Selected … click a free port to connect"
@@ -2499,6 +2498,26 @@ out and released on its own dot does not then start a click-connection.
 - The phone draws ports and never connects (patterns.md §7f); nothing changes there.
 - The browser: a click starts the banner, a second click on the same jack cancels it,
   a click on an opposite jack connects, and a drag still connects.
+
+**Fixed** on `d10-port-click-twice`, 2026-12-15. There were two faults, not one.
+
+- **The double call.** `onUp` returns for a press that did not drag, and the dot's click
+  is the only caller (`handlePortPress`, both canvases). After a drag, a `swallowClick`
+  ref drops the one click that can follow. A connected jack's press still opens its
+  cable info at once, and source and mixer ports still fan out.
+- **The second click never arrived.** With the first fault gone, a second click on the
+  pending jack still did not cancel. The press set `dragGhost`, which hides the pending
+  banner; the banner row collapsed mid-press and moved the canvas up, so pointerup
+  landed on another element and the browser sent no click at all. The ghost now starts
+  only once the pointer has moved past the 4 px threshold, so a click changes no layout.
+  Any banner or row that appears on pointerdown can do this again; that is the rule
+  worth keeping.
+
+Checked in a headless browser on a copy of the database, both graphs: click starts,
+second click cancels, an opposite jack opens the cable picker, Enter starts and
+cancels, a drag connects, a drag released on its own dot does nothing, a connected
+jack opens its info, a source fans out, and hiding a pending jack drops the cable.
+No unit test: the canvases' tests render static markup, with no events to fire.
 
 
 **Found:** 2026-08-16, while reviewing the redrawn stage plot icons. The report
