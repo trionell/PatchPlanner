@@ -49,7 +49,8 @@ them, except a Y cable.
 Clicking a stereo jack and then a free mono jack SHALL start a Y cable: the L leg lands on that jack, and
 the next free mono jack clicked, on any box, takes the R leg. While R is pending the canvas SHALL offer
 Leave R not landed and Cancel the Y, and Esc SHALL cancel. A Y leg aimed at a stereo jack SHALL be refused
-with "A Y cable's legs are mono, and <jack> is a stereo jack." A Y SHALL be drawn as one line to a fork,
+with "A Y cable's legs are mono, and <jack> is a stereo jack." When a Y is made, the cable picker SHALL list items whose profile kind is Y cable, or every cable
+when no item is marked. A Y SHALL be drawn as one line to a fork,
 then one leg to each jack, tagged L and R.
 
 #### Scenario: Legs on two stageboxes

@@ -18,7 +18,8 @@ Where things stand:
 - Cables: `UNIQUE(to_kind,to_id,to_port)`, plus one cable per from-port except from the mixer (output)
   and from a source (input). Rental counts every cable row with a non-null `cable_item_id`.
 - Gaps: `signalFlow.ts` `hasUnfilledInput` flags a device in a chain whose inputs are not all wired.
-- Connector types are free text with suggestions today, on devices and multis alike.
+- Connector types are free text with suggestions today, on devices and multis alike. Runs use the same
+  vocabulary (Principle II: it is data, not a code enum).
 
 ## Goals / Non-Goals
 
@@ -30,8 +31,6 @@ Where things stand:
 **Non-Goals:**
 - No device routing on the PDF drawing. It draws ringed jacks and Ys, not the dashes inside a box.
 - No connector-type registry. Runs use the same connector vocabulary devices use now.
-- No Y-only filter in the cable picker. The catalog has no field that says an item is a Y cable, and
-  inventing one is outside this change. The picker lists cables as it does now.
 - No fix for `output_devices` rental ignoring `owned_item_id`. Noted for the user, not changed here.
 
 ## Decisions
@@ -49,6 +48,9 @@ Where things stand:
   "routes":  [{ "to": "out", "port": 0, "from": 0 }, { "to": "out", "port": 1, "from": 1 }] }
 ```
 
+`kind` is `device`, `stagebox` or `ycable`. A `ycable` profile has no runs and no routes: it only marks
+a catalog item for the Y picker, which lists marked items, or every cable when none is marked.
+
 `routes` is explicit, one entry per fed output or link port. Presets are a client-side way to fill it
 and are recognised by comparing, never stored.
 
@@ -60,8 +62,10 @@ cables stay a traversable graph, and a profile describes one box.
 
 ### D2. Stored counts stay, written by the server from the profile
 
-The existing count and connector columns stay and are rewritten from the profile on every save. Every
-port-range resolver, the rental query and the hidden-port checks keep working unchanged. The profile is
+The existing count and connector columns stay and are rewritten from the profile on every save.
+Migration 059 adds `link_port_count`/`link_connector_type` to `input_devices`, so input-graph links
+follow the same rule; the input-side resolvers gain a `device_link` case mirroring the output side's.
+Every other port-range resolver, the rental query and the hidden-port checks keep working unchanged. The profile is
 the source of truth whenever it is set.
 
 ### D3. A row with no profile synthesises one on read
@@ -151,6 +155,11 @@ Click state machine:
 - "Leave R not landed" posts it with one leg;
 - Esc or "Cancel the Y" clears local state.
 
+A desk's stereo output (mixer) or a stereo input channel is two dots, so it starts the gesture as a
+*channel pair*: clicking either dot of a stereo channel sets a pending pair. Its second click lands on a
+stereo jack (`stereo`: two lines joining) or on a mono port (`yPendingR`, as from a stereo jack). A
+single mono channel or a two-jack source keeps today's one-port click.
+
 Posting only on completion means a cancelled Y never touches the server.
 
 ### D8. Gap is per device, computed on the canvas
@@ -164,10 +173,11 @@ device as a gap; the canvas footer and status line list unwired devices from one
 The Rig pickers read item profiles (included in the inventory and owned item payloads). On create, the
 client sends `profile` copied from the chosen item, or counts when the item has none; the server stores
 it and derives counts. `stageboxes` gain `owned_item_id`, so an owned Stagebox-kind item can be placed.
-"Differs" is `canonical(device.profile) != canonical(item.profile)`, computed in the client.
+"Differs" is `canonical(device.profile) != canonical(item.profile)`, computed in the client. A row
+with no item, or whose item has no profile, shows no pill and no Reset.
 
-Reset is a PUT with the item's profile. The server refuses it with 409 listing orphaned cables unless
-`?confirm=1` is passed, in which case it deletes:
+Reset is a PUT with the item's profile. Any profile PUT (Reset or an ordinary edit) that would strand
+cables is refused with 409 listing them unless `?confirm=1` is passed, in which case it deletes:
 - cables on ports that no longer exist;
 - cables whose port changed width;
 - whole groups for any of those.

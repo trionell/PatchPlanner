@@ -9,7 +9,7 @@ patched as the real box is.
 ### Requirement: A side is a list of jack runs
 
 A side of a device (Inputs, Outputs, Links) or of a stagebox (Inputs, Outputs) SHALL be a list of runs.
-A run SHALL state a count, a connector type from the configurable connector records, a width (Mono or
+A run SHALL state a count, a connector type from the connector vocabulary devices already use, a width (Mono or
 Stereo), and a name. A mono jack SHALL be one port and a stereo jack two ports, L then R. Runs SHALL be
 numbered in order; runs sharing a name SHALL continue one numbering, and a name used by a single jack SHALL
 carry no number. A side's port count SHALL be derived from its runs and SHALL NOT be typed separately.
@@ -33,7 +33,8 @@ A new run SHALL default its name to In, Out or Link for its side.
 ### Requirement: A catalog or owned audio item carries a connector profile
 
 An audio item in an inventory, and an audio item in Owned gear, SHALL be able to carry a connector profile:
-its kind (Device or Stagebox), its runs per side, and for a Device its routing. A Stagebox profile SHALL
+its kind (Device, Stagebox or Y cable), its runs per side, and for a Device its routing. A Y cable
+profile SHALL have no runs and no routing; it only marks the item as a Y. A Stagebox profile SHALL
 have no Links side and no routing. The profile SHALL be edited inside the item's row editor, in the
 place a lighting item keeps its DMX modes. The catalog sheet SHALL summarise the profile in a Jacks
 column, for example `16 → 8 st` or `8 / 4 + 2 st`. Only someone who can edit the inventory or the owned
@@ -78,7 +79,13 @@ A placed device or stagebox whose runs or routing differ from its item's current
 neutral "differs from catalog" pill on its card, and its form SHALL list what differs. Whether it differs
 SHALL be derived each time it is shown and SHALL NOT be stored. Reset SHALL restore the item's profile
 after a confirmation that names the cables it will remove. Reset SHALL remove only cables whose ports no
-longer exist or no longer match their width.
+longer exist or no longer match their width. A placed row with no item, or whose item has no profile,
+SHALL show no pill and offer no Reset.
+
+#### Scenario: No profile to compare
+
+- **WHEN** a placed device's item has no profile
+- **THEN** its card shows no "differs from catalog" pill and its form offers no Reset
 
 #### Scenario: One jack rebuilt
 
@@ -89,6 +96,17 @@ longer exist or no longer match their width.
 
 - **WHEN** a planner resets a device whose current Out 8 carries a cable that the item's profile cannot carry
 - **THEN** the confirmation names that cable, and confirming removes it and restores the profile
+
+### Requirement: An edit that would strand cables asks first
+
+Saving a placed device or stagebox whose new profile removes a cabled port, or changes the width of a
+cabled jack, SHALL first ask for confirmation naming the cables that will be removed, and SHALL remove
+them (whole stereo cables and Ys) only when confirmed.
+
+#### Scenario: Shrinking a cabled side
+
+- **WHEN** a planner cuts a device's outputs from 4 to 2 while Out 3 carries a cable
+- **THEN** a confirmation names that cable, and cancelling leaves the device unchanged
 
 ### Requirement: A Rig picker lists the items of its kind
 
