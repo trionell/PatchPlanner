@@ -87,7 +87,7 @@ routing.
 A hop onto a plain mono jack SHALL read as today, `Amp ch 1`. A hop onto a stereo jack SHALL read as the
 jack's name and side, `Drum phones In L`. When a chain leaves a box by a jack other than the same plain
 number, the hop SHALL add that jack after `›`: `HP amp ch 1 › Out 1 L`, `SB Stage L ch 5 › HP 1 L`,
-`Sub 1 ch 1 › Link 1`. The tab's chains, the patch sheets and the audio PDF SHALL use the same wording.
+`Sub 1 ch 1 › Link 1`. The tab's chains, the patch sheets and the audio PDF's destinations SHALL use the same wording.
 
 #### Scenario: A migrated rig
 
@@ -122,7 +122,7 @@ SHALL be an output jack that may be cabled to any free device input and may be l
 
 ### Requirement: Existing rigs keep their drawing
 
-On upgrade every existing device and stagebox SHALL get one mono run per side, with its stored connector
+On upgrade every existing device and stagebox SHALL read as one mono run per side, with its stored connector
 type and the names In, Out and Link. A device's routing SHALL become Channel per channel when its input
 and output counts match and One in to every out when they do not; Link N SHALL be fed by In N, or by In 1
 when there is no In N. Every existing cable SHALL keep its ports.

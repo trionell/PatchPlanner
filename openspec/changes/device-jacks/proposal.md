@@ -12,8 +12,8 @@ because catalog items carry no port information.
 - **A jack groups one or two ports.** A port is still one signal. A jack is a connector with a type and
   a width, mono or stereo. A side of a device or stagebox is a list of runs: count × connector × width ×
   name. Port counts are derived from the runs and are no longer typed.
-- **Catalog and owned items carry a connector profile**: its kind (Device or Stagebox), its runs, and for
-  a device its routing. It is edited in the item's row editor, on the inventory sheet and on Owned gear,
+- **Catalog and owned items carry a connector profile**: its kind (Device, Stagebox or Y cable), its runs,
+  and for a device its routing. A Y cable kind marks an item for the Y picker. It is edited in the item's row editor, on the inventory sheet and on Owned gear,
   and on the phone in a new item edit sheet. Placing an item copies the profile; the placed copy says
   when it differs from the item, and Reset restores it. Each Rig picker lists only items of its kind,
   and items with no profile in both.
@@ -67,8 +67,8 @@ updating placed devices, profiles on stage multis and desk panels, and patching 
 
 **Backend.** One migration: profile columns or tables on `inventory_items` and `owned_items`; jack runs on
 output and input devices and stageboxes; device routing; link runs on input devices; jack count on input
-sources; a pair/Y id and an unlanded leg on cables. A Go startup migration to seed runs and routing for
-existing rows. Cable validation gains width matching and Y legs. Rental aggregation counts a pair or Y
+sources; a pair/Y id and an unlanded leg on cables. Existing rows with no stored profile read as one synthesised from their counts, so no
+data is rewritten on upgrade. Cable validation gains width matching and Y legs. Rental aggregation counts a pair or Y
 once. The PDF draws jacks and Ys.
 
 **Frontend.** Catalog and owned-gear row editors, a phone item edit sheet, the Rig drawer, both flow
@@ -82,6 +82,6 @@ approved by the user 2026-12-15 (`mockup.html`, revision 3, plus the ruling that
 onto mono jacks is always a Y).
 
 **Constitution Check.** Principle I: jacks, links and Y cables are real AVL concepts, and routing stays a
-traversable port graph. Principle II: connector types stay configurable records, and a profile refers to
-them. Principle III: schema changes are versioned migrations. Principle IV: a Y and a stereo cable still
+traversable port graph. Principle II: a profile is data, and runs use the free-text connector vocabulary devices use
+today; no connector enum enters code. Principle III: schema changes are versioned migrations. Principle IV: a Y and a stereo cable still
 reference catalog items and count once. Principle V: no new dependency or service. No deviation.
