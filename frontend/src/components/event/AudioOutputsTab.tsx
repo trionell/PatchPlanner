@@ -1279,6 +1279,8 @@ function OutputGraphCanvas({
     setPickerPair({ from, to })
   }
 
+  const swallowClick = useRef(false)
+
   function handlePortClick(port: PortRef) {
     // A port is drawn, never a target (patterns.md §7f). The cable info dialog behind
     // this is unreachable with it, which is why neither gains a phone form.
@@ -1313,6 +1315,11 @@ function OutputGraphCanvas({
     attemptConnect(from, to)
   }
 
+  /** A dot's click: mouse, pen and keyboard all arrive here, once. */
+  function handlePortPress(port: PortRef) {
+    if (!swallowClick.current) handlePortClick(port)
+  }
+
   function handlePortPointerDown(port: PortRef, event: ReactPointerEvent) {
     // Not stopped, and not handled: the press belongs to the pan.
     if (!spatial) return
@@ -1330,20 +1337,25 @@ function OutputGraphCanvas({
     const startX = event.clientX
     const startY = event.clientY
     let dragged = false
-    setDragGhost({ from: port, x: startX, y: startY })
 
+    // The ghost waits for a real drag. It hides the pending banner, and a banner
+    // collapsing mid-press moves the canvas from under the pointer, so the click
+    // never reaches the dot (D10).
     function onMove(moveEvent: PointerEvent) {
       if (!dragged && Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) > 4) dragged = true
-      setDragGhost({ from: port, x: moveEvent.clientX, y: moveEvent.clientY })
+      if (dragged) setDragGhost({ from: port, x: moveEvent.clientX, y: moveEvent.clientY })
     }
     function onUp(upEvent: PointerEvent) {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       setDragGhost(null)
-      if (!dragged) {
-        handlePortClick(port)
-        return
-      }
+      // A press that stayed put is a click, and the dot's own click event handles it.
+      // Handling it here too ran it twice: the second found the jack pending and
+      // cancelled it (D10).
+      if (!dragged) return
+      // The click that can follow a drag released on its own dot is not a click.
+      swallowClick.current = true
+      setTimeout(() => (swallowClick.current = false))
       const target = findPortAtPoint(upEvent.clientX, upEvent.clientY)
       if (!target || target.direction === port.direction) return
       if (target.kind === port.kind && target.id === port.id && target.port === port.port) return
@@ -1472,7 +1484,7 @@ function OutputGraphCanvas({
                     cables={cables}
                     hidden={hidden}
                     pendingPort={pendingPort}
-                    onPortClick={handlePortClick}
+                    onPortClick={handlePortPress}
                     onPortPointerDown={handlePortPointerDown}
                     registerPort={registerPort}
                     colorContext={colorContext}
@@ -1497,7 +1509,7 @@ function OutputGraphCanvas({
                     outputs={outputs.filter((row) => row.console_id === desk.id)}
                     cables={cables}
                     pendingPort={pendingPort}
-                    onPortClick={handlePortClick}
+                    onPortClick={handlePortPress}
                     onPortPointerDown={handlePortPointerDown}
                     registerPort={registerPort}
                     colorContext={colorContext}
@@ -1514,7 +1526,7 @@ function OutputGraphCanvas({
                     outputs={orphanOutputs}
                     cables={cables}
                     pendingPort={pendingPort}
-                    onPortClick={handlePortClick}
+                    onPortClick={handlePortPress}
                     onPortPointerDown={handlePortPointerDown}
                     registerPort={registerPort}
                     colorContext={colorContext}
@@ -1537,7 +1549,7 @@ function OutputGraphCanvas({
                     cables={cables}
                     hidden={hidden}
                     pendingPort={pendingPort}
-                    onPortClick={handlePortClick}
+                    onPortClick={handlePortPress}
                     onPortPointerDown={handlePortPointerDown}
                     registerPort={registerPort}
                     colorContext={colorContext}
@@ -1560,7 +1572,7 @@ function OutputGraphCanvas({
                     cables={cables}
                     hidden={hidden}
                     pendingPort={pendingPort}
-                    onPortClick={handlePortClick}
+                    onPortClick={handlePortPress}
                     onPortPointerDown={handlePortPointerDown}
                     registerPort={registerPort}
                     colorContext={colorContext}
@@ -1582,7 +1594,7 @@ function OutputGraphCanvas({
                   cables={cables}
                   hidden={hidden}
                   pendingPort={pendingPort}
-                  onPortClick={handlePortClick}
+                  onPortClick={handlePortPress}
                   onPortPointerDown={handlePortPointerDown}
                   registerPort={registerPort}
                   colorContext={colorContext}
