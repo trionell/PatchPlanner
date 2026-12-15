@@ -774,6 +774,26 @@ export interface AudioPatchResponse {
   /** Every desk's mixes, DCAs and mute groups, and every route between their ports (Slice 48). */
   mixes: DeskMix[]
   routes: DeskRoute[]
+  /** The jacks hidden on the two flow graphs (Slice 52). */
+  hidden_ports: HiddenPort[]
+}
+
+/** `both` is a pass-through's jack, whose in and out are one; a device's sides hide apart. */
+export type PortSide = 'both' | 'in' | 'out' | 'link'
+
+/** One jack hidden on one flow graph. A jack with a cable is drawn all the same. */
+export interface HiddenPort {
+  graph: 'input' | 'output'
+  kind: 'stagebox' | 'stage_multi' | 'device' | 'console_local' | 'console_aux'
+  ref_id: number
+  side: PortSide
+  port: number
+}
+
+/** Hide or show some jacks of one box. A change and not the whole set, so two planners' changes both hold. */
+export interface PortChange extends Pick<HiddenPort, 'graph' | 'kind' | 'ref_id'> {
+  ports: Pick<HiddenPort, 'side' | 'port'>[]
+  hidden: boolean
 }
 
 export interface LightingRigResponse {

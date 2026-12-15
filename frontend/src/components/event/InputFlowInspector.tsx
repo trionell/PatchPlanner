@@ -3,12 +3,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Copy } from 'lucide-react'
 import { createInputSource, deleteInputSource, updateInputSource } from '../../api/audioPatch'
 import { useReferenceData } from '../../hooks/useReferenceData'
-import { derivedSourceColor, sourcePorts, type PortRef } from '../../lib/inputGraph'
+import { derivedPortColor, derivedSourceColor, sourcePorts, type PortRef } from '../../lib/inputGraph'
+import { boxGroups, type PortBox } from '../../lib/hiddenPorts'
 import { buildInputChannelFlow } from '../../lib/inputSignalFlow'
 import { toOptionalNumber } from '../../lib/utils'
 import { moveToPlace, type SourceMove } from '../../lib/sourceOrder'
 import { vocabularyTint } from '../../lib/vocabularyTint'
-import type { Console, InputCable, InputChannel, InputDevice, InputSource, InventoryItem, StageMulti, Stagebox } from '../../types'
+import type { Console, HiddenPort, InputCable, InputChannel, InputDevice, InputSource, InventoryItem, PortChange, StageMulti, Stagebox } from '../../types'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Input } from '../ui/Input'
@@ -17,6 +18,7 @@ import { Select } from '../ui/Select'
 import { Field, Legend, Note, type LegendRow } from './graph/InspectorRail'
 import { useInspectorControlSize } from './graph/inspectorTier'
 import { InspectorFrame } from './graph/InspectorFrame'
+import { PortKeys } from './graph/PortKeys'
 import { PHANTOM_BAR } from './graph/tokens'
 
 /** What the canvas has selected — a node, not a port. */
@@ -35,6 +37,8 @@ interface FlowInspectorProps {
   stageMultis: StageMulti[]
   consoles: Console[]
   cables: InputCable[]
+  hidden: HiddenPort[]
+  onHiddenChange: (change: PortChange) => void
   micItems: InventoryItem[]
   standItems: InventoryItem[]
   itemLabelById: Map<number, string>
@@ -71,6 +75,8 @@ export function FlowInspector({
   stageMultis,
   consoles,
   cables,
+  hidden,
+  onHiddenChange,
   micItems,
   standItems,
   itemLabelById,
@@ -133,6 +139,9 @@ export function FlowInspector({
       },
     })
   }
+
+  const { kind } = selection
+  const box: PortBox | null = kind === 'source' || kind === 'channel' ? null : { graph: 'input', kind, id: selection.id }
 
   const { heading, title } = describe(selection, { sources, stageboxes, stageMultis, devices, consoles })
 
@@ -268,6 +277,19 @@ export function FlowInspector({
         ) : (
           <>
             <p className="text-sm font-semibold text-zinc-100">{title}</p>
+            {box && (
+              <PortKeys
+                key={`${box.kind}:${box.id}`}
+                box={box}
+                groups={boxGroups(box, { stageboxes, stageMultis, devices, consoles }, cables, hidden)}
+                marks={hidden}
+                colorOf={(side, port) =>
+                  derivedPortColor({ kind: box.kind, id: box.id, port, direction: side === 'in' ? 'in' : 'out', label: '' }, { channels, devices, stageboxes, stageMultis, cables })
+                }
+                onChange={onHiddenChange}
+                readOnly={readOnly}
+              />
+            )}
             <Note label="Edited in the Rig drawer">
               <span className="text-[11px] leading-snug text-zinc-400">
                 Rig gear is declared once per event and shared by both audio tabs. Select a source to edit it here.

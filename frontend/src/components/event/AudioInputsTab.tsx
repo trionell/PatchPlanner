@@ -150,6 +150,7 @@ export function AudioInputsTab({ eventId, readOnly = false }: { eventId: number;
   const stageMultis = audioQuery.data?.stage_multis ?? []
   const cables = audioQuery.data?.input_cables ?? []
   const consoles = audioQuery.data?.consoles ?? []
+  const hiddenPorts = useMemo(() => audioQuery.data?.hidden_ports ?? [], [audioQuery.data])
   const mixes = audioQuery.data?.mixes ?? []
   const routes = audioQuery.data?.routes ?? []
 
@@ -413,6 +414,7 @@ export function AudioInputsTab({ eventId, readOnly = false }: { eventId: number;
                 ready={audioQuery.isSuccess}
                 cableItems={cableItems}
                 cables={cables}
+                hiddenPorts={hiddenPorts}
                 channels={channels}
                 consoles={consoles}
                 devices={devices}
@@ -627,6 +629,7 @@ export function AudioInputsTab({ eventId, readOnly = false }: { eventId: number;
             stageboxes={stageboxes}
             stageMultis={stageMultis}
             cables={cables}
+            hiddenPorts={hiddenPorts}
             cableItems={cableItems}
             consoles={consoles}
             micItems={micItems}

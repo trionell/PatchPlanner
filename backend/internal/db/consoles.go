@@ -187,6 +187,9 @@ func DeleteConsole(db *sql.DB, id int64) (int, error) {
 		affected, _ := result.RowsAffected()
 		cleared += int(affected)
 	}
+	if _, err := tx.Exec(`DELETE FROM hidden_flow_ports WHERE kind IN ('console_local', 'console_aux') AND ref_id = ?`, id); err != nil {
+		return 0, fmt.Errorf("clear hidden console ports: %w", err)
+	}
 	if _, err := tx.Exec(`DELETE FROM event_consoles WHERE id = ?`, id); err != nil {
 		return 0, fmt.Errorf("delete console: %w", err)
 	}

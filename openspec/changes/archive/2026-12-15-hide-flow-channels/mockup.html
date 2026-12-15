@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<!-- PatchPlanner, OpenSpec change `hide-flow-channels` (Slice 52). Design mockup, revision 1.
+     FOR APPROVAL, before the proposal is written.
+
+     Evidence: the user reports that panels with many channels take too much vertical space on
+     the audio flow graphs. A 32 jack stagebox draws 611.5 px tall whether 6 or 32 are patched.
+
+     Decided by the user already: only unpatched channels can be hidden; the choice is saved for
+     the event, and the audio PDF follows it; it covers stageboxes, stage multis, devices, LOCAL
+     and LOCAL AUX on both graphs. Sources, desks and the "No desk" panels are left out.
+
+     Live: the stagebox in 01, the device in 04, the viewer and phone in 06 (they share 01's state).
+     Drawn: 03 and the 64 grid in 05.
+
+     CSS: everything above "ADDITIONS FOR SLICE 52" is carried from source-order's mockup as it
+     was. The additions hold the app's real panel metrics, so the heights here can be measured. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hide flow channels mockup</title>
+<meta name="claude:search" content="Interactive design mockup for the audio flow graphs in PatchPlanner. Press numbered keys in the inspector to hide empty jacks on a stagebox or device panel, and the panel shrinks while the cables follow. Shows the desktop graph, the viewer note and the phone form.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f5,#0c0c0e);--ink:light-dark(#18181b,#f4f4f5);--soft:light-dark(#52525b,#a1a1aa);--rule:light-dark(#d4d4d8,#27272a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1080px;margin:auto;padding:36px 20px 80px}
+h1{font-size:34px;line-height:1.1;margin:0 0 10px}h2{font-size:21px;margin:44px 0 6px}p{max-width:68ch;margin:0 0 14px;color:var(--soft)}
+li{max-width:68ch;margin-bottom:8px;color:var(--soft)}li b,p b{color:var(--ink)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px}
+/* app */
+.app{color-scheme:dark;background:#18181b;border:1px solid #27272a;border-radius:8px;color:#e4e4e7;font-size:14px;display:flex;overflow:hidden}
+.scroll{flex:1;overflow:auto}.plane{position:relative;width:620px;height:380px}
+.mono,.lab{font-family:ui-monospace,Menlo,Consolas,monospace}
+.lab{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#a1a1aa;font-weight:500}
+.node{position:absolute;width:200px;background:#1f2028;border:1px solid #3f3f46;border-radius:7px;box-shadow:0 2px 8px #0006}
+.node.desk{border-color:#f59e0b8c}
+.nh{height:20px;display:flex;align-items:center;justify-content:space-between;padding:0 6px;border-bottom:1px solid #27272a;background:#09090b99;border-radius:6px 6px 0 0}
+.nf{height:24px;display:flex;align-items:center;padding:0 6px;border-top:1px solid #27272a;font-size:10px;color:#a1a1aa}
+.row{position:relative;display:flex;align-items:center;gap:5px;padding-right:6px;font-size:11px;border-bottom:1px solid #27272a99}
+.row:last-child{border:0}.row.on,.row.held{background:#f59e0b1a}
+.tape{width:3px;align-self:stretch}
+.grip{width:14px;align-self:stretch;display:grid;place-items:center;color:#52525b;cursor:grab;touch-action:none;margin-left:-1px}
+.row:hover .grip{color:#d4d4d8}.held .grip{color:#fcd34d!important;cursor:grabbing}
+.nm{flex:1;display:flex;gap:6px;align-items:center;background:none;border:0;color:#d4d4d8;font:inherit;padding:0;text-align:left;height:100%;cursor:pointer}
+.nm span:first-child{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.on .nm span:first-child{font-weight:600;color:#fafafa}
+.md{font-size:10px;color:#71717a;white-space:nowrap}
+.pv{width:8px;height:3px;border-radius:2px;background:#3f3f46}.pv.v{background:#ef4444;box-shadow:0 0 5px #ef4444a6}
+.ports span{display:flex;height:20px;align-items:center;justify-content:flex-end;gap:4px;font:9px ui-monospace,monospace;color:#52525b}
+.dot{width:8px;height:8px;border-radius:9px;border:1px solid #71717a;display:block}
+.line{position:absolute;left:0;right:0;height:2px;margin-top:-1px;background:#f59e0b;z-index:3;pointer-events:none}
+svg.c{position:absolute;inset:0;width:620px;height:380px;pointer-events:none}
+.insp{width:240px;flex:none;border-left:1px solid #27272a;padding:10px;display:flex;flex-direction:column;gap:10px}
+.fld{display:grid;grid-template-columns:44px 1fr;gap:8px;align-items:center}
+.box{height:28px;border:1px solid #3f3f46;border-radius:6px;background:#09090b;color:#f4f4f5;font-size:12px;padding:0 8px;display:flex;align-items:center;width:100%;font-family:inherit}
+.ord{display:flex;align-items:center;gap:8px;font-size:11px;color:#71717a}.ord input{width:56px;flex:none;font-family:ui-monospace,monospace}
+input:focus-visible,button:focus-visible{outline:2px solid #f59e0b;outline-offset:1px}
+.phone{flex-direction:column;max-width:340px;background:#1f2028;border-radius:16px 16px 0 0;padding:14px;gap:12px}
+.phone .box{height:40px;font-size:16px}.phone .fld{grid-template-columns:52px 1fr}.phone .ord{font-size:13px}.phone .ord input{width:76px}
+.still{padding:24px}.still .node{position:relative;box-shadow:none}
+@media(max-width:700px){.app.live{flex-direction:column}.insp{width:auto;border-left:0;border-top:1px solid #27272a}}
+/* ADDITIONS FOR SLICE 52 */
+h2 i{font:500 13px ui-monospace,Menlo,Consolas,monospace;color:var(--soft);margin-right:10px}
+.tbl{overflow-x:auto;margin:0 0 14px}table{border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:7px 18px 7px 0;border-bottom:1px solid var(--rule);white-space:nowrap}
+th{font-weight:500;color:var(--soft)}td:nth-child(n+3),th:nth-child(n+3){text-align:right;font-variant-numeric:tabular-nums}
+blockquote{margin:0 0 14px;padding:12px 16px;border:1px solid var(--rule);border-radius:5px;max-width:74ch}blockquote p{color:var(--ink);margin:0}blockquote p+p{margin-top:10px}
+.out{font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--soft);margin:10px 0 0;max-width:none}
+.pg{font:inherit;font-size:14px;padding:6px 12px;border:1px solid var(--soft);border-radius:6px;background:none;color:var(--ink);cursor:pointer;margin:12px 0 0}
+/* the panel at the app's own metrics: graph/tokens.ts */
+.bx{position:absolute;width:200px;background:#1f2028;border:1px solid #3f3f46;border-radius:7px;box-shadow:0 2px 8px #0006;line-height:1.5}
+.bx.desk{border-color:#f59e0b8c}.bx.sel{border-color:#f59e0b;box-shadow:0 0 0 2px #f59e0b4d}
+.bh{display:flex;align-items:center;gap:6px;width:100%;border:0;border-bottom:1px solid #27272a;background:none;padding:4px 6px;font-family:inherit;font-size:11px;font-weight:600;line-height:1.5;color:#f4f4f5;text-align:left}
+button.bh,button.bf{cursor:pointer}.bh b{margin-left:auto;border-radius:3px;background:#27272a;padding:0 4px;font:400 10px/1.5 ui-monospace,Menlo,monospace;color:#a1a1aa}
+.bb{padding:4px 0}.bb.dv{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}.dv>div{display:flex;flex-direction:column;gap:4px}
+.bf{display:block;width:100%;border:0;border-top:1px solid #27272a;background:none;padding:2px 6px 4px;font:10px/1.5 ui-monospace,Menlo,monospace;color:#71717a;text-align:left}button.bf:hover{color:#d4d4d8}
+.bare .bf{border-top:0}
+.pr{position:relative;display:flex;height:18px;align-items:center;gap:6px;padding:0 6px;font-size:11px;color:#d4d4d8}
+.pr.sp{justify-content:space-between}.pr.sp>span{display:flex;align-items:center;gap:6px}.pr.rt{flex-direction:row-reverse}
+.pd{flex:none;width:7px;height:7px;border-radius:9px;border:1px solid #71717a;background:#27272a;display:block}
+/* numbers are missing here: a line between two rows, adding no height */
+.cut::before{content:"";position:absolute;left:20px;right:20px;top:-.5px;height:1px;background:#71717a}.dv .cut::before{top:-2.5px;left:6px;right:6px}
+.pl{position:relative}.pl svg{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.rail{width:240px;flex:none;border-left:1px solid #27272a;padding:10px;display:flex;flex-direction:column;gap:10px;line-height:1.5}
+.rh{display:flex;align-items:center}.rh button{margin-left:auto;border:0;background:none;color:#71717a;padding:0;font-size:14px;line-height:1;cursor:pointer}
+.ti{font-size:14px;font-weight:600;color:#f4f4f5}.lab2{font:500 10px/1.5 ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:#71717a}
+.gh{display:flex;justify-content:space-between;align-items:baseline}.gh .md{font-size:10px}
+.sec{display:flex;flex-direction:column;gap:6px}.act{display:flex;gap:6px}
+.btn{height:28px;padding:0 10px;border:1px solid #3f3f46;border-radius:6px;background:#18181b;color:#f4f4f5;font:500 12px Inter,system-ui,sans-serif;cursor:pointer}.btn:hover{background:#27272a}.btn:disabled{opacity:.5;pointer-events:none}
+.gr{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;touch-action:manipulation;user-select:none}
+.cl{height:24px;padding:0;display:flex;align-items:center;justify-content:center;gap:2px;border-radius:6px;font:10px ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;cursor:pointer}
+.cl.s{border:1px solid #52525b;background:#18181b;color:#f4f4f5}.cl.h{border:1px dashed #52525b;background:none;color:#a1a1aa;text-decoration:line-through}
+.cl.p{border:1px solid transparent;background:#27272a;color:#d4d4d8;cursor:default}.cl .pd{width:5px;height:5px;border:0}
+.cl:hover:not(.p){border-color:#a1a1aa}
+.key{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:10px;color:#a1a1aa}.key span{display:flex;align-items:center;gap:4px}.key .cl{width:20px;height:16px;border-radius:4px;cursor:default;font-size:9px}
+.nt{display:flex;flex-direction:column;gap:4px;border:1px solid #27272a;border-radius:5px;background:#09090b99;padding:6px;font-size:11px;line-height:1.375;color:#a1a1aa}
+.leg{display:flex;align-items:center;gap:8px;font-size:10px}.leg svg{position:static}
+.sheet{width:375px;max-width:100%;background:#18181b;border:1px solid #3f3f46;border-radius:12px 12px 0 0;color:#e4e4e7;color-scheme:dark}
+.sheet .hd{display:flex;align-items:center;border-bottom:1px solid #27272a;padding:8px 16px}.sheet .hd button{margin-left:auto;width:44px;height:44px;border:0;background:none;color:#a1a1aa;font-size:18px}
+.sheet .bd{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.sheet .gr{grid-template-columns:repeat(6,1fr);gap:6px}.sheet .cl{height:44px;font-size:13px;gap:4px}.sheet .cl .pd{width:7px;height:7px}.sheet .btn{height:44px;flex:1;font-size:14px}.sheet .key{font-size:12px}.sheet .key .cl{width:26px;height:20px;font-size:10px}.sheet .gh .md{font-size:12px}
+.fig{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start;padding:24px}.fig .bx{position:relative;box-shadow:none}.fig figure{margin:0;width:200px}.fig figcaption{font-size:12px;line-height:1.45;color:#a1a1aa;margin-bottom:10px}
+@media(max-width:700px){.rail{width:100%;border-left:0;border-top:1px solid #27272a}.gr{max-width:340px}}
+</style></head><body><main>
+<h1>Hide empty channels on a flow panel</h1>
+<p>Click a panel and its inspector lists every jack as a numbered key. Press a key to hide that jack or bring it back. Patched jacks are locked, so a cable always keeps both ends. Sample data.</p>
+
+<h2><i>§01</i>Six patched jacks should not cost 32 rows</h2>
+<p>Press Hide unpatched. Then press single numbers, or hold and drag across several.</p>
+<div class="app live" id="a1"></div>
+<p class="out" id="o1" role="status"></p>
+<button class="pg" type="button" id="sheetpatch"></button>
+
+<h2><i>§02</i>The saving, worked out</h2>
+<p>A panel is 35.5 px before any row: 2 border, 25.5 header, 8 padding. Each jack adds 18. The "hidden" line at the foot adds 22. Hiding a single jack therefore makes a panel 4 px taller, and the saving starts at the second.</p>
+<div class="tbl"><table><thead><tr><th>Panel</th><th>Patched</th><th>All shown</th><th>Unpatched hidden</th><th>Saved</th></tr></thead><tbody>
+<tr><td>Stagebox, 32 jacks</td><td>6</td><td>35.5 + 32 × 18 = 611.5</td><td>35.5 + 6 × 18 + 22 = 165.5</td><td>446</td></tr>
+<tr><td>Stage multi, 48 jacks</td><td>10</td><td>35.5 + 48 × 18 = 899.5</td><td>35.5 + 10 × 18 + 22 = 237.5</td><td>662</td></tr>
+<tr><td>LOCAL, 32 jacks</td><td>2</td><td>35.5 + 32 × 18 = 611.5</td><td>35.5 + 2 × 18 + 22 = 93.5</td><td>518</td></tr>
+<tr><td>LOCAL AUX, 6 sockets</td><td>0</td><td>35.5 + 6 × 18 = 143.5</td><td>2 + 25.5 + 21 = 48.5</td><td>95</td></tr>
+<tr><td>Device, 8 in and 16 out</td><td>2 in, 3 out</td><td>35.5 + 16 × 18 + 15 × 4 = 383.5</td><td>35.5 + 3 × 18 + 2 × 4 + 22 = 119.5</td><td>264</td></tr>
+</tbody></table></div>
+<p>Pixels at 100 % zoom. Device rows have 4 px between them, as they do today. On paper the 32 jack stagebox goes from 5 + 32 × 4 + 3 = 136 mm to 5 + 6 × 4 + 3 = 32 mm. The paper panel already has a footer, so the count joins it at no cost.</p>
+
+<h2><i>§03</i>Missing numbers have to look deliberate</h2>
+<p>Two signs say so. A thin line sits between two rows wherever the numbers jump, and the foot says how many are hidden. The line adds no height, so the 18 px pitch holds. Clicking the foot selects the panel, so bringing a jack back takes two clicks.</p>
+<div class="app"><div class="fig" id="states"></div></div>
+
+<h2><i>§04</i>A device hides each side on its own</h2>
+<p>Ins and outs are separate ports, so each has its own keys. The panel is as tall as its longer side. Device ports are always named In 1, Out 1 or Link 1, so the heading carries the word and the key carries the number.</p>
+<div class="app live" id="a4"></div>
+<p class="out" id="o4" role="status"></p>
+
+<h2><i>§05</i>Keys in rows of eight, because 64 checkboxes do not fit</h2>
+<p>A checkbox list at 24 px a row needs 64 × 24 = 1,536 px. Keys need 8 × 24 + 7 × 3 = 213 px, and eight across matches the way most stageboxes are laid out. The three states differ in shape as well as shade: a solid outline is shown, a dashed outline with the number struck through is hidden, a filled key with a port dot is patched.</p>
+<div class="app" style="width:max-content;max-width:100%"><div class="rail" id="g64" style="border:0"></div></div>
+<p style="margin-top:14px">A stage multi or a LOCAL panel can be on both graphs, and each graph hides its own. The inspector says which one you are changing.</p>
+
+<h2><i>§06</i>Viewers read it, phones tap it</h2>
+<p>Both follow the stagebox in §01.</p>
+<div class="two"><div><p><b>A viewer</b> gets the list as text, with no keys and no buttons. When nothing is hidden the note is absent.</p><div class="app" style="width:240px"><div class="rail" id="viewer" style="border:0"></div></div></div>
+<div><p><b>On a phone</b> the keys are 44 px tall, six across. They take taps only, because a drag there scrolls the sheet.</p><div class="sheet" id="phone"></div></div></div>
+
+<h2><i>§07</i>What happens around it</h2>
+<ul>
+<li><b>A hidden jack that gets patched comes back.</b> Patching it on the Sheet also clears its hidden mark, so it stays visible if the cable is removed later. Try the button under §01.</li>
+<li><b>You cannot patch a jack you cannot see.</b> Show it first: click the foot of the panel, then the number.</li>
+<li><b>Other panels never move.</b> A panel shrinks upward to its header. If you placed another one close below, showing jacks again can cover it, and you drag it clear as today.</li>
+<li><b>Search is unaffected.</b> It matches these panels by name and model, never by jack number.</li>
+<li><b>Changing the jack count in the Rig drawer</b> keeps the hidden marks. Added jacks start shown.</li>
+<li><b>Existing events look the same</b> until somebody hides a jack. A panel with nothing hidden has no foot.</li>
+<li><b>The audio PDF</b> leaves out the same jacks, draws the same line at a gap, and adds the count to the panel's footer.</li>
+</ul>
+
+<h2><i>§08</i>The design rule this changes</h2>
+<p>Today <code>design/components.md</code> says "Ports are never truncated." Proposed replacement:</p>
+<blockquote><p><b>The app never truncates ports. The planner may hide them.</b> A box draws every jack it has, however many that is, until somebody who can edit the event hides named, unpatched ones in the inspector. A patched jack is always drawn.</p><p>A box with hidden jacks always says how many, in its footer, and draws a <code>zinc-500</code> hairline between two rows where the numbers jump. The hairline adds no height. The app never picks a limit and never hides a jack by itself.</p></blockquote>
+<p>The phone canvas rule in <code>design/patterns.md</code> §7f, "Ports are never truncated, here least of all", becomes "The phone hides nothing the desk shows." The comment in <code>graph/tokens.ts</code> follows.</p>
+
+<h2><i>§09</i>Left out on purpose</h2>
+<ul>
+<li>Hiding patched jacks, or folding their cables into one.</li>
+<li>The Sources panel, desks and the "No desk" panels.</li>
+<li>Hiding new unpatched jacks automatically, or one button for every panel on the graph.</li>
+<li>A personal view. What one editor hides is hidden for everyone on the event.</li>
+<li>Moving other panels into the freed space.</li>
+</ul>
+</main><script>{
+const $=(q,r=document)=>r.querySelector(q),range=n=>[...Array(n)].map((_,i)=>i+1);
+const grp=(name,side,n,patched,hidden=[])=>({name,side,n,patched:{...patched},hidden:new Set(hidden)});
+const free=g=>range(g.n).filter(i=>!g.patched[i]),gone=g=>free(g).filter(i=>g.hidden.has(i)),seen=g=>range(g.n).filter(i=>g.patched[i]||!g.hidden.has(i));
+const sum=(p,f)=>p.g.reduce((a,g)=>a+f(g).length,0);
+const R='#ef4444',O='#f97316',G='#22c55e',V='#a78bfa',K='#f472b6',Y='#eab308',B='#38bdf8';
+const sb={title:'SB Stage L',badge:'SB',head:'Stagebox',g:[grp('Jacks','io',32,{1:R,2:O,4:G,9:V,17:K,18:K})]};
+const dv={title:'Monitor processor',head:'Device',device:1,g:[grp('In','in',8,{1:B,2:B}),grp('Out','out',16,{1:B,2:B,9:B}),grp('Link','out',2,{})]};
+const mu={title:'Multi A',head:'Stage multi',both:1,g:[grp('Jacks','io',64,{1:R,2:O,3:G,12:V,33:K,34:K},range(64).filter(i=>i>16&&i<33||i>40))]};
+const dot=(c,k)=>`<i class="pd" ${k?`data-k="${k}"`:''} ${c?`style="background:${c}b3;border-color:${c}"`:''}></i>`;
+const ink=c=>c?`style="color:${c}"`:'';
+function rows(g,p){let last=0;const s=seen(g);return s.map(i=>{const cut=last&&i-last>1;last=i;const c=g.patched[i],k=g.name+i;
+ return g.side==='io'?`<div class="pr sp ${cut?'cut':''}" ${ink(c)}><span>${dot(c,k+'i')}${i}</span>${dot(c,k+'o')}</div>`:`<div class="pr ${g.side==='out'?'rt':''} ${cut?'cut':''}" ${ink(c)}>${dot(c,k)}${g.name} ${i}</div>`}).join('')}
+function box(p,live,at=''){const h=sum(p,gone),all=sum(p,g=>range(g.n)),n=all-h,T=live?'button type="button"':'div',E=live?'button':'div';
+ const body=!n?'':p.device?`<div class="bb dv"><div>${p.g.filter(g=>g.side==='in').map(g=>rows(g,p)).join('')}</div><div>${p.g.filter(g=>g.side==='out').map(g=>rows(g,p)).join('')}</div></div>`:`<div class="bb">${rows(p.g[0],p)}</div>`;
+ return`<div class="bx ${p.sel?'sel':''} ${n?'':'bare'}" data-panel style="${at}"><${T} class="bh" data-sel>${p.title}${p.badge?`<b>${p.badge}</b>`:''}</${E}>${body}${h?`<${T} class="bf" data-sel>${n?h:'All '+h} hidden</${E}>`:''}</div>`}
+function cell(g,gi,i){const c=g.patched[i],h=!c&&g.hidden.has(i),w=(g.name==='Jacks'?'Jack':g.name)+' '+i;
+ return`<button type="button" class="cl ${c?'p':h?'h':'s'}" data-c="${gi}:${i}" tabindex="-1" role="checkbox" aria-checked="${!h}" ${c?'aria-disabled="true"':''} aria-label="${w}${c?', patched, always shown':''}" title="${w}: ${c?'patched, always shown':h?'hidden':'shown'}">${i}${c?dot(c):''}</button>`}
+const key=`<div class="key"><span><i class="cl s">5</i>shown</span><span><i class="cl h">5</i>hidden</span><span><i class="cl p">5${dot(B)}</i>patched, always shown</span></div>`;
+const tools=p=>`<div class="act"><button type="button" class="btn" data-a="hide" ${sum(p,free)===sum(p,gone)?'disabled':''}>Hide unpatched</button><button type="button" class="btn" data-a="show" ${sum(p,gone)?'':'disabled'}>Show all</button></div>${p.g.map((g,gi)=>`<div class="sec"><div class="gh"><span class="lab2">${g.name==='Link'?'Links':g.name}</span><span class="md mono">${seen(g).length} of ${g.n} shown</span></div><div class="gr" role="group" aria-label="${g.name}">${range(g.n).map(i=>cell(g,gi,i)).join('')}</div></div>`).join('')}${key}${p.both?'<div style="font-size:11px;color:#a1a1aa">Changes the Inputs graph only.</div>':''}`;
+const note='<div class="nt"><span class="lab2">Edited in the Rig drawer</span>Rig gear is declared once per event and shared by both audio tabs. Select a source to edit it here.</div>';
+const ln=(c,d,t)=>`<span class="leg"><svg width="22" height="4"><line x2="22" y1="2" y2="2" stroke="${c}" stroke-width="1.5" stroke-dasharray="${d}"/></svg>${t}</span>`;
+const legend=`<div class="nt"><span class="lab2">Legend</span>${ln(B,'','cable, reaching that channel')}${ln(B,'6 3','network hop, no cable')}${ln('#71717a','4 3','reaches no channel')}</div>`;
+const head=p=>`<div class="rh"><span class="lab2">${p.head}</span><button type="button" data-x aria-label="Close inspector">✕</button></div><div class="ti">${p.title}</div>`;
+const spans=a=>{const o=[];a.forEach(i=>{const l=o.at(-1);l&&l[1]===i-1?l[1]=i:o.push([i,i])});return o.map(([x,y])=>x===y?x:x+'-'+y).join(', ')};
+const view=p=>{const h=sum(p,gone);return h?`<div class="nt"><span class="lab2">Hidden jacks</span><span>${h} of ${p.g[0].n}, all unpatched</span><span class="mono">${spans(gone(p.g[0]))}</span></div>`:''};
+// keys: click, sweep, arrows. Commits once, on release.
+function wire(el,p,redraw,sweep=true){
+ const set=(g,i,hide)=>hide?g.hidden.add(i):g.hidden.delete(i);let drag=null,skip=false;
+ const of=t=>{const b=t?.closest?.('[data-c]');if(!b||!el.contains(b))return;const[gi,i]=b.dataset.c.split(':').map(Number);return{b,g:p.g[gi],i}};
+ const focus=c=>c&&$(`[data-c="${c}"]`,el)?.focus({preventScroll:true});
+ el.addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(a){p.g.forEach(g=>g.hidden=new Set(a.dataset.a==='hide'?free(g):[]));redraw();return}
+  if(e.target.closest('[data-x]')&&p.sel){p.sel=false;redraw();return}if(e.target.closest('[data-sel]')&&p.sel===false){p.sel=true;redraw();return}
+  if(skip){skip=false;return}const c=of(e.target);if(c&&!c.g.patched[c.i]){set(c.g,c.i,!c.g.hidden.has(c.i));redraw();focus(c.b.dataset.c)}});
+ if(sweep)el.addEventListener('pointerdown',e=>{skip=false;const c=of(e.target);if(!c||c.g.patched[c.i]||e.button||e.pointerType==='touch')return;drag={g:c.g,hide:!c.g.hidden.has(c.i),set:new Set([c.i])};
+  const ac=new AbortController(),o={signal:ac.signal};
+  addEventListener('pointermove',m=>{const n=of(document.elementFromPoint(m.clientX,m.clientY));if(n&&n.g===drag.g&&!n.g.patched[n.i]){drag.set.add(n.i);if(drag.set.size>1)drag.set.forEach(i=>{const q=$(`[data-c="${p.g.indexOf(drag.g)}:${i}"]`,el);q.className='cl '+(drag.hide?'h':'s')})}},o);
+  addEventListener('pointerup',()=>{ac.abort();if(drag.set.size>1){drag.set.forEach(i=>set(drag.g,i,drag.hide));skip=true;setTimeout(()=>skip=false);redraw()}},o);addEventListener('pointercancel',()=>{ac.abort();redraw()},o)});
+ el.addEventListener('keydown',e=>{const d={ArrowRight:1,ArrowLeft:-1,ArrowDown:8,ArrowUp:-8}[e.key],c=of(e.target);if(!d||!c)return;e.preventDefault();const step=Math.abs(d)>1?Math.sign(d)*getComputedStyle(c.b.parentNode).gridTemplateColumns.split(' ').length:d;
+  const t=c.b.parentNode.children[c.i-1+step];if(t){c.b.tabIndex=-1;t.tabIndex=0;t.focus()}});}
+const tab=el=>el.querySelectorAll('.gr').forEach(g=>g.firstElementChild.tabIndex=0);
+function cables(pl,list){const o=pl.getBoundingClientRect();$('svg',pl).innerHTML=list.map(([a,b,c])=>{const x=$(`[data-k="${a}"]`,pl),y=$(`[data-k="${b}"]`,pl);if(!x||!y)return'';const p=x.getBoundingClientRect(),q=y.getBoundingClientRect(),X=p.right-o.left,Y=p.top+p.height/2-o.top,x2=q.left-o.left,y2=q.top+q.height/2-o.top,m=Math.max(24,(x2-X)/2);return`<path d="M${X} ${Y}C${X+m} ${Y} ${x2-m} ${y2} ${x2} ${y2}" fill="none" stroke="${c}" stroke-width="2"/>`}).join('')}
+const plain=(title,n,items,at,desk,side)=>`<div class="bx ${desk?'desk':''}" style="${at}"><div class="bh">${title}<b>${n}</b></div><div class="bb">${items.map(([k,t,c])=>`<div class="pr ${side}">${dot(c,k)}<span style="flex:1">${t}</span></div>`).join('')}</div></div>`;
+const px=n=>n.toFixed(1).replace('.0','');
+// 01
+const src=[['Kick in',R,1],['Snare top',O,2],['Bass DI',G,4],['Gtr Jonas',V,9],['OH L',K,17],['OH R',K,18],['Vox Sara',Y,12],['Talkback',null,0]];
+function one(){const on=!!sb.g[0].patched[12],w=src.filter(s=>s[2]&&(s[2]!==12||on));
+ $('#a1').innerHTML=`<div class="scroll"><div class="pl" style="width:798px;height:660px"><svg></svg>${plain('Sources',8,src.map(([t,c,j],i)=>['s'+i,t,j&&(j!==12||on)?c:null]),'left:24px;top:24px',0,'rt')}${box(sb,true,'left:300px;top:24px')}${plain('FOH','CONSOLE',src.slice(0,7).map(([t,c,j],i)=>['d'+i,`${i+1} ${t}`,j!==12||on?c:null]),'left:574px;top:24px',1,'')}</div></div>${sb.sel?`<div class="rail">${head(sb)}${tools(sb)}${note}${legend}</div>`:''}`;
+ cables($('#a1 .pl'),w.flatMap(([t,c,j])=>{const i=src.findIndex(s=>s[0]===t);return[['s'+i,'Jacks'+j+'i',c],['Jacks'+j+'o','d'+i,c]]}));
+ const g=sb.g[0],s=seen(g).length,h=gone(g).length,H=s?35.5+s*18+(h?22:0):48.5;
+ $('#o1').textContent=(s?`${s} jacks drawn: 35.5 + ${s} × 18${h?' + 22':''} = ${px(H)} px.`:`Every jack hidden: ${H} px.`)+(H<611.5?` ${px(611.5-H)} px shorter than showing all 32.`:h?` ${px(H-611.5)} px taller than showing all 32.`:' This is how it looks today.');
+ $('#sheetpatch').textContent=on?'Remove the cable on jack 12':'Patch Vox Sara to jack 12, as if from the Sheet';
+ $('#viewer').innerHTML=head(sb)+view(sb)+note;
+ $('#phone').innerHTML=`<div class="hd"><span class="lab2">Stagebox</span><button type="button" aria-label="Close">✕</button></div><div class="bd"><div class="ti">${sb.title}</div>${tools(sb)}</div>`;tab($('#a1'));tab($('#phone'))}
+sb.sel=true;wire($('#a1'),sb,one);wire($('#phone'),sb,one,false);
+$('#sheetpatch').onclick=()=>{const g=sb.g[0];if(g.patched[12])delete g.patched[12];else{g.patched[12]=Y;g.hidden.delete(12)}one()};one();
+// 04
+function four(){$('#a4').innerHTML=`<div class="scroll"><div class="pl" style="width:798px;height:470px"><svg></svg>${plain('FOH','CONSOLE',[['m0','Mon 1',B],['m1','Mon 2',B]],'left:24px;top:24px',1,'rt')}${box(dv,true,'left:300px;top:24px')}${plain('Wedges','',[['w0','In 1',B],['w1','In 2',B],['w2','In 3',B]],'left:574px;top:24px',0,'').replace('<b></b>','')}</div></div>${dv.sel?`<div class="rail">${head(dv)}${tools(dv)}</div>`:''}`;
+ cables($('#a4 .pl'),[['m0','In1',B],['m1','In2',B],['Out1','w0',B],['Out2','w1',B],['Out9','w2',B]]);
+ const l=seen(dv.g[0]).length,r=seen(dv.g[1]).length+seen(dv.g[2]).length,t=Math.max(l,r),h=sum(dv,gone);$('#o4').textContent=`${l} on the left, ${r} on the right. Height: 35.5 + ${t} × 18 + ${t-1} × 4${h?' + 22':''} = ${px(35.5+t*18+(t-1)*4+(h?22:0))} px.`;tab($('#a4'))}
+dv.sel=true;wire($('#a4'),dv,four);four();
+// 03, 05
+const st=(cap,p)=>`<figure><figcaption>${cap}</figcaption>${box(p,false)}</figure>`;
+$('#states').innerHTML=st('Some hidden. Lines fall after 4 and after 9.',{title:'SB Stage L',badge:'SB',g:[grp('Jacks','io',32,{1:R,2:O,4:G,9:V,17:K,18:K},range(32).filter(i=>i>4&&i!==9&&i!==17&&i!==18))]})+st('Every jack hidden. The panel stays, with its name and count, and can still be dragged.',{title:'FOH',badge:'LOCAL AUX',g:[grp('Jacks','io',6,{},range(6))]})+st('Nothing hidden. No line and no foot, the same as today.',{title:'FOH',badge:'LOCAL AUX',g:[grp('Jacks','io',6,{1:B})]});
+const m=()=>{$('#g64').innerHTML=head(mu)+tools(mu);tab($('#g64'))};wire($('#g64'),mu,m);m();
+addEventListener('resize',()=>{one();four()});
+}</script></body></html>

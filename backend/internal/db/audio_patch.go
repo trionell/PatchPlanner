@@ -81,6 +81,12 @@ func DeleteStagebox(db *sql.DB, id int64) error {
 	if _, err := tx.Exec(`DELETE FROM input_cables WHERE (from_kind = 'stagebox' AND from_id = ?) OR (to_kind = 'stagebox' AND to_id = ?)`, id, id); err != nil {
 		return fmt.Errorf("clear input cable stagebox references: %w", err)
 	}
+	if err := clearHiddenPortsOf(tx, domain.GraphInput, "stagebox", id); err != nil {
+		return err
+	}
+	if err := clearHiddenPortsOf(tx, domain.GraphOutput, "stagebox", id); err != nil {
+		return err
+	}
 	if err := clearStagePlotLinksTo(tx, "stagebox", id); err != nil {
 		return err
 	}
@@ -158,6 +164,12 @@ func DeleteStageMulti(db *sql.DB, id int64) error {
 	}
 	if _, err := tx.Exec(`DELETE FROM input_cables WHERE (from_kind = 'stage_multi' AND from_id = ?) OR (to_kind = 'stage_multi' AND to_id = ?)`, id, id); err != nil {
 		return fmt.Errorf("clear input cable stage multi references: %w", err)
+	}
+	if err := clearHiddenPortsOf(tx, domain.GraphInput, "stage_multi", id); err != nil {
+		return err
+	}
+	if err := clearHiddenPortsOf(tx, domain.GraphOutput, "stage_multi", id); err != nil {
+		return err
 	}
 	if err := clearStagePlotLinksTo(tx, "stage_multi", id); err != nil {
 		return err
@@ -553,6 +565,9 @@ func DeleteOutputDevice(db *sql.DB, id int64) error {
 	if _, err := tx.Exec(`DELETE FROM output_cables WHERE (from_kind = 'device' AND from_id = ?) OR (from_kind = 'device_link' AND from_id = ?) OR (to_kind = 'device' AND to_id = ?)`, id, id, id); err != nil {
 		return fmt.Errorf("clear output device cables: %w", err)
 	}
+	if err := clearHiddenPortsOf(tx, domain.GraphOutput, "device", id); err != nil {
+		return err
+	}
 	if err := clearStagePlotLinksTo(tx, "output_device", id); err != nil {
 		return err
 	}
@@ -601,9 +616,20 @@ func GetOutputCable(db *sql.DB, id int64) (domain.OutputCable, error) {
 }
 
 func CreateOutputCable(db *sql.DB, cable domain.OutputCable) (domain.OutputCable, error) {
-	result, err := db.Exec(`INSERT INTO output_cables (event_id, from_kind, from_id, from_port, to_kind, to_id, to_port, cable_item_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+	tx, err := db.Begin()
+	if err != nil {
+		return domain.OutputCable{}, fmt.Errorf("create output cable: %w", err)
+	}
+	defer tx.Rollback()
+	result, err := tx.Exec(`INSERT INTO output_cables (event_id, from_kind, from_id, from_port, to_kind, to_id, to_port, cable_item_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		cable.EventID, cable.FromKind, cable.FromID, cable.FromPort, cable.ToKind, cable.ToID, cable.ToPort, nullInt64(cable.CableItemID))
 	if err != nil {
+		return domain.OutputCable{}, fmt.Errorf("create output cable: %w", err)
+	}
+	if err := showCabledPorts(tx, domain.GraphOutput, cable.FromKind, cable.FromID, cable.FromPort, cable.ToKind, cable.ToID, cable.ToPort); err != nil {
+		return domain.OutputCable{}, err
+	}
+	if err := tx.Commit(); err != nil {
 		return domain.OutputCable{}, fmt.Errorf("create output cable: %w", err)
 	}
 	id, _ := result.LastInsertId()
@@ -818,6 +844,9 @@ func DeleteInputDevice(db *sql.DB, id int64) error {
 	if _, err := tx.Exec(`DELETE FROM input_cables WHERE (from_kind = 'device' AND from_id = ?) OR (to_kind = 'device' AND to_id = ?)`, id, id); err != nil {
 		return fmt.Errorf("clear input device cables: %w", err)
 	}
+	if err := clearHiddenPortsOf(tx, domain.GraphInput, "device", id); err != nil {
+		return err
+	}
 	if err := clearStagePlotLinksTo(tx, "input_device", id); err != nil {
 		return err
 	}
@@ -865,9 +894,20 @@ func GetInputCable(db *sql.DB, id int64) (domain.InputCable, error) {
 }
 
 func CreateInputCable(db *sql.DB, cable domain.InputCable) (domain.InputCable, error) {
-	result, err := db.Exec(`INSERT INTO input_cables (event_id, from_kind, from_id, from_port, to_kind, to_id, to_port, cable_item_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+	tx, err := db.Begin()
+	if err != nil {
+		return domain.InputCable{}, fmt.Errorf("create input cable: %w", err)
+	}
+	defer tx.Rollback()
+	result, err := tx.Exec(`INSERT INTO input_cables (event_id, from_kind, from_id, from_port, to_kind, to_id, to_port, cable_item_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		cable.EventID, cable.FromKind, cable.FromID, cable.FromPort, cable.ToKind, cable.ToID, cable.ToPort, nullInt64(cable.CableItemID))
 	if err != nil {
+		return domain.InputCable{}, fmt.Errorf("create input cable: %w", err)
+	}
+	if err := showCabledPorts(tx, domain.GraphInput, cable.FromKind, cable.FromID, cable.FromPort, cable.ToKind, cable.ToID, cable.ToPort); err != nil {
+		return domain.InputCable{}, err
+	}
+	if err := tx.Commit(); err != nil {
 		return domain.InputCable{}, fmt.Errorf("create input cable: %w", err)
 	}
 	id, _ := result.LastInsertId()

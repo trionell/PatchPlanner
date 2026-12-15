@@ -136,9 +136,16 @@ where it lands, with no label, since a label would cover a name. The line is abs
 where a drop does nothing. A stereo source is one row and one grip. A restricted role
 and a phone get no grip, and the name takes the space.
 
-**Ports are never truncated.** The mockup ends a long list with `⋯ N more`; the
-reporter overruled it. A planner has to see every jack, so boxes grow and the
-canvas scrolls. `MoreRow` and `visiblePorts` were deleted rather than left unused.
+**The app never truncates ports. The planner may hide them** (Slice 52). A box draws
+every jack it has, however many that is, until somebody who can edit the event hides
+named, unpatched ones in the inspector (§3, `PortKeys`). A patched jack is always drawn.
+
+A box with hidden jacks always says how many, in its footer (*26 hidden*, or *All 6
+hidden* with no rows), and draws a `zinc-500` hairline between two rows where the
+numbers jump (`PORT_GAP`, `PORT_GAP_COLUMN` in a device's columns). The hairline adds no
+height, so the 18 px pitch holds. Choosing the footer selects the box. The app never
+picks a limit and never hides a jack by itself: an early mockup's `⋯ N more` was
+overruled for that. Sources, desks and the boxes for rows on no desk hide nothing.
 
 ### `event/ChainCell` — a signal chain
 
@@ -186,6 +193,25 @@ nothing about.
 A source's **Order** field sits under its name: `w-14` mono (`w-20` in a hand), then
 *of 8* in `text-zinc-500`. It does what dragging the row does, and it is the only way on
 a phone. A number past the end means last.
+
+**`PortKeys` chooses which jacks a box draws** (Slice 52): a stagebox, a stage multi, a
+device, a desk's LOCAL or LOCAL AUX panel. One key a jack under a `MicroLabel` and a
+mono *6 of 32 shown*; a device has a list each for In, Out and Links.
+
+| | Desk | Phone |
+|---|---|---|
+| Grid | 8 across, `gap-[3px]` | 6 across, `gap-1.5` |
+| Key (`PORT_KEY`) | `h-6`, 10 px mono | `h-11`, 13 px mono |
+| Several at once | hold and drag; one save, on release; Esc abandons it | taps only, since a drag scrolls the sheet |
+
+Three states, different in shape as well as shade: **shown** a solid `zinc-600` outline
+on `zinc-900`; **hidden** a dashed outline, no fill, the number struck through;
+**patched** a `zinc-800` fill, no outline, with a 5 px dot in the run's colour, locked.
+A legend under the lists names all three. *Hide unpatched* and *Show all* stand above,
+each off when it has nothing to do. Arrows move between keys, Space toggles, and a list is
+one Tab stop. A box that can be on both graphs with other jacks patched says which graph
+it changes. A viewer gets a `Note` with the count and the numbers (*5-8, 12*), or nothing
+when nothing is hidden.
 
 The legend owns the **strokes**, the caller owns the **wording**: `cable` solid ·
 `network` dashed `6 3` · `unpatched` dashed `4 3` in `#71717a` · `phantom` the red
