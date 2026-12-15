@@ -294,6 +294,10 @@ func inputSourcesByChannel(data audioGraphData) map[int64]inputFeed {
 	for _, source := range data.sources {
 		sourceByID[source.ID] = source
 	}
+	deviceByID := map[int64]domain.InputDevice{}
+	for _, device := range data.inDevices {
+		deviceByID[device.ID] = device
+	}
 
 	var walk func(node string, port int, guard map[portKey]bool) (domain.InputSource, bool)
 	walk = func(node string, port int, guard map[portKey]bool) (domain.InputSource, bool) {
@@ -309,9 +313,26 @@ func inputSourcesByChannel(data audioGraphData) map[int64]inputFeed {
 				}
 				continue
 			}
-			// A pass-through box carries port N in to port N out.
+			// A pass-through box carries port N in to port N out. A device
+			// carries whichever input its routing says feeds this output, and
+			// a chain ends at an output nothing feeds (device-jacks).
 			prev := fmt.Sprintf("%s:%d", cable.FromKind, cable.FromID)
-			if source, ok := walk(prev, cable.FromPort, guard); ok {
+			upstream := cable.FromPort
+			if cable.FromKind == "device_link" {
+				continue // a link never reaches a channel
+			}
+			if cable.FromKind == "device" {
+				device, ok := deviceByID[cable.FromID]
+				if !ok || device.Profile == nil {
+					continue
+				}
+				from, fed := device.Profile.Feeder(domain.SideOut, cable.FromPort)
+				if !fed {
+					continue
+				}
+				upstream = from
+			}
+			if source, ok := walk(prev, upstream, guard); ok {
 				return source, true
 			}
 		}
@@ -369,8 +390,10 @@ func outputDestinations(data audioGraphData) map[int64]outputEnd {
 		deviceByID[device.ID] = device
 	}
 	boxName := map[string]string{}
+	boxProfile := map[string]*domain.ConnectorProfile{}
 	for _, box := range data.stageboxes {
 		boxName["stagebox:"+itoa(box.ID)] = box.Name
+		boxProfile["stagebox:"+itoa(box.ID)] = box.Profile
 	}
 	for _, multi := range data.stageMultis {
 		boxName["stage_multi:"+itoa(multi.ID)] = multi.Name
@@ -399,6 +422,16 @@ func outputDestinations(data audioGraphData) map[int64]outputEnd {
 					via:         via,
 					connector:   device.InputConnectorType,
 				}
+				// A device's input jack names itself where a number would
+				// mislead: a stereo jack, or one of a run named otherwise.
+				if device.Profile != nil {
+					if jack, ok := device.Profile.JackForPort(domain.SideIn, cable.ToPort); ok {
+						end.connector = jack.Connector
+						if label := misleadingJackLabel(device.Profile, domain.SideIn, cable.ToPort); label != "" {
+							end.destination = device.Name + " " + label
+						}
+					}
+				}
 				if end.via == "" {
 					end.via = "direct from the desk"
 				}
@@ -409,6 +442,9 @@ func outputDestinations(data audioGraphData) map[int64]outputEnd {
 			nextVia := via
 			if nextVia == "" {
 				nextVia = fmt.Sprintf("%s, out %d", boxName[target], cable.ToPort+1)
+				if label := misleadingJackLabel(boxProfile[target], domain.SideOut, cable.ToPort); label != "" {
+					nextVia = fmt.Sprintf("%s, %s", boxName[target], label)
+				}
 			}
 			if end, ok := walk(target, cable.ToPort, nextVia, guard); ok {
 				return end, true
@@ -455,4 +491,23 @@ func busLabel(data audioGraphData, channel domain.InputChannel) string {
 		parts += "(" + strings.Join(dcas, ", ") + ")"
 	}
 	return parts
+}
+
+// misleadingJackLabel is a port's jack label with its side ("HP 1 L",
+// "Out 1 R") where printing the plain port number would mislead: a stereo
+// jack, or a jack whose run is not named for its side. "" where the number
+// reads true, so a rig without profiles prints as it always has.
+func misleadingJackLabel(p *domain.ConnectorProfile, side string, port int) string {
+	if p == nil {
+		return ""
+	}
+	jack, ok := p.JackForPort(side, port)
+	if !ok {
+		return ""
+	}
+	plain := map[string]string{domain.SideIn: "In", domain.SideOut: "Out", domain.SideLink: "Link"}[side]
+	if jack.Width != "stereo" && jack.Name == plain && jack.Number == port+1 {
+		return ""
+	}
+	return jack.PortLabel(port)
 }

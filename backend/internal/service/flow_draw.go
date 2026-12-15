@@ -213,6 +213,16 @@ func drawJack(pdf *fpdf.Fpdf, x, y float64, port FlowPort, shrink float64) {
 		pdf.SetFillColor(255, 255, 255)
 		pdf.Circle(x, y, radius, "FD")
 	}
+	// A stereo jack is one jack with a second ring (device-jacks), legible in
+	// monochrome like the fill. A Y whose R leg is not landed adds an open
+	// ring beside it.
+	if port.Stereo {
+		pdf.Circle(x, y, radius*1.85, "D")
+	}
+	if port.OpenLeg {
+		pdf.SetFillColor(255, 255, 255)
+		pdf.Circle(x, y+radius*2.6, radius*0.5, "D")
+	}
 
 	if red, green, blue, ok := parseHexColor(port.Color); ok {
 		pdf.SetFillColor(red, green, blue)
