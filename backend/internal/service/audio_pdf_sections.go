@@ -506,7 +506,13 @@ func misleadingJackLabel(p *domain.ConnectorProfile, side string, port int) stri
 		return ""
 	}
 	plain := map[string]string{domain.SideIn: "In", domain.SideOut: "Out", domain.SideLink: "Link"}[side]
-	if jack.Width != "stereo" && jack.Name == plain && jack.Number == port+1 {
+	// A side with one jack prints it unnumbered, "In"; as a port it is still
+	// In 1, which is what the plain wording says.
+	number := jack.Number
+	if number == 0 {
+		number = 1
+	}
+	if jack.Width != "stereo" && jack.Name == plain && number == port+1 {
 		return ""
 	}
 	return jack.PortLabel(port)

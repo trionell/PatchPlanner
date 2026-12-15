@@ -81,12 +81,12 @@ describe('buildOutputChannelFlow', () => {
     expect(flow.hasGap).toBe(false)
   })
 
-  it('flags a genuinely unconnected declared input port as a gap', () => {
-    // A distro device declares 2 inputs but only 1 is ever wired.
+  it('does not call a device using some of its inputs a gap (device-jacks D8)', () => {
+    // A distro declares 2 inputs and only 1 is wired: partial use is normal.
     const distro = device({ id: 11, name: 'Distro', input_port_count: 2 })
     const cables = [cable({ id: 1, from_kind: 'mixer', from_id: 1, from_port: 0, to_kind: 'device', to_id: 11, to_port: 0 })]
     const flow = buildOutputChannelFlow(output({}), outputContext([distro], cables))
-    expect(flow.hasGap).toBe(true)
+    expect(flow.hasGap).toBe(false)
   })
 
   // The event-1 shape: a stereo LR through a 2-in/2-out amplifier, each side
@@ -134,7 +134,8 @@ describe('buildOutputChannelFlow', () => {
 
   it('carries a link-out on regardless of which input the signal arrived at', () => {
     // A sub's link is a copy of its whole input, not a channel-per-channel
-    // jack — so the same-index rule must not reach it.
+    // jack — so the same-index rule must not reach it. The hop says it left by
+    // the link (device-jacks); a box with one link jack calls it "Link".
     const sub = device({ id: 15, name: 'Sub L 1', input_port_count: 1, link_port_count: 1 })
     const next = device({ id: 16, name: 'Sub L 2', input_port_count: 1 })
     const cables = [
@@ -144,7 +145,7 @@ describe('buildOutputChannelFlow', () => {
     const flow = buildOutputChannelFlow(output({}), outputContext([sub, next], cables))
 
     expect(flow.paths).toHaveLength(1)
-    expect(flow.paths[0].hops).toMatchObject([{ label: 'Sub L 1 ch 1' }, { label: 'Sub L 2 ch 1' }])
+    expect(flow.paths[0].hops).toMatchObject([{ label: 'Sub L 1 ch 1 › Link' }, { label: 'Sub L 2 ch 1' }])
   })
 
   it('treats an unconnected mixer port as direct, not a gap', () => {
@@ -225,9 +226,9 @@ describe('buildOutputChannelFlow', () => {
     const flow = buildOutputChannelFlow(output({}), outputContext([sub1, sub2, top], cables))
     expect(flow.paths).toHaveLength(1)
     expect(flow.paths[0].hops).toMatchObject([
-      { label: 'Sub 1 ch 1', kind: 'device', missing: false },
+      { label: 'Sub 1 ch 1 › Link', kind: 'device', missing: false },
       { label: 'Speakon Cable — 10m', kind: 'cable', missing: false },
-      { label: 'Sub 2 ch 1', kind: 'device', missing: false },
+      { label: 'Sub 2 ch 1 › Link', kind: 'device', missing: false },
       { label: 'Top ch 1', kind: 'device', missing: false },
     ])
     expect(flow.hasGap).toBe(false)
@@ -287,5 +288,92 @@ describe('buildOutputChannelFlows', () => {
       outputContext([], []),
     )
     expect(flows.map((flow) => flow.outputNumber)).toEqual([1, 3])
+  })
+})
+
+describe('device-jacks: chains follow routing and name a jack only where the number would mislead', () => {
+  const hpAmp = device({
+    id: 20,
+    name: 'HP amp',
+    input_port_count: 4,
+    output_port_count: 4,
+    profile: {
+      kind: 'device',
+      inputs: [{ count: 4, connector: 'xlr', width: 'mono', name: 'In' }],
+      outputs: [{ count: 2, connector: 'trs', width: 'stereo', name: 'Out' }],
+      links: [],
+      routes: [0, 1, 2, 3].map((p) => ({ to: 'out' as const, port: p, from: p })),
+    },
+  })
+  const phones = device({
+    id: 21,
+    name: 'Drum phones',
+    input_port_count: 2,
+    profile: { kind: 'device', inputs: [{ count: 1, connector: 'trs', width: 'stereo', name: 'In' }], outputs: [], links: [], routes: [] },
+  })
+
+  it('carries a desk output’s R side through HP amp In 2 to Out 1 R, and names the stereo jacks', () => {
+    const cables = [
+      cable({ id: 1, from_kind: 'mixer', from_id: 1, from_port: 1, to_kind: 'device', to_id: 20, to_port: 1 }),
+      cable({ id: 2, from_kind: 'device', from_id: 20, from_port: 1, to_kind: 'device', to_id: 21, to_port: 1, pair_id: 2, shape: 'stereo' }),
+      cable({ id: 3, from_kind: 'device', from_id: 20, from_port: 0, to_kind: 'device', to_id: 21, to_port: 0, pair_id: 2, shape: 'stereo' }),
+    ]
+    const flow = buildOutputChannelFlow(output({ width: 'stereo' }), outputContext([hpAmp, phones], cables))
+    const right = flow.paths.find((p) => p.sideLabel === 'Main R')!
+    expect(right.hops.map((h) => h.label)).toEqual(['HP amp ch 2 › Out 1 R', 'Drum phones In R'])
+  })
+
+  it('ends a chain at a device input that feeds nothing', () => {
+    const unrouted = { ...hpAmp, id: 22, profile: { ...hpAmp.profile!, routes: [] } }
+    const cables = [
+      cable({ id: 1, from_kind: 'mixer', from_id: 1, from_port: 0, to_kind: 'device', to_id: 22, to_port: 0 }),
+      cable({ id: 2, from_kind: 'device', from_id: 22, from_port: 0, to_kind: 'device', to_id: 21, to_port: 0, pair_id: 2, shape: 'stereo' }),
+    ]
+    const flow = buildOutputChannelFlow(output({}), outputContext([unrouted, phones], cables))
+    expect(flow.paths[0].hops.map((h) => h.label)).toEqual(['HP amp ch 1'])
+  })
+
+  it('names a StageGrid headphone send by its jack', () => {
+    const stageGrid: Stagebox = {
+      ...stageboxes[0],
+      id: 7,
+      name: 'SB Stage L',
+      output_count: 8,
+      profile: {
+        kind: 'stagebox',
+        inputs: [{ count: 8, connector: 'xlr', width: 'mono', name: 'In' }],
+        outputs: [{ count: 4, connector: 'xlr', width: 'mono', name: 'Out' }, { count: 2, connector: 'trs', width: 'stereo', name: 'HP' }],
+        links: [],
+        routes: [],
+      },
+    }
+    const cables = [cable({ id: 1, from_kind: 'mixer', from_id: 1, from_port: 0, to_kind: 'stagebox', to_id: 7, to_port: 4 })]
+    const flow = buildOutputChannelFlow(output({}), { ...outputContext([], cables), stageboxes: [stageGrid] })
+    expect(flow.paths[0].hops[0].label).toBe('SB Stage L ch 5 › HP 1 L')
+  })
+
+  it('names the link a chain leaves by, and only the links that input feeds', () => {
+    const sub = device({
+      id: 23,
+      name: 'Sub 1',
+      input_port_count: 2,
+      link_port_count: 2,
+      profile: {
+        kind: 'device',
+        inputs: [{ count: 2, connector: 'xlr', width: 'mono', name: 'In' }],
+        outputs: [],
+        links: [{ count: 2, connector: 'xlr', width: 'mono', name: 'Link' }],
+        routes: [{ to: 'link', port: 0, from: 0 }, { to: 'link', port: 1, from: 1 }],
+      },
+    })
+    const top = device({ id: 24, name: 'Top', input_port_count: 1 })
+    const top2 = device({ id: 25, name: 'Top 2', input_port_count: 1 })
+    const cables = [
+      cable({ id: 1, from_kind: 'mixer', from_id: 1, from_port: 0, to_kind: 'device', to_id: 23, to_port: 0 }),
+      cable({ id: 2, from_kind: 'device_link', from_id: 23, from_port: 0, to_kind: 'device', to_id: 24, to_port: 0 }),
+      cable({ id: 3, from_kind: 'device_link', from_id: 23, from_port: 1, to_kind: 'device', to_id: 25, to_port: 0 }),
+    ]
+    const flow = buildOutputChannelFlow(output({}), outputContext([sub, top, top2], cables))
+    expect(flow.paths.map((p) => p.hops.map((h) => h.label))).toEqual([['Sub 1 ch 1 › Link 1', 'Top ch 1']])
   })
 })

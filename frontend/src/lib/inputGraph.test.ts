@@ -13,7 +13,7 @@ function channel(overrides: Partial<InputChannel>): InputChannel {
   return { id: 1, event_id: 1, channel_number: 1, channel_name: 'Vocal', width: 'mono', mixer_behavior: 'stereo_channel', ...overrides }
 }
 function device(overrides: Partial<InputDevice>): InputDevice {
-  return { id: 1, event_id: 1, name: 'DI', input_port_count: 1, output_port_count: 1, position_x: 0, position_y: 0, ...overrides }
+  return { id: 1, event_id: 1, name: 'DI', input_port_count: 1, output_port_count: 1, link_port_count: 0, position_x: 0, position_y: 0, ...overrides }
 }
 function cable(overrides: Partial<InputCable>): InputCable {
   return { id: 1, event_id: 1, from_kind: 'source', from_id: 1, from_port: 0, to_kind: 'channel', to_id: 1, to_port: 0, ...overrides }
@@ -113,7 +113,7 @@ describe('derivedPortColor', () => {
     expect(derivedPortColor(deviceInPort0, context)).toBe('#a855f7')
   })
 
-  it('a fan-in device (1 output) falls back to its sole output port for an in-port lookup', () => {
+  it('a device in-port takes the colour of the output its routing feeds, and none when it feeds nothing (device-jacks)', () => {
     const fanIn = device({ id: 3, input_port_count: 2, output_port_count: 1 })
     const context = {
       channels: [channel({ id: 1, color: '#14b8a6' })],
@@ -124,8 +124,12 @@ describe('derivedPortColor', () => {
         cable({ id: 1, from_kind: 'device', from_id: 3, from_port: 0, to_kind: 'channel', to_id: 1, to_port: 0 }),
       ],
     }
+    // Two inputs, one output: the synthesised routing feeds Out 1 from In 1
+    // only — an output has one feeder — so In 2 reaches nothing.
+    const deviceInPort0: PortRef = { kind: 'device', id: 3, port: 0, direction: 'in', label: 'In 1' }
     const deviceInPort1: PortRef = { kind: 'device', id: 3, port: 1, direction: 'in', label: 'In 2' }
-    expect(derivedPortColor(deviceInPort1, context)).toBe('#14b8a6')
+    expect(derivedPortColor(deviceInPort0, context)).toBe('#14b8a6')
+    expect(derivedPortColor(deviceInPort1, context)).toBeUndefined()
   })
 })
 

@@ -25,13 +25,13 @@
 
 ## 4. Frontend model
 
-- [ ] 4.1 Types and API client: profile on items, devices, stageboxes; `jacks` on sources; `pair_id`/`shape` on cables; pair and land mutations
-- [ ] 4.2 `lib/jacks.ts` mirroring `jacks.go`, plus presets (Channel per channel, Thru + link, One in to every out, Custom), `jackRowOffsets`, `unwiredDevices`, canonical compare; tests on the same fixtures as 1.2
-- [ ] 4.3 `signalFlow.ts` and `inputSignalFlow.ts` follow routing; links never in input chains; `hasUnfilledInput` removed from chains (D5, D8); chain wording with `›` and stereo sides; tests incl. "migrated rig reads as before"
-- [ ] 4.4 `outputGraph.ts` / `inputGraph.ts`: ports from the profile, input-device links, one-jack stereo source, `portsConnectable` width rules; tests
-- [ ] 4.5 `patchSheet.ts` / `patchCapacity.ts` wording follows 4.3; tests
-- [ ] 4.6 `lib/hiddenPorts.ts` keys per jack; hiddenPorts.test
-- [ ] 4.7 `lib/cableGesture.ts`: pure reducer for the click machine (pending jack, pending channel pair, stereo, Y pending R, leave, cancel, refusals) (D7); tests
+- [x] 4.1 Types and API client: profile on items, devices, stageboxes; `jacks` on sources; `pair_id`/`shape` on cables; pair and land mutations
+- [x] 4.2 `lib/jacks.ts` mirroring `jacks.go`, plus presets (Channel per channel, Thru + link, One in to every out, Custom), `jackRowOffsets`, `unwiredDevices`, canonical compare; tests on the same fixtures as 1.2
+- [x] 4.3 `signalFlow.ts` and `inputSignalFlow.ts` follow routing; links never in input chains; `hasUnfilledInput` removed from chains (D5, D8); chain wording with `›` and stereo sides; tests incl. "migrated rig reads as before"
+- [x] 4.4 `outputGraph.ts` / `inputGraph.ts`: ports from the profile, input-device links, one-jack stereo source, `portsConnectable` width rules; tests
+- [x] 4.5 `patchSheet.ts` / `patchCapacity.ts` wording follows 4.3; tests
+- [x] 4.6 `lib/hiddenPorts.ts` keys per jack; hiddenPorts.test
+- [x] 4.7 `lib/cableGesture.ts`: pure reducer for the click machine (pending jack, pending channel pair, stereo, Y pending R, leave, cancel, refusals) (D7); tests
 
 ## 5. Frontend surfaces
 

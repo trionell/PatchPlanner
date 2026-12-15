@@ -23,7 +23,7 @@ function source(overrides: Partial<InputSource> = {}): InputSource {
   return { id: 1, event_id: 1, name: 'Snare Top', kind: 'mic', mic_item_id: 90, connector_type: 'xlr', phantom_power: false, width: 'mono', position_x: 0, position_y: 0, ...overrides }
 }
 function device(overrides: Partial<InputDevice> = {}): InputDevice {
-  return { id: 1, event_id: 1, name: 'Radial J48', input_port_count: 1, output_port_count: 1, position_x: 0, position_y: 0, ...overrides }
+  return { id: 1, event_id: 1, name: 'Radial J48', input_port_count: 1, output_port_count: 1, link_port_count: 0, position_x: 0, position_y: 0, ...overrides }
 }
 function cable(overrides: Partial<InputCable> = {}): InputCable {
   return { id: 1, event_id: 1, from_kind: 'source', from_id: 1, from_port: 0, to_kind: 'channel', to_id: 1, to_port: 0, ...overrides }
@@ -195,6 +195,37 @@ describe('outputChainSegments', () => {
     const model = outputChainSegments(output({ width: 'stereo', output_number: 1, output_name: 'FOH L/R' }), outputContext({ cables }))
     expect(model.lines).toHaveLength(1)
     expect(labels(model.lines[0].segments)).toEqual(['Mixer : 1', 'SB1 : 1–2'])
+  })
+
+  it('reads a stereo run through an HP amp and onto a stereo jack as one line (device-jacks)', () => {
+    const hpAmp = outDevice({
+      id: 20,
+      name: 'HP amp',
+      input_port_count: 4,
+      output_port_count: 4,
+      profile: {
+        kind: 'device',
+        inputs: [{ count: 4, connector: 'xlr', width: 'mono', name: 'In' }],
+        outputs: [{ count: 2, connector: 'trs', width: 'stereo', name: 'Out' }],
+        links: [],
+        routes: [0, 1, 2, 3].map((p) => ({ to: 'out' as const, port: p, from: p })),
+      },
+    })
+    const phones = outDevice({
+      id: 21,
+      name: 'Drum phones',
+      input_port_count: 2,
+      profile: { kind: 'device', inputs: [{ count: 1, connector: 'trs', width: 'stereo', name: 'In' }], outputs: [], links: [], routes: [] },
+    })
+    const cables = [
+      outCable({ id: 1, from_port: 0, to_kind: 'device', to_id: 20, to_port: 0 }),
+      outCable({ id: 2, from_port: 1, to_kind: 'device', to_id: 20, to_port: 1 }),
+      outCable({ id: 3, from_kind: 'device', from_id: 20, from_port: 0, to_kind: 'device', to_id: 21, to_port: 0, pair_id: 3, shape: 'stereo' }),
+      outCable({ id: 4, from_kind: 'device', from_id: 20, from_port: 1, to_kind: 'device', to_id: 21, to_port: 1, pair_id: 3, shape: 'stereo' }),
+    ]
+    const model = outputChainSegments(output({ width: 'stereo', output_number: 1, output_name: 'Drums' }), outputContext({ devices: [hpAmp, phones], cables }))
+    expect(model.lines).toHaveLength(1)
+    expect(labels(model.lines[0].segments)).toEqual(['Mixer : 1', 'HP amp in 1–2 › Out 1', 'Drum phones In'])
   })
 })
 

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useReferenceData } from '../../hooks/useReferenceData'
 import { itemLabel, toOptionalNumber } from '../../lib/utils'
-import type { InventoryItem, OwnedItem } from '../../types'
+import type { ConnectorProfile, InventoryItem, OwnedItem } from '../../types'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { DrawerSection, FieldStack, FormActions, GearCard, GearForm, GearSpecs, GearTop, Spec } from '../ui/GearList'
@@ -25,7 +25,7 @@ export interface DeviceRow {
   position_y: number
 }
 
-export type DeviceDraftData = Omit<DeviceRow, 'id'>
+export type DeviceDraftData = Omit<DeviceRow, 'id'> & { link_port_count: number; profile?: ConnectorProfile }
 
 interface DeviceSectionProps<T extends DeviceRow> {
   eventId: number
