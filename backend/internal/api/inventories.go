@@ -334,6 +334,12 @@ func (h InventoriesHandler) createItem(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "quantity_available and price_ex_vat cannot be negative")
 		return
 	}
+	if payload.Profile != nil {
+		if err := payload.Profile.Validate(); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
 	item, err := dbstore.CreateInventoryItem(h.DB, inventoryID, payload)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -374,6 +380,11 @@ func (h InventoriesHandler) updateItem(w http.ResponseWriter, r *http.Request) {
 	}
 	item, err := dbstore.UpdateInventoryItem(h.DB, inventoryID, itemID, payload)
 	if err != nil {
+		var invalid dbstore.ErrInvalidProfile
+		if errors.As(err, &invalid) {
+			writeError(w, http.StatusBadRequest, invalid.Error())
+			return
+		}
 		if errors.Is(err, sql.ErrNoRows) {
 			writeError(w, http.StatusNotFound, "inventory item not found")
 			return

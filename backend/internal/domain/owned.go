@@ -12,8 +12,10 @@ type OwnedItem struct {
 	Notes         string `json:"notes,omitempty"`
 	// PlannedOnEvents counts how many events currently plan this item, so
 	// the UI can warn before a delete cascades those lines away.
-	PlannedOnEvents int    `json:"planned_on_events"`
-	CreatedAt       string `json:"created_at,omitempty"`
+	PlannedOnEvents int `json:"planned_on_events"`
+	// Profile: see InventoryItem.Profile.
+	Profile   *ConnectorProfile `json:"profile,omitempty"`
+	CreatedAt string            `json:"created_at,omitempty"`
 }
 
 // EventOwnedEquipment is one owned-gear line on an event's equipment list.

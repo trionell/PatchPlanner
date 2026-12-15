@@ -46,6 +46,10 @@ import (
 // channel) or for a deliberately-unset half of a stereo splitter pair
 // (research.md R6) — both arms below structurally exclude those rows with
 // no extra WHERE clause needed, since NULL never joins to inventory_items.
+//
+// A stereo cable or a Y cable (device-jacks) is one row per signal, every
+// row carrying the item; it counts once, on the row whose pair_id is its
+// own id.
 const rentalSummaryQuery = `
 	WITH combined AS (
 		SELECT mic_item_id AS inventory_item_id, 1 AS quantity_audio, 0 AS quantity_lighting
@@ -62,7 +66,7 @@ const rentalSummaryQuery = `
 		UNION ALL
 		SELECT cable_item_id, 1, 0
 		FROM input_cables
-		WHERE event_id = ? AND cable_item_id IS NOT NULL
+		WHERE event_id = ? AND cable_item_id IS NOT NULL AND (pair_id IS NULL OR pair_id = id)
 		UNION ALL
 		SELECT inventory_item_id, 1, 0
 		FROM stageboxes
@@ -82,7 +86,7 @@ const rentalSummaryQuery = `
 		UNION ALL
 		SELECT cable_item_id, 1, 0
 		FROM output_cables
-		WHERE event_id = ? AND cable_item_id IS NOT NULL
+		WHERE event_id = ? AND cable_item_id IS NOT NULL AND (pair_id IS NULL OR pair_id = id)
 		UNION ALL
 		SELECT lf.inventory_item_id, 0, 1
 		FROM lighting_fixtures lf

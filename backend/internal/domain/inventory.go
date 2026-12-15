@@ -1,5 +1,7 @@
 package domain
 
+import "encoding/json"
+
 type InventoryCategory struct {
 	ID           int64  `json:"id"`
 	InventoryID  int64  `json:"inventoryId"`
@@ -33,8 +35,11 @@ type InventoryItem struct {
 	// overwrite them; manual rows are none of an import's business, so
 	// UpsertInventory excludes them from both its discontinue sweep and its
 	// name-matching pool. Set by the server on create and immutable after.
-	IsManual  bool   `json:"is_manual"`
-	CreatedAt string `json:"created_at,omitempty"`
+	IsManual bool `json:"is_manual"`
+	// Profile is the item's connector profile (device-jacks), copied onto
+	// a device or stagebox when the item is placed. Nil when unset.
+	Profile   *ConnectorProfile `json:"profile,omitempty"`
+	CreatedAt string            `json:"created_at,omitempty"`
 }
 
 // InventoryCategoryRequest creates a category by hand (Slice 22).
@@ -61,6 +66,8 @@ type InventoryItemRequest struct {
 	Description       string  `json:"description,omitempty"`
 	QuantityAvailable int     `json:"quantity_available"`
 	PriceExVAT        float64 `json:"price_ex_vat"`
+	// Profile is the item's connector profile, if any (device-jacks).
+	Profile *ConnectorProfile `json:"profile,omitempty"`
 }
 
 // InventoryItemPatch is a partial item update; nil fields are untouched.
@@ -70,6 +77,9 @@ type InventoryItemPatch struct {
 	Description       *string  `json:"description"`
 	QuantityAvailable *int     `json:"quantity_available"`
 	PriceExVAT        *float64 `json:"price_ex_vat"`
+	// Profile replaces the connector profile when present: a profile sets
+	// it, JSON null clears it, and an absent key leaves it alone.
+	Profile json.RawMessage `json:"profile,omitempty"`
 }
 
 type InventoryImportResult struct {

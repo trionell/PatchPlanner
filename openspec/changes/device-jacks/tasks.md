@@ -1,21 +1,21 @@
 ## 1. Schema and profile model (backend)
 
 - [x] 1.1 Migration `059_device_jacks` up/down: `profile` on inventory_items, owned_items, output_devices, input_devices, stageboxes; link count/connector on input_devices; `owned_item_id` on stageboxes; `jacks` on input_sources (default 2); `pair_id` + `shape` on output_cables and input_cables, index on `pair_id`
-- [ ] 1.2 `domain/jacks.go`: Profile/Run/Route types, jack derivation, labels, counts, feeders/fedBy, preset recognition, validation (D4); tests on the shared fixtures (HP amp, StageGrid 1000, stereo DI, stereo-in DI, migrated splitter)
-- [ ] 1.3 Synthesised profile for rows with NULL profile (D3), in the db scan for devices and stageboxes; test that it equals today's guess
-- [ ] 1.4 Profile on inventory and owned items (kinds device, stagebox, ycable): decode, validate, store, return; tests in inventory_test / owned_test including viewer refusal
-- [ ] 1.5 Device and stagebox create/update accept a profile, validate it, write derived counts in the same statement (D2); counts-only create still works; stagebox `owned_item_id`; tests
-- [ ] 1.6 Reset and edit path: any profile PUT that would orphan cables returns 409 listing them; with confirm deletes them (and whole groups) (D9); tests
-- [ ] 1.7 Input sources: `jacks` field, validated only for stereo; tests
+- [x] 1.2 `domain/jacks.go`: Profile/Run/Route types, jack derivation, labels, counts, feeders/fedBy, preset recognition, validation (D4); tests on the shared fixtures (HP amp, StageGrid 1000, stereo DI, stereo-in DI, migrated splitter)
+- [x] 1.3 Synthesised profile for rows with NULL profile (D3), in the db scan for devices and stageboxes; test that it equals today's guess
+- [x] 1.4 Profile on inventory and owned items (kinds device, stagebox, ycable): decode, validate, store, return; tests in inventory_test / owned_test including viewer refusal
+- [x] 1.5 Device and stagebox create/update accept a profile, validate it, write derived counts in the same statement (D2); counts-only create still works; stagebox `owned_item_id`; tests
+- [x] 1.6 Reset and edit path: any profile PUT that would orphan cables returns 409 listing them; with confirm deletes them (and whole groups) (D9); tests
+- [x] 1.7 Input sources: `jacks` field, validated only for stereo; tests
 
 ## 2. Cables: stereo pairs and Ys (backend)
 
-- [ ] 2.1 Single-row cable create refuses a port on a stereo jack, with the spec's sentence (both graphs)
-- [ ] 2.2 Pair create endpoints for both graphs (`stereo`, `y` with one or two legs), atomic, width rules and refusal sentences (D6); tests for every row of the mockup's landing table
-- [ ] 2.3 Land-R endpoint for a half-landed Y; tests
-- [ ] 2.4 Delete deletes the whole group; item change writes the whole group; tests
-- [ ] 2.5 Rental query counts a group once (`pair_id IS NULL OR pair_id = id`); rental_test covers stereo, Y, half Y, cableless Y and an old Slice 12 splitter
-- [ ] 2.6 Input devices accept link runs (stored link count); input-side resolvers and cable validation accept `device_link` as from-kind; tests
+- [x] 2.1 Single-row cable create refuses a port on a stereo jack, with the spec's sentence (both graphs)
+- [x] 2.2 Pair create endpoints for both graphs (`stereo`, `y` with one or two legs), atomic, width rules and refusal sentences (D6); tests for every row of the mockup's landing table
+- [x] 2.3 Land-R endpoint for a half-landed Y; tests
+- [x] 2.4 Delete deletes the whole group; item change writes the whole group; tests
+- [x] 2.5 Rental query counts a group once (`pair_id IS NULL OR pair_id = id`); rental_test covers stereo, Y, half Y, cableless Y and an old Slice 12 splitter
+- [x] 2.6 Input devices accept link runs (stored link count); input-side resolvers and cable validation accept `device_link` as from-kind; tests
 
 ## 3. Routing in the walks and the PDF (backend)
 
