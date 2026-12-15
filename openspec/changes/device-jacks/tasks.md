@@ -35,7 +35,7 @@
 
 ## 5. Frontend surfaces
 
-- [ ] 5.1 `ConnectorProfileEditor`: runs per side, width toggle, connector, name, preset picker, routing matrix (all-controls grid), stagebox send note; renderToStaticMarkup tests
+- [x] 5.1 `ConnectorProfileEditor`: runs per side, width toggle, connector, name, preset picker, routing matrix (all-controls grid), stagebox send note; renderToStaticMarkup tests
 - [ ] 5.2 Mount it in the InventorySheet and OwnedGearManager row editors (notice slot); Jacks column on the catalog sheet; read-only for viewers
 - [ ] 5.3 Phone item edit sheet opened from `MobileInventoryDetail` rows, with the routing list form; tests
 - [ ] 5.4 Rig drawer: pickers filter by kind; placing copies the profile; DeviceSection/StageboxSection edit with the profile editor instead of counts; "differs from catalog" pill (none without an item profile), differences note, Reset and stranding edits via ConfirmDialog listing cables
