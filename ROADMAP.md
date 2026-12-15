@@ -2,14 +2,15 @@
 
 ## What remains
 
-**Slices 0–43 and 46–51 are delivered.** This file is a per-slice record written
-after delivery; everything below this section is history. One defect is open: D7.
+**Slices 0–43 and 46–52 are delivered.** This file is a per-slice record written
+after delivery; everything below this section is history. Two defects are open: D7 and D10.
 Slice 46 — the stage plot icon set redrawn by hand — is on
 `redraw-stage-plot-icons` and awaiting the user's decision to merge.
 
 | | |
 |---|---|
 | **D7** — Resizing an element leaves the third dimension behind | open |
+| **D10** — Clicking a free jack starts a cable and cancels it | open |
 
 The table is empty because the roadmap is **asking**, not because the tool is
 finished. Slices 40 and 41 — the audio plan and the stage plot as generated
@@ -2468,7 +2469,37 @@ also takes a row in **What remains** at the top of this file, and loses that row
 when it is fixed. The section stays either way: the index is the worklist, the
 sections are the record.
 
-### D7 — Resizing an element leaves the third dimension behind
+### D10 — Clicking a free jack starts a cable and cancels it
+
+**Found:** 2026-12-15, by the browser walk for Slice 52. Clicking a free jack's dot on
+either flow graph never shows the amber "Selected … click a free port to connect"
+banner, so click-to-connect does nothing. Dragging a cable from a dot still works, and
+so does activating a dot from the keyboard.
+
+**Cause.** One click runs `handlePortClick` twice. The press goes to
+`handlePortPointerDown`, whose `onUp` calls `handlePortClick(port)` when the pointer did
+not move (`InputGraphCanvas.tsx`, `AudioOutputsTab.tsx`, the `if (!dragged)` branch).
+The dot is a `<button>`, so the browser then sends its click, and `PortDot`'s `onClick`
+calls `handlePortClick` again through `wiring.onPortClick` (`graph/PortRow.tsx`, and the
+sources rail's own `PortDot` in `InputGraphCanvas.tsx`). The first call sets the jack
+pending; the second finds the same jack pending and clears it. The keyboard sends only
+the click, which is why it works.
+
+**The decision.** The click is the one path. `onUp` no longer calls `handlePortClick`
+for a press that did not drag; the button's click does it, for mouse, pen and keyboard
+alike. A press that did drag swallows the click that may follow it, so a cable dragged
+out and released on its own dot does not then start a click-connection.
+
+**What a fix has to cover**
+
+- Both canvases, and the sources rail's dot as well as `PortRow`'s.
+- A connected jack's press still opens the cable info at once, as it does now.
+- A source port (Inputs) and a mixer port (Outputs) still fan out: their press starts a
+  new connection even when they carry a cable.
+- The phone draws ports and never connects (patterns.md §7f); nothing changes there.
+- The browser: a click starts the banner, a second click on the same jack cancels it,
+  a click on an opposite jack connects, and a drag still connects.
+
 
 **Found:** 2026-08-16, while reviewing the redrawn stage plot icons. The report
 was that scaling an element in one view distorts it in another, worst on the
