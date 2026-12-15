@@ -1,4 +1,5 @@
-import type { AudioPatchOutput, Console, OutputCable, OutputDevice, StageMulti, Stagebox } from '../types'
+import type { AudioPatchOutput, ConnectorProfile, Console, OutputCable, OutputDevice, StageMulti, Stagebox } from '../types'
+import { feeder, jacksOf, portLabel, synthesizeProfile, type JackSide } from './jacks'
 
 /** A single port on a graph node — the addressable unit a cable connects to/from. */
 export interface PortRef {
@@ -8,6 +9,69 @@ export interface PortRef {
   direction: 'in' | 'out'
   /** Short label shown next to the port dot, e.g. "Ch 2 L", "SB FOH ch 3". */
   label: string
+  /**
+   * The jack this port belongs to, on a box with a profile (device-jacks). A
+   * stereo jack's two ports share it and are drawn and clicked as one.
+   */
+  jack?: PortJack
+}
+
+/** A port's place in its box's jacks. */
+export interface PortJack {
+  side: JackSide
+  /** Jack index within its side. */
+  index: number
+  width: 'mono' | 'stereo'
+  /** The jack's own label: "Out 1", "HP 2", "In". */
+  label: string
+  /** 'L' or 'R' on a stereo jack. */
+  role?: 'L' | 'R'
+}
+
+/** A side of a box laid out as ports, each knowing its jack. */
+export function profilePortRefs<K extends string>(
+  profile: ConnectorProfile,
+  side: JackSide,
+  kind: K,
+  id: number,
+  direction: 'in' | 'out',
+): { kind: K; id: number; port: number; direction: 'in' | 'out'; label: string; jack: PortJack }[] {
+  return jacksOf(profile, side).flatMap((jack) =>
+    jack.ports.map((port, i) => ({
+      kind,
+      id,
+      port,
+      direction,
+      label: portLabel(jack, port),
+      jack: {
+        side,
+        index: jack.index,
+        width: jack.width,
+        label: jack.number === 0 ? jack.name : `${jack.name} ${jack.number}`,
+        role: jack.width === 'stereo' ? (i === 0 ? ('L' as const) : ('R' as const)) : undefined,
+      },
+    })),
+  )
+}
+
+/** A device's profile, or the one its counts imply when it has none yet. */
+export function outputDeviceProfile(device: OutputDevice): ConnectorProfile {
+  return (
+    device.profile ??
+    synthesizeProfile('device', {
+      in: device.input_port_count,
+      inConn: device.input_connector_type,
+      out: device.output_port_count,
+      outConn: device.output_connector_type,
+      link: device.link_port_count,
+      linkConn: device.link_connector_type,
+    })
+  )
+}
+
+/** A stagebox's profile, or the one its counts imply. */
+export function stageboxProfile(stagebox: Stagebox): ConnectorProfile {
+  return stagebox.profile ?? synthesizeProfile('stagebox', { in: stagebox.input_count, out: stagebox.output_count })
 }
 
 /** The canvas zone a node lives in — Sources/Processing/Destinations. */
@@ -35,21 +99,33 @@ export function mixerPorts(outputs: AudioPatchOutput[]): PortRef[] {
  * console/network routing, never a physical cable) and a real cable carries on
  * from that same jack (output side).
  */
-export function stageboxPorts(stagebox: Stagebox, count: number = stagebox.output_count): { inputs: PortRef[]; outputs: PortRef[] } {
+export function stageboxPorts(stagebox: Stagebox, count: number = stagebox.output_count, side: JackSide = 'out'): { inputs: PortRef[]; outputs: PortRef[] } {
+  // Both columns are the same jacks: the jack layout of the side this graph
+  // uses (the box's outputs here, its inputs on the input graph). A plain run
+  // keeps the old "In N" / "Out N" labels; a stereo or renamed jack names
+  // itself on the outer column.
+  const jacked = profilePortRefs(stageboxProfile(stagebox), side, 'stagebox' as const, stagebox.id, 'out')
+  const plainName = side === 'in' ? 'In' : 'Out'
   const inputs = Array.from({ length: count }, (_, i) => ({
     kind: 'stagebox' as const,
     id: stagebox.id,
     port: i,
     direction: 'in' as const,
     label: `In ${i + 1}`,
+    jack: jacked[i]?.jack,
   }))
-  const outputs = Array.from({ length: count }, (_, i) => ({
-    kind: 'stagebox' as const,
-    id: stagebox.id,
-    port: i,
-    direction: 'out' as const,
-    label: `Out ${i + 1}`,
-  }))
+  const outputs = Array.from({ length: count }, (_, i) => {
+    const jack = jacked[i]?.jack
+    const plain = !jack || (jack.width === 'mono' && jack.label === `${plainName} ${i + 1}`)
+    return {
+      kind: 'stagebox' as const,
+      id: stagebox.id,
+      port: i,
+      direction: 'out' as const,
+      label: plain ? `Out ${i + 1}` : jacked[i].label,
+      jack,
+    }
+  })
   return { inputs, outputs }
 }
 
@@ -80,28 +156,12 @@ export function stageMultiPorts(stageMulti: StageMulti): { inputs: PortRef[]; ou
  * so a device with link ports doesn't shift zones.
  */
 export function devicePorts(device: OutputDevice): { inputs: PortRef[]; outputs: PortRef[]; links: PortRef[] } {
-  const inputs = Array.from({ length: device.input_port_count }, (_, i) => ({
-    kind: 'device' as const,
-    id: device.id,
-    port: i,
-    direction: 'in' as const,
-    label: `In ${i + 1}`,
-  }))
-  const outputs = Array.from({ length: device.output_port_count }, (_, i) => ({
-    kind: 'device' as const,
-    id: device.id,
-    port: i,
-    direction: 'out' as const,
-    label: `Out ${i + 1}`,
-  }))
-  const links = Array.from({ length: device.link_port_count }, (_, i) => ({
-    kind: 'device_link' as const,
-    id: device.id,
-    port: i,
-    direction: 'out' as const,
-    label: `Link ${i + 1}`,
-  }))
-  return { inputs, outputs, links }
+  const profile = outputDeviceProfile(device)
+  return {
+    inputs: profilePortRefs(profile, 'in', 'device' as const, device.id, 'in'),
+    outputs: profilePortRefs(profile, 'out', 'device' as const, device.id, 'out'),
+    links: profilePortRefs(profile, 'link', 'device_link' as const, device.id, 'out'),
+  }
 }
 
 /**
@@ -302,17 +362,18 @@ export function portsConnectable(a: PortRef, b: PortRef): boolean {
 }
 
 /**
- * The output-side port that carries a given input-side port's signal onward —
- * the mirror of the input graph's pairing rule: same index through a stagebox or
- * stage multi (they are physical pass-throughs), and for a device same index
- * only when its two sides match in count, else its sole output.
+ * The input-side port that feeds a given output-side port: same index through a
+ * stagebox, a stage multi or a desk panel (physical pass-throughs), and through
+ * a device whatever its routing says (device-jacks) — undefined where nothing
+ * feeds it.
  */
-function pairedForward(kind: PortRef['kind'], id: number, inPort: number, devices: OutputDevice[]): number {
-  if (kind === 'device') {
+function feedingInputPort(kind: PortRef['kind'], id: number, outPort: number, devices: OutputDevice[]): number | undefined {
+  if (kind === 'device' || kind === 'device_link') {
     const device = devices.find((d) => d.id === id)
-    if (device && device.input_port_count !== device.output_port_count) return 0
+    if (!device) return undefined
+    return feeder(outputDeviceProfile(device), kind === 'device_link' ? 'link' : 'out', outPort)
   }
-  return inPort
+  return outPort
 }
 
 export interface OutputColorContext {
@@ -359,11 +420,11 @@ export function derivedOutputPortColor(
     const key = `${kind}:${id}:${port}`
     if (seen.has(key)) return undefined
     seen.add(key)
-    // Which cable landed on this node's matching input-side port?
-    const inbound = context.cables.find((candidate) => {
-      if (candidate.to_kind !== kind || candidate.to_id !== id) return false
-      return pairedForward(candidate.to_kind, candidate.to_id, candidate.to_port, context.devices) === port
-    })
+    // Which cable landed on the input-side port that feeds this one?
+    const inPort = feedingInputPort(kind, id, port, context.devices)
+    if (inPort === undefined) return undefined
+    const inKind = kind === 'device_link' ? 'device' : kind
+    const inbound = context.cables.find((candidate) => candidate.to_kind === inKind && candidate.to_id === id && candidate.to_port === inPort)
     if (!inbound) return undefined
     kind = inbound.from_kind
     id = inbound.from_id

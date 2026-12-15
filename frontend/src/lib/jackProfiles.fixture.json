@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared by domain/jacks_test.go and frontend/src/lib/jacks.test.ts, so the Go and TypeScript jack models cannot drift. Each case: a profile, the expected jack labels per side (port labels joined by '/'), port counts, and feeders as 'side:port<-from' (0-based).",
+  "_comment": "Shared by backend/internal/domain/jacks_test.go and lib/jacks.test.ts, so the Go and TypeScript jack models cannot drift. Each case: a profile, the expected jack labels per side (port labels joined by '/'), port counts, and feeders as 'side:port<-from' (0-based).",
   "cases": [
     {
       "name": "HP amp 8ch",

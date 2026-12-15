@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HiddenPort, OutputDevice, PortChange, PortSide } from '../types'
-import { applyPortChange, deviceGroups, drawnPorts, hiddenSummary, isPortHidden, portGroup, portSpans } from './hiddenPorts'
+import { applyPortChange, deviceGroups, jackKeys, drawnPorts, hiddenSummary, isPortHidden, portGroup, portSpans } from './hiddenPorts'
 
 const mark = (port: number, side: PortSide = 'both', kind: HiddenPort['kind'] = 'stagebox', graph: HiddenPort['graph'] = 'input'): HiddenPort => ({ graph, kind, ref_id: 1, side, port })
 const cable = (from_kind: string, from_id: number, from_port: number, to_kind: string, to_id: number, to_port: number) => ({ from_kind, from_id, from_port, to_kind, to_id, to_port })
@@ -21,7 +21,7 @@ describe('portGroup', () => {
 })
 
 describe('deviceGroups', () => {
-  it('keeps ins, outs and links apart, and links only on Outputs', () => {
+  it('keeps ins, outs and links apart, on both graphs (input-graph DIs have links since device-jacks)', () => {
     const device = { id: 1, input_port_count: 2, output_port_count: 2, link_port_count: 1 } as OutputDevice
     const marks = [mark(0, 'in', 'device', 'output'), mark(1, 'out', 'device', 'output'), mark(0, 'link', 'device', 'output')]
     const groups = deviceGroups('output', device, [cable('device_link', 1, 0, 'device', 2, 0), cable('device', 1, 0, 'device', 3, 0)], marks)
@@ -30,7 +30,31 @@ describe('deviceGroups', () => {
       ['out', [1], [0]],
       ['link', [], [0]],
     ])
-    expect(deviceGroups('input', device, [], [])).toHaveLength(2)
+    expect(deviceGroups('input', device, [], []).map((group) => group.side)).toEqual(['in', 'out', 'link'])
+  })
+
+  it('makes a stereo jack one key that hides only with both its ports', () => {
+    const hpAmp = {
+      id: 1,
+      input_port_count: 4,
+      output_port_count: 4,
+      link_port_count: 0,
+      profile: {
+        kind: 'device',
+        inputs: [{ count: 4, connector: 'xlr', width: 'mono', name: 'In' }],
+        outputs: [{ count: 2, connector: 'trs', width: 'stereo', name: 'Out' }],
+        links: [],
+        routes: [],
+      },
+    } as unknown as OutputDevice
+    const marks = [mark(0, 'out', 'device', 'output'), mark(1, 'out', 'device', 'output'), mark(2, 'out', 'device', 'output')]
+    const out = deviceGroups('output', hpAmp, [], marks)[1]
+    expect(out.jacks).toEqual([[0, 1], [2, 3]])
+    expect(jackKeys(out)).toEqual([
+      { ports: [0, 1], hidden: true, patched: false },
+      { ports: [2, 3], hidden: false, patched: false },
+    ])
+    expect([...out.hidden]).toEqual([0, 1])
   })
 })
 

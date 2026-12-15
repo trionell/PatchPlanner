@@ -104,7 +104,43 @@ export interface InventoryItem {
   discontinued: boolean
   /** True for items typed in by hand; imports leave these alone. */
   is_manual?: boolean
+  /** The item's connector profile, copied onto a device or stagebox when it is placed (device-jacks). */
+  profile?: ConnectorProfile
   created_at?: string
+}
+
+/**
+ * A run of identical jacks on one side of a box (device-jacks). A mono jack is
+ * one port, a stereo jack two (L then R). Runs sharing a name keep one
+ * numbering; a name used by one jack carries no number. lib/jacks.ts derives
+ * the jacks; backend/internal/domain/jacks.go is the same model.
+ */
+export interface JackRun {
+  count: number
+  connector: string
+  width: 'mono' | 'stereo'
+  name: string
+}
+
+/** Input port `from` feeds port `port` on side `to`. An output or link port has one feeder at most. */
+export interface JackRoute {
+  to: 'out' | 'link'
+  port: number
+  from: number
+}
+
+/**
+ * A box's whole description: its kind, its jack runs per side and, for a
+ * device, its routing. A stagebox has no links and no routes (send N is port
+ * N); a Y cable profile has nothing but its kind, and marks a catalog cable for
+ * the Y picker.
+ */
+export interface ConnectorProfile {
+  kind: 'device' | 'stagebox' | 'ycable'
+  inputs: JackRun[]
+  outputs: JackRun[]
+  links: JackRun[]
+  routes: JackRoute[]
 }
 
 export interface Stagebox {
@@ -116,6 +152,9 @@ export interface Stagebox {
   output_count: number
   connection_type: string
   inventory_item_id?: number
+  owned_item_id?: number
+  /** Always set when read; the counts above are derived from it when written. */
+  profile?: ConnectorProfile
   /**
    * Canvas placement in the output signal-flow graph's Processing zone —
    * a stagebox is a full pass-through node there: output_count sizes
@@ -212,6 +251,8 @@ export interface InputSource {
   /** Always required regardless of kind. Vocabulary value from reference data (preamp_connectors). */
   connector_type: string
   width: 'mono' | 'stereo'
+  /** A stereo source is one stereo jack (1) or two mono jacks (2). Meaningless when mono. */
+  jacks?: 1 | 2
   position_x: number
   position_y: number
 }
@@ -347,6 +388,11 @@ export interface InputDevice {
   input_connector_type?: string
   output_port_count: number
   output_connector_type?: string
+  /** A DI's thru: an output that may be cabled onward and never reaches a channel (device-jacks). */
+  link_port_count: number
+  link_connector_type?: string
+  /** Always set when read; the counts are derived from it when written. */
+  profile?: ConnectorProfile
   position_x: number
   position_y: number
 }
@@ -367,13 +413,16 @@ export interface InputDevice {
 export interface InputCable {
   id: number
   event_id: number
-  from_kind: 'source' | 'stagebox' | 'stage_multi' | 'device' | 'console_local' | 'console_aux'
+  from_kind: 'source' | 'stagebox' | 'stage_multi' | 'device' | 'device_link' | 'console_local' | 'console_aux'
   from_id: number
   from_port: number
   to_kind: 'stagebox' | 'stage_multi' | 'device' | 'channel' | 'console_local' | 'console_aux'
   to_id: number
   to_port: number
   cable_item_id?: number
+  /** The rows of one stereo cable or Y share the first row's id (device-jacks). */
+  pair_id?: number
+  shape?: 'stereo' | 'y'
 }
 
 /**
@@ -403,6 +452,8 @@ export interface OutputDevice {
   output_connector_type?: string
   link_port_count: number
   link_connector_type?: string
+  /** Always set when read; the counts are derived from it when written. */
+  profile?: ConnectorProfile
   position_x: number
   position_y: number
 }
@@ -433,6 +484,9 @@ export interface OutputCable {
   to_id: number
   to_port: number
   cable_item_id?: number
+  /** The rows of one stereo cable or Y share the first row's id (device-jacks). */
+  pair_id?: number
+  shape?: 'stereo' | 'y'
 }
 
 export interface AudioPatchOutput {
@@ -683,6 +737,8 @@ export interface OwnedItem {
   quantity_owned: number
   notes?: string
   planned_on_events: number
+  /** See InventoryItem.profile. */
+  profile?: ConnectorProfile
   created_at?: string
 }
 

@@ -1,5 +1,6 @@
-import type { AudioPatchOutput, Console, OutputCable, OutputDevice, StageMulti, Stagebox } from '../types'
-import { consoleLocalPorts, devicePorts, isPortConnected, mixerPorts, nodeName, stageboxPorts, stageMultiPorts, type PortRef } from './outputGraph'
+import type { AudioPatchOutput, ConnectorProfile, Console, OutputCable, OutputDevice, StageMulti, Stagebox } from '../types'
+import { fedBy, jackForPort, portLabel, type JackSide } from './jacks'
+import { consoleLocalPorts, devicePorts, isPortConnected, mixerPorts, nodeName, outputDeviceProfile, stageboxPorts, stageboxProfile, stageMultiPorts, type PortRef } from './outputGraph'
 
 /** One hop in a channel's signal chain (input side: see inputSignalFlow.ts's own copy — the two graphs' node-kind sets differ). */
 export interface FlowHop {
@@ -51,26 +52,21 @@ export interface OutputChannelFlow {
 }
 
 /**
- * A device's input side is a gap when it has declared input ports that
- * aren't all wired (data-model.md's derived gap rule — "a processing/
- * destination device with an unfilled input"): the tech explicitly
- * declared that many inputs, so an unwired one signals something was
- * forgotten. A stage multi's or stagebox's channel count is fixed
- * hardware capacity (e.g. a 12-channel snake, an 8-out stagebox) — using
- * only some of its channels is normal, not a gap, so both are exempt
- * entirely (matches FR-012: a multi's channels don't have to share a
- * source or destination, and most events won't use every one). A
- * missing cable_item_id is never itself a gap (the cable pick is always
- * optional, same precedent as the input side's non-DI cable — and this
- * uniformly covers a stage multi's/stagebox's forced-null pick without a
- * special case).
+ * The jack a port belongs to, labelled, when its plain number would mislead —
+ * a stereo jack, a renamed jack, a link (device-jacks). Undefined for a plain
+ * mono "In N" / "Out N" jack numbered N, so a migrated rig reads as before.
+ * backend/internal/service/audio_pdf_sections.go misleadingJackLabel is the
+ * same rule for the PDF.
  */
-function hasUnfilledInput(kind: PortRef['kind'], id: number, context: OutputFlowContext): boolean {
-  if (kind !== 'device') return false
-  const device = context.devices.find((d) => d.id === id)
-  if (!device || device.input_port_count === 0) return false
-  const connected = devicePorts(device).inputs.filter((p) => isPortConnected(p.kind, p.id, p.port, 'in', context.cables)).length
-  return connected < device.input_port_count
+export function misleadingJackLabel(profile: ConnectorProfile | undefined, side: JackSide, port: number): string | undefined {
+  if (!profile) return undefined
+  const jack = jackForPort(profile, side, port)
+  if (!jack) return undefined
+  const plain = side === 'in' ? 'In' : side === 'out' ? 'Out' : 'Link'
+  // A side with one jack prints it unnumbered, "In"; as a port it is still In 1.
+  const number = jack.number === 0 ? 1 : jack.number
+  if (jack.width !== 'stereo' && jack.name === plain && number === port + 1) return undefined
+  return portLabel(jack, port)
 }
 
 /**
@@ -84,7 +80,7 @@ function hasUnfilledInput(kind: PortRef['kind'], id: number, context: OutputFlow
  * side's "no routing = direct to console, not a gap" precedent,
  * generalized to any source's output side.
  */
-function walkFromPort(port: PortRef, context: OutputFlowContext, gapNodes: Set<string>): FlowHop[][] {
+function walkFromPort(port: PortRef, context: OutputFlowContext): FlowHop[][] {
   const nameContext = {
     outputs: [],
     stageboxes: context.stageboxes,
@@ -96,18 +92,27 @@ function walkFromPort(port: PortRef, context: OutputFlowContext, gapNodes: Set<s
   if (outgoing.length === 0) return [[{ label: 'Direct to output', kind: 'direct', missing: false }]]
 
   return outgoing.flatMap((cable) => {
-    if (hasUnfilledInput(cable.to_kind, cable.to_id, context)) gapNodes.add(`${cable.to_kind}:${cable.to_id}`)
-
     const stepHops: FlowHop[] = []
     if (cable.cable_item_id) {
       stepHops.push({ label: context.itemLabelById.get(cable.cable_item_id) ?? `Item #${cable.cable_item_id}`, kind: 'cable', missing: false })
     }
     const destName = nodeName(cable.to_kind, cable.to_id, nameContext)
+    const device = cable.to_kind === 'device' ? context.devices.find((d) => d.id === cable.to_id) : undefined
+    const stagebox = cable.to_kind === 'stagebox' ? context.stageboxes.find((sb) => sb.id === cable.to_id) : undefined
+    // A stereo or renamed device input names itself, "Drum phones In L"; a
+    // stagebox send that lands on such a jack says which, "SB ch 5 › HP 1 L".
+    const deviceIn = device ? misleadingJackLabel(outputDeviceProfile(device), 'in', cable.to_port) : undefined
+    const boxJack = stagebox ? misleadingJackLabel(stageboxProfile(stagebox), 'out', cable.to_port) : undefined
     stepHops.push({
       // A desk's own socket is named as such rather than as a channel of the
       // desk: "FOH · SD10 local out 1" is what is written on the desk, and what
       // the sheets and the printed signal flow have to say (Slice 24 FR-016).
-      label: cable.to_kind === 'console_local' ? `${destName} local out ${cable.to_port + 1}` : `${destName} ch ${cable.to_port + 1}`,
+      label:
+        cable.to_kind === 'console_local'
+          ? `${destName} local out ${cable.to_port + 1}`
+          : deviceIn
+            ? `${destName} ${deviceIn}`
+            : `${destName} ch ${cable.to_port + 1}${boxJack ? ` › ${boxJack}` : ''}`,
       kind: cable.to_kind === 'stage_multi' ? 'multi' : cable.to_kind === 'device' ? 'device' : 'stagebox',
       missing: false,
       node: { kind: cable.to_kind, id: cable.to_id, port: cable.to_port },
@@ -118,22 +123,13 @@ function walkFromPort(port: PortRef, context: OutputFlowContext, gapNodes: Set<s
     // pass-through — input index N is physically the same jack as output
     // index N, so only that one port continues.
     //
-    // A device with **as many outputs as inputs** is the same claim about a
-    // different box: an amplifier, an EQ, a comp, a symmetric DSP all carry
-    // channel N to channel N. Treating every device as a distributor instead
-    // meant a stereo output through a 2×2 amp branched from both its inputs to
-    // both its outputs — four chains where the room has two, printed as
-    // duplicate L and R lines with no way to tell which was real. A device
-    // whose port counts differ genuinely does distribute (one in, four out is
-    // a splitter), so that case still fans out.
-    //
-    // This is the rule the input graph has always used — inputSignalFlow's
-    // `upstreamPort` pairs a device same-index when its two sides match and
-    // falls back to the sole input when they do not. The two graphs disagreed
-    // about the same piece of hardware; now they do not.
-    //
-    // Link-outs never take the jack rule: a link is a copy of the whole input,
-    // which is the entire reason a subwoofer has one.
+    // A device continues through every output and link port its routing
+    // feeds from the input the cable landed on, and only those (device-jacks).
+    // The three guesses this replaced — same index when the counts match, fan
+    // out to everything when they do not, every link always — are what a
+    // migrated device's synthesised routing says, so an old rig walks as it
+    // did. A hop that leaves by a jack other than the same plain number says
+    // which: "HP amp ch 1 › Out 1 L", "Sub 1 ch 1 › Link 1".
     //
     // console_local needs its own branch (Slice 24, research.md R9): before
     // this it fell through to the stagebox case, looked itself up among the
@@ -143,43 +139,51 @@ function walkFromPort(port: PortRef, context: OutputFlowContext, gapNodes: Set<s
     const connectedOut = (p: PortRef) => isPortConnected(p.kind, p.id, p.port, 'out', context.cables)
     const sameJack = (p: PortRef) => p.port === cable.to_port && connectedOut(p)
     let outPorts: PortRef[] = []
-    if (cable.to_kind === 'device') {
-      const device = context.devices.find((d) => d.id === cable.to_id)
-      if (device) {
-        const ports = devicePorts(device)
-        const channelPerChannel = device.output_port_count > 0 && device.output_port_count === device.input_port_count
-        outPorts = [
-          ...ports.outputs.filter(channelPerChannel ? sameJack : connectedOut),
-          ...ports.links.filter(connectedOut),
-        ]
-      }
+    if (device) {
+      const profile = outputDeviceProfile(device)
+      const ports = devicePorts(device)
+      outPorts = fedBy(profile, cable.to_port)
+        .map((route) => (route.to === 'out' ? ports.outputs : ports.links).find((p) => p.port === route.port))
+        .filter((p): p is PortRef => p !== undefined && connectedOut(p))
+      if (outPorts.length === 0) return [stepHops]
+      const deviceHop = stepHops[stepHops.length - 1]
+      return outPorts.flatMap((outPort) => {
+        const side: JackSide = outPort.kind === 'device_link' ? 'link' : 'out'
+        // A link is never the same plain number — it is another side of the box.
+        const leaving =
+          side === 'link'
+            ? outPort.label
+            : misleadingJackLabel(profile, side, outPort.port) ?? (outPort.port !== cable.to_port ? `Out ${outPort.port + 1}` : undefined)
+        const hops = leaving ? [...stepHops.slice(0, -1), { ...deviceHop, label: `${deviceHop.label} › ${leaving}` }] : stepHops
+        return walkFromPort(outPort, context).map((branch) => [...hops, ...branch])
+      })
     } else if (cable.to_kind === 'stage_multi') {
       const multi = context.stageMultis.find((sm) => sm.id === cable.to_id)
       if (multi) outPorts = stageMultiPorts(multi).outputs.filter(sameJack)
     } else if (cable.to_kind === 'console_local') {
       const desk = context.consoles?.find((c) => c.id === cable.to_id)
       if (desk) outPorts = consoleLocalPorts(desk).outputs.filter(sameJack)
-    } else if (cable.to_kind === 'stagebox') {
-      const stagebox = context.stageboxes.find((sb) => sb.id === cable.to_id)
-      if (stagebox) outPorts = stageboxPorts(stagebox).outputs.filter(sameJack)
+    } else if (stagebox) {
+      outPorts = stageboxPorts(stagebox).outputs.filter(sameJack)
     }
     if (outPorts.length === 0) return [stepHops]
-    return outPorts.flatMap((outPort) => walkFromPort(outPort, context, gapNodes).map((branch) => [...stepHops, ...branch]))
+    return outPorts.flatMap((outPort) => walkFromPort(outPort, context).map((branch) => [...stepHops, ...branch]))
   })
 }
 
 /** Derives every path for one output channel — mirrors buildChannelFlow's presentation but over the cable graph instead of fixed source/cable/path fields (Slice 11, replaces the Slice 10 chain walk). */
 export function buildOutputChannelFlow(output: AudioPatchOutput, context: OutputFlowContext): OutputChannelFlow {
   const ports = mixerPorts([output])
-  const gapNodes = new Set<string>()
   const paths: OutputPathFlow[] = ports.flatMap((port) =>
-    walkFromPort(port, context, gapNodes).map((hops) => ({ sideLabel: ports.length > 1 ? port.label : undefined, hops })),
+    walkFromPort(port, context).map((hops) => ({ sideLabel: ports.length > 1 ? port.label : undefined, hops })),
   )
   return {
     outputNumber: output.output_number,
     outputName: output.output_name ?? '',
     paths,
-    hasGap: gapNodes.size > 0,
+    // A device using some of its ports is not a gap (device-jacks D8); an
+    // unwired device is flagged on the canvas, not in its chains.
+    hasGap: paths.some((path) => path.hops.some((hop) => hop.missing)),
   }
 }
 

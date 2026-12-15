@@ -1,5 +1,6 @@
-import { stageboxPorts, stageMultiPorts } from './outputGraph'
-import type { Console, InputCable, InputChannel, InputDevice, InputSource, StageMulti, Stagebox } from '../types'
+import { profilePortRefs, stageboxPorts, stageMultiPorts, type PortJack } from './outputGraph'
+import { fedBy, synthesizeProfile } from './jacks'
+import type { ConnectorProfile, Console, InputCable, InputChannel, InputDevice, InputSource, StageMulti, Stagebox } from '../types'
 
 /** A single port on an input-graph node — the addressable unit a cable connects to/from. */
 export interface PortRef {
@@ -9,6 +10,28 @@ export interface PortRef {
   direction: 'in' | 'out'
   /** Short label shown next to the port dot, e.g. "Lead Vox", "In 1". */
   label: string
+  /** The jack this port belongs to (device-jacks); see outputGraph's PortRef. */
+  jack?: PortJack
+}
+
+/** A device's profile, or the one its counts imply when it has none yet. */
+export function inputDeviceProfile(device: InputDevice): ConnectorProfile {
+  return (
+    device.profile ??
+    synthesizeProfile('device', {
+      in: device.input_port_count,
+      inConn: device.input_connector_type,
+      out: device.output_port_count,
+      outConn: device.output_connector_type,
+      link: device.link_port_count ?? 0,
+      linkConn: device.link_connector_type,
+    })
+  )
+}
+
+/** Whether a stereo source plugs in by one stereo jack (a laptop) rather than two mono jacks (keys). */
+export function isOneJackSource(source: InputSource): boolean {
+  return source.width === 'stereo' && source.jacks === 1
 }
 
 /** The canvas zone a node lives in — Sources/Processing/Channels. */
@@ -17,9 +40,12 @@ export type Zone = 'sources' | 'processing' | 'channels'
 /** A Source's ports: 1, or 2 independent ports when width is 'stereo' (e.g. a laptop's single stereo jack). Output-only — a Source has no input side. */
 export function sourcePorts(source: InputSource): PortRef[] {
   if (source.width === 'stereo') {
+    // A one-jack stereo source is one stereo jack: two ports, one connector.
+    const jack = (role: 'L' | 'R'): PortJack | undefined =>
+      isOneJackSource(source) ? { side: 'out', index: 0, width: 'stereo', label: source.name, role } : undefined
     return [
-      { kind: 'source' as const, id: source.id, port: 0, direction: 'out' as const, label: `${source.name} L` },
-      { kind: 'source' as const, id: source.id, port: 1, direction: 'out' as const, label: `${source.name} R` },
+      { kind: 'source' as const, id: source.id, port: 0, direction: 'out' as const, label: `${source.name} L`, jack: jack('L') },
+      { kind: 'source' as const, id: source.id, port: 1, direction: 'out' as const, label: `${source.name} R`, jack: jack('R') },
     ]
   }
   return [{ kind: 'source' as const, id: source.id, port: 0, direction: 'out' as const, label: source.name }]
@@ -37,23 +63,14 @@ export function channelPorts(channel: InputChannel): PortRef[] {
   return [{ kind: 'channel' as const, id: channel.id, port: 0, direction: 'in' as const, label: name }]
 }
 
-/** A Device's ports on each side, per its declared port counts (mirrors the Output graph's devicePorts, minus link ports — not needed on this graph). */
-export function devicePorts(device: InputDevice): { inputs: PortRef[]; outputs: PortRef[] } {
-  const inputs = Array.from({ length: device.input_port_count }, (_, i) => ({
-    kind: 'device' as const,
-    id: device.id,
-    port: i,
-    direction: 'in' as const,
-    label: `In ${i + 1}`,
-  }))
-  const outputs = Array.from({ length: device.output_port_count }, (_, i) => ({
-    kind: 'device' as const,
-    id: device.id,
-    port: i,
-    direction: 'out' as const,
-    label: `Out ${i + 1}`,
-  }))
-  return { inputs, outputs }
+/** A Device's ports on each side from its profile, links included — a DI's thru (device-jacks). */
+export function devicePorts(device: InputDevice): { inputs: PortRef[]; outputs: PortRef[]; links: PortRef[] } {
+  const profile = inputDeviceProfile(device)
+  return {
+    inputs: profilePortRefs(profile, 'in', 'device' as const, device.id, 'in'),
+    outputs: profilePortRefs(profile, 'out', 'device' as const, device.id, 'out'),
+    links: profilePortRefs(profile, 'link', 'device_link' as const, device.id, 'out'),
+  }
 }
 
 /**
@@ -147,7 +164,7 @@ export function resolvePortRef(
   if (kind === 'stagebox') {
     const stagebox = context.stageboxes.find((sb) => sb.id === id)
     if (!stagebox) return undefined
-    const { inputs, outputs } = stageboxPorts(stagebox, stagebox.input_count)
+    const { inputs, outputs } = stageboxPorts(stagebox, stagebox.input_count, 'in')
     const found = (direction === 'in' ? inputs : outputs).find((p) => p.port === port)
     return found ? { ...found, kind } : undefined
   }
@@ -172,7 +189,8 @@ export function resolvePortRef(
   }
   const device = context.devices.find((d) => d.id === id)
   if (!device) return undefined
-  const { inputs, outputs } = devicePorts(device)
+  const { inputs, outputs, links } = devicePorts(device)
+  if (kind === 'device_link') return links.find((p) => p.port === port)
   return (direction === 'in' ? inputs : outputs).find((p) => p.port === port)
 }
 
@@ -222,7 +240,8 @@ export function nodeKindLabel(kind: PortRef['kind']): string {
     case 'source': return 'Source'
     case 'stagebox': return 'Stagebox'
     case 'stage_multi': return 'Stage multi'
-    case 'device': return 'Device'
+    case 'device':
+    case 'device_link': return 'Device'
     case 'channel': return 'Channel'
     case 'console_local': return 'Console jack'
     case 'console_aux': return 'Aux socket'
@@ -243,6 +262,7 @@ export function nodeName(kind: PortRef['kind'], id: number, context: ResolveCont
     case 'stage_multi':
       return context.stageMultis.find((sm) => sm.id === id)?.name ?? `#${id}`
     case 'device':
+    case 'device_link':
       return context.devices.find((d) => d.id === id)?.name ?? `#${id}`
     case 'console_local':
     case 'console_aux': {
@@ -283,7 +303,7 @@ export function portsConnectable(a: PortRef, b: PortRef): boolean {
   if (a.direction === b.direction) return false
   const outPort = a.direction === 'out' ? a : b
   const inPort = a.direction === 'out' ? b : a
-  const validFromKinds: PortRef['kind'][] = ['source', 'stagebox', 'stage_multi', 'device', 'console_local', 'console_aux']
+  const validFromKinds: PortRef['kind'][] = ['source', 'stagebox', 'stage_multi', 'device', 'device_link', 'console_local', 'console_aux']
   const validToKinds: PortRef['kind'][] = ['stagebox', 'stage_multi', 'device', 'channel', 'console_local', 'console_aux']
   return validFromKinds.includes(outPort.kind) && validToKinds.includes(inPort.kind)
 }
@@ -297,20 +317,19 @@ interface ColorContext {
 }
 
 /**
- * A Stagebox/Stage-Multi/Device's output-side port index paired with a
- * given input-side port index, for continuing a forward color trace
- * through it: always same-index for Stagebox/Stage-Multi (data-model.md's
- * pass-through convention); for a Device, same-index when its two sides
- * match in count (e.g. a stereo DI, 2 in/2 out), otherwise its sole
- * output (a 1-out fan-in device) — mirrors inputSignalFlow.ts's
- * upstreamPort, just walked forward instead of backward.
+ * The output-side ports carrying a given input-side port's signal onward, for
+ * continuing a forward color trace: same index through a Stagebox or Stage
+ * Multi (data-model.md's pass-through convention), and through a Device every
+ * output its routing feeds from that input (device-jacks). Links are left out:
+ * a link never reaches a channel.
  */
-function pairedOutputPort(kind: PortRef['kind'], id: number, inPort: number, context: ColorContext): number {
+function pairedOutputPorts(kind: PortRef['kind'], id: number, inPort: number, context: ColorContext): number[] {
   if (kind === 'device') {
     const device = context.devices.find((d) => d.id === id)
-    if (device && device.input_port_count !== device.output_port_count) return 0
+    if (!device) return []
+    return fedBy(inputDeviceProfile(device), inPort).filter((r) => r.to === 'out').map((r) => r.port)
   }
-  return inPort
+  return [inPort]
 }
 
 /**
@@ -329,8 +348,9 @@ function reachableChannels(kind: PortRef['kind'], id: number, port: number, cont
       const channel = context.channels.find((c) => c.id === cable.to_id)
       return channel ? [channel] : []
     }
-    const nextPort = pairedOutputPort(cable.to_kind, cable.to_id, cable.to_port, context)
-    return reachableChannels(cable.to_kind, cable.to_id, nextPort, context, guard)
+    return pairedOutputPorts(cable.to_kind, cable.to_id, cable.to_port, context).flatMap((nextPort) =>
+      reachableChannels(cable.to_kind, cable.to_id, nextPort, context, guard),
+    )
   })
 }
 
@@ -340,16 +360,18 @@ function reachableChannels(kind: PortRef['kind'], id: number, port: number, cont
  * forward to whichever Channel(s) it reaches — a single color when every
  * reachable Channel agrees, undefined (neutral) when none is reachable
  * yet or reachable Channels disagree. An 'in'-direction port on a
- * pass-through node (Stagebox/Stage-Multi/Device) resolves via its
- * paired output port, so both dots of one physical port-pair always
+ * pass-through node (Stagebox/Stage-Multi/Device) resolves via the
+ * output ports it feeds, so both dots of one physical port-pair always
  * match.
  */
 export function derivedPortColor(port: PortRef, context: ColorContext): string | undefined {
   if (port.kind === 'channel') {
     return context.channels.find((c) => c.id === port.id)?.color
   }
-  const outPort = port.direction === 'out' ? port.port : pairedOutputPort(port.kind, port.id, port.port, context)
-  const channels = reachableChannels(port.kind, port.id, outPort, context)
+  const channels =
+    port.direction === 'out'
+      ? reachableChannels(port.kind, port.id, port.port, context)
+      : pairedOutputPorts(port.kind, port.id, port.port, context).flatMap((outPort) => reachableChannels(port.kind, port.id, outPort, context))
   if (channels.length === 0) return undefined
   const colors = new Set(channels.map((c) => c.color ?? ''))
   return colors.size === 1 ? [...colors][0] || undefined : undefined

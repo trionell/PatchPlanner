@@ -12,7 +12,7 @@ import (
 // L then R). A side of a box is a list of runs, and the box's port counts
 // follow from them. frontend/src/lib/jacks.ts is the same model in
 // TypeScript; the two are held together by the same fixtures in both test
-// suites.
+// suites (frontend/src/lib/jackProfiles.fixture.json).
 
 const (
 	ProfileKindDevice   = "device"

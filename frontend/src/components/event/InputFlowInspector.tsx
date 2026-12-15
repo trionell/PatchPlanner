@@ -23,7 +23,8 @@ import { PHANTOM_BAR } from './graph/tokens'
 
 /** What the canvas has selected — a node, not a port. */
 export interface InputFlowSelection {
-  kind: PortRef['kind']
+  /** A link port selects its device; the node is never a 'device_link'. */
+  kind: Exclude<PortRef['kind'], 'device_link'>
   id: number
 }
 

@@ -19,7 +19,7 @@ type jackFixture struct {
 
 func loadJackFixtures(t *testing.T) []jackFixture {
 	t.Helper()
-	raw, err := os.ReadFile("testdata/jack_profiles.json")
+	raw, err := os.ReadFile("../../../frontend/src/lib/jackProfiles.fixture.json")
 	if err != nil {
 		t.Fatal(err)
 	}
