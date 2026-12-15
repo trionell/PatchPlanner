@@ -11,13 +11,10 @@ import (
 // renumbers the cables' ends to match, so layout, routing and drawing work on
 // boxes that simply have fewer jacks. A jack with a cable stays, whatever is
 // stored: the canvas draws it too.
-func hidePorts(graph FlowGraph, hidden []domain.HiddenPort, name string, devices []domain.OutputDevice) FlowGraph {
+func hidePorts(graph FlowGraph, hidden []domain.HiddenPort, name string, outs map[string]int) FlowGraph {
 	// Links sit on a device's box after its outs, so their rows start at the out
-	// count, and a mark past that count must not land on one.
-	outs := map[string]int{}
-	for _, device := range devices {
-		outs["device:"+itoa(device.ID)] = device.OutputPortCount
-	}
+	// count, and a mark past that count must not land on one. outs holds the
+	// out count of each device that has links.
 	marks := map[portKey]bool{}
 	for _, port := range hidden {
 		if port.Graph != name {

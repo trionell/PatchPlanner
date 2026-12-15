@@ -19,9 +19,9 @@
 
 ## 3. Routing in the walks and the PDF (backend)
 
-- [ ] 3.1 `service/audio_pdf_sections.go` `outputDestinations` and the input feed lookup follow routing (D5) and name jacks with the chain wording; tests with the HP amp and a DI link
-- [ ] 3.2 `service/audio_graph.go`: jacks per box from the profile, stereo jacks as one jack, pair edges as one line, Y edges with fork and unlanded leg; `flow_draw.go` ringed jack mark and open ring; audio_graph_test / audio_pdf_test
-- [ ] 3.3 `service/flow_hidden.go` groups hidden ports by jack (D11); flow_hidden_test
+- [x] 3.1 `service/audio_pdf_sections.go` `outputDestinations` and the input feed lookup follow routing (D5) and name jacks with the chain wording; tests with the HP amp and a DI link
+- [x] 3.2 `service/audio_graph.go`: jacks per box from the profile, stereo jacks as one jack, pair edges as one line, Y edges with fork and unlanded leg; `flow_draw.go` ringed jack mark and open ring; audio_graph_test / audio_pdf_test
+- [x] 3.3 `service/flow_hidden.go` groups hidden ports by jack (D11); flow_hidden_test
 
 ## 4. Frontend model
 
