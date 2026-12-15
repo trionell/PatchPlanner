@@ -1,0 +1,58 @@
+## 1. Schema and profile model (backend)
+
+- [ ] 1.1 Migration `059_device_jacks` up/down: `profile` on inventory_items, owned_items, output_devices, input_devices, stageboxes; `owned_item_id` on stageboxes; `jacks` on input_sources (default 2); `pair_id` + `shape` on output_cables and input_cables, index on `pair_id`
+- [ ] 1.2 `domain/jacks.go`: Profile/Run/Route types, jack derivation, labels, counts, feeders/fedBy, preset recognition, validation (D4); tests on the shared fixtures (HP amp, StageGrid 1000, stereo DI, stereo-in DI, migrated splitter)
+- [ ] 1.3 Synthesised profile for rows with NULL profile (D3), in the db scan for devices and stageboxes; test that it equals today's guess
+- [ ] 1.4 Profile on inventory and owned items: decode, validate, store, return; tests in inventory_test / owned_test including viewer refusal
+- [ ] 1.5 Device and stagebox create/update accept a profile, validate it, write derived counts in the same statement (D2); counts-only create still works; stagebox `owned_item_id`; tests
+- [ ] 1.6 Reset path: profile PUT that would orphan cables returns 409 listing them; with confirm deletes them (and whole groups) (D9); tests
+- [ ] 1.7 Input sources: `jacks` field, validated only for stereo; tests
+
+## 2. Cables: stereo pairs and Ys (backend)
+
+- [ ] 2.1 Single-row cable create refuses a port on a stereo jack, with the spec's sentence (both graphs)
+- [ ] 2.2 Pair create endpoints for both graphs (`stereo`, `y` with one or two legs), atomic, width rules and refusal sentences (D6); tests for every row of the mockup's landing table
+- [ ] 2.3 Land-R endpoint for a half-landed Y; tests
+- [ ] 2.4 Delete deletes the whole group; item change writes the whole group; tests
+- [ ] 2.5 Rental query counts a group once (`pair_id IS NULL OR pair_id = id`); rental_test covers stereo, Y, half Y, cableless Y and an old Slice 12 splitter
+- [ ] 2.6 Input devices accept link runs; input cable validation accepts a device link as from-port; tests
+
+## 3. Routing in the walks and the PDF (backend)
+
+- [ ] 3.1 `service/audio_pdf_sections.go` `outputDestinations` and the input feed lookup follow routing (D5); tests with the HP amp and a DI link
+- [ ] 3.2 `service/audio_graph.go`: jacks per box from the profile, stereo jacks as one jack, pair edges as one line, Y edges with fork and unlanded leg; `flow_draw.go` ringed jack mark and open ring; audio_graph_test / audio_pdf_test
+- [ ] 3.3 `service/flow_hidden.go` groups hidden ports by jack (D11); flow_hidden_test
+
+## 4. Frontend model
+
+- [ ] 4.1 Types and API client: profile on items, devices, stageboxes; `jacks` on sources; `pair_id`/`shape` on cables; pair and land mutations
+- [ ] 4.2 `lib/jacks.ts` mirroring `jacks.go`, plus presets (Channel per channel, Thru + link, One in to every out, Custom), `jackRowOffsets`, `unwiredDevices`, canonical compare; tests on the same fixtures as 1.2
+- [ ] 4.3 `signalFlow.ts` and `inputSignalFlow.ts` follow routing; links never in input chains; `hasUnfilledInput` removed from chains (D5, D8); chain wording with `›` and stereo sides; tests incl. "migrated rig reads as before"
+- [ ] 4.4 `outputGraph.ts` / `inputGraph.ts`: ports from the profile, input-device links, one-jack stereo source, `portsConnectable` width rules; tests
+- [ ] 4.5 `patchSheet.ts` / `patchCapacity.ts` wording follows 4.3; tests
+- [ ] 4.6 `lib/hiddenPorts.ts` keys per jack; hiddenPorts.test
+- [ ] 4.7 `lib/cableGesture.ts`: pure reducer for the click machine (pending jack, stereo, Y pending R, leave, cancel, refusals) (D7); tests
+
+## 5. Frontend surfaces
+
+- [ ] 5.1 `ConnectorProfileEditor`: runs per side, width toggle, connector, name, preset picker, routing matrix (all-controls grid), stagebox send note; renderToStaticMarkup tests
+- [ ] 5.2 Mount it in the InventorySheet and OwnedGearManager row editors (notice slot); Jacks column on the catalog sheet; read-only for viewers
+- [ ] 5.3 Phone item edit sheet opened from `MobileInventoryDetail` rows, with the routing list form; tests
+- [ ] 5.4 Rig drawer: pickers filter by kind; placing copies the profile; DeviceSection/StageboxSection edit with the profile editor instead of counts; "differs from catalog" pill, differences note, Reset via ConfirmDialog listing cables
+- [ ] 5.5 `graph/JackRow` (ringed dot, L/R tag) and the device inside (dashes, routed layout) in both canvases' Device/Stagebox/Sources nodes; one row per connector on the Sources rail
+- [ ] 5.6 Both canvases use `cableGesture`: stereo pair, Y leg-by-leg with status-line Leave/Cancel and Esc, refusal sentences from the server; draw pairs as one line, Ys with a fork, unlanded leg open ring, cableless Y dashed
+- [ ] 5.7 Gap footer and status line from `unwiredDevices`
+- [ ] 5.8 Source inspector: Jacks One | Two when stereo
+- [ ] 5.9 Inspectors and PortKeys key per jack; phone inspector lists jacks
+
+## 6. Design language
+
+- [ ] 6.1 Amend `design/` as approved: ringed stereo jack (P5, tokens §3, components event/graph), stereo meets stereo + Y (patterns §4), device draws its inside + tokens §3 pitch exception, `›` hop suffix (components ChainCell), grid inside an open editor (patterns §2), a copy says it differs, phone routing list and item sheet (components §5); source rail one row per connector
+
+## 7. Verify and close
+
+- [ ] 7.1 Gates: backend gofmt/vet/test, golangci-lint if installable; frontend tsc -b, eslint, vitest, vite build
+- [ ] 7.2 Against a `/tmp` copy of the DB: every event's chain text and rental summary identical before and after
+- [ ] 7.3 Browser walk of the mockup's cases on desktop and phone width (HP amp, StageGrid, DI links, Y on two boxes, refusal, Reset)
+- [ ] 7.4 Reviewer agent against the specs; fix findings
+- [ ] 7.5 Record the change in ROADMAP.md
