@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<!-- PatchPlanner, OpenSpec change `device-jacks`. Design mockup, revision 3.
+     FOR APPROVAL, before the proposal is written.
+
+     Evidence: the user's own gear does not fit the model. Both flow graphs treat one port as
+     one physical jack, and guess a device's inside from its port counts: equal counts carry
+     channel N to N, anything else sends input 1 to every output (frontend/src/lib/signalFlow.ts,
+     `channelPerChannel`, ~line 150; `upstreamPort` in inputSignalFlow.ts). An 8-channel stereo
+     headphone amp, a DSPRO StageGrid 1000/4000 with two stereo headphone jacks fed by extra
+     sends, and a DI box with a link out each break that. InputDevice has no link ports, and
+     InventoryItem has no port fields at all, so every placed device is typed in by hand.
+
+     Decided by the user already: ports stay one signal each. A jack groups one or two ports into
+     one connector, with a connector type and a width, and a stereo jack is drawn as one
+     connector. A cable between two stereo jacks is two cable rows, billed once. Each device has an
+     explicit routing map, filled by presets and edited in a small matrix; existing devices
+     migrate to what the guess gives today. The profile (jacks per side, plus routing) is defined
+     on the catalog item, copied onto the device when placed, and stays editable there.
+     Stageboxes take a jack layout too. DI link outs are link jacks, may be cabled to any device
+     input, and are never a gap when unwired.
+
+     Revision 2, from the user's review: a stereo jack is one connector on the canvas, one dot with a
+     second ring and one line, replacing revision 1's two-dot pill; the click and landing rules follow
+     (a Y forks from one line into two); a device draws its routing inside as faint dashes; and L and R
+     are tagged where mono ports pair into a stereo jack or a stereo jack splits. Everything else is as
+     revision 1 had it, apart from one new catalog item (Stereo-in DI) and a tablet on the input graph
+     to show the split.
+
+     Revision 3, from the user's answers: no landing between stereo and mono jacks; splitting is a
+     device or a Y cable whose legs land one at a time on any free mono jacks, and a Y can be left
+     half landed. A gap is a device with nothing wired. Presets merge to three. Owned gear gets the
+     editor, Rig pickers sort by kind, the phone item sheet is built, a stereo source stores one jack
+     or two. Inside a device with a stereo jack, the shorter side lines up with its routing, and the
+     L/R tags sit against the port's name. Link migration keeps one feeder per output.
+
+     Live: the catalog editor in 01 (it shares its state with the phone editor in 06 and with the
+     comparison in 04), both canvases in 02 and 03, the placed device in 04.
+     Drawn: the opening pair, 05, and the phone canvas in 06.
+
+     CSS: everything above "ADDITIONS FOR CHANGE device-jacks" is carried verbatim from
+     hide-flow-channels' mockup (Slice 52), which carried source-order's. The additions open with a
+     token block, and every colour below it is a token.
+
+     Form: a full document, as the previous mockup was, because the publisher refuses content
+     that does not begin with <!DOCTYPE html>. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Device jacks mockup</title>
+<meta name="claude:search" content="Interactive design mockup for PatchPlanner's audio gear: jacks that hold one or two signals, a connector profile on each catalog item with a routing matrix, and a flow canvas where a stereo jack is one connector you click once. Includes a placed-device card that says when it differs from the catalog, signal-chain wording and a phone editor.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f5,#0c0c0e);--ink:light-dark(#18181b,#f4f4f5);--soft:light-dark(#52525b,#a1a1aa);--rule:light-dark(#d4d4d8,#27272a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1080px;margin:auto;padding:36px 20px 80px}
+h1{font-size:34px;line-height:1.1;margin:0 0 10px}h2{font-size:21px;margin:44px 0 6px}p{max-width:68ch;margin:0 0 14px;color:var(--soft)}
+li{max-width:68ch;margin-bottom:8px;color:var(--soft)}li b,p b{color:var(--ink)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px}
+/* app */
+.app{color-scheme:dark;background:#18181b;border:1px solid #27272a;border-radius:8px;color:#e4e4e7;font-size:14px;display:flex;overflow:hidden}
+.scroll{flex:1;overflow:auto}.plane{position:relative;width:620px;height:380px}
+.mono,.lab{font-family:ui-monospace,Menlo,Consolas,monospace}
+.lab{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#a1a1aa;font-weight:500}
+.node{position:absolute;width:200px;background:#1f2028;border:1px solid #3f3f46;border-radius:7px;box-shadow:0 2px 8px #0006}
+.node.desk{border-color:#f59e0b8c}
+.nh{height:20px;display:flex;align-items:center;justify-content:space-between;padding:0 6px;border-bottom:1px solid #27272a;background:#09090b99;border-radius:6px 6px 0 0}
+.nf{height:24px;display:flex;align-items:center;padding:0 6px;border-top:1px solid #27272a;font-size:10px;color:#a1a1aa}
+.row{position:relative;display:flex;align-items:center;gap:5px;padding-right:6px;font-size:11px;border-bottom:1px solid #27272a99}
+.row:last-child{border:0}.row.on,.row.held{background:#f59e0b1a}
+.tape{width:3px;align-self:stretch}
+.grip{width:14px;align-self:stretch;display:grid;place-items:center;color:#52525b;cursor:grab;touch-action:none;margin-left:-1px}
+.row:hover .grip{color:#d4d4d8}.held .grip{color:#fcd34d!important;cursor:grabbing}
+.nm{flex:1;display:flex;gap:6px;align-items:center;background:none;border:0;color:#d4d4d8;font:inherit;padding:0;text-align:left;height:100%;cursor:pointer}
+.nm span:first-child{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.on .nm span:first-child{font-weight:600;color:#fafafa}
+.md{font-size:10px;color:#71717a;white-space:nowrap}
+.pv{width:8px;height:3px;border-radius:2px;background:#3f3f46}.pv.v{background:#ef4444;box-shadow:0 0 5px #ef4444a6}
+.ports span{display:flex;height:20px;align-items:center;justify-content:flex-end;gap:4px;font:9px ui-monospace,monospace;color:#52525b}
+.dot{width:8px;height:8px;border-radius:9px;border:1px solid #71717a;display:block}
+.line{position:absolute;left:0;right:0;height:2px;margin-top:-1px;background:#f59e0b;z-index:3;pointer-events:none}
+svg.c{position:absolute;inset:0;width:620px;height:380px;pointer-events:none}
+.insp{width:240px;flex:none;border-left:1px solid #27272a;padding:10px;display:flex;flex-direction:column;gap:10px}
+.fld{display:grid;grid-template-columns:44px 1fr;gap:8px;align-items:center}
+.box{height:28px;border:1px solid #3f3f46;border-radius:6px;background:#09090b;color:#f4f4f5;font-size:12px;padding:0 8px;display:flex;align-items:center;width:100%;font-family:inherit}
+.ord{display:flex;align-items:center;gap:8px;font-size:11px;color:#71717a}.ord input{width:56px;flex:none;font-family:ui-monospace,monospace}
+input:focus-visible,button:focus-visible{outline:2px solid #f59e0b;outline-offset:1px}
+.phone{flex-direction:column;max-width:340px;background:#1f2028;border-radius:16px 16px 0 0;padding:14px;gap:12px}
+.phone .box{height:40px;font-size:16px}.phone .fld{grid-template-columns:52px 1fr}.phone .ord{font-size:13px}.phone .ord input{width:76px}
+.still{padding:24px}.still .node{position:relative;box-shadow:none}
+@media(max-width:700px){.app.live{flex-direction:column}.insp{width:auto;border-left:0;border-top:1px solid #27272a}}
+/* ADDITIONS FOR SLICE 52 */
+h2 i{font:500 13px ui-monospace,Menlo,Consolas,monospace;color:var(--soft);margin-right:10px}
+.tbl{overflow-x:auto;margin:0 0 14px}table{border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:7px 18px 7px 0;border-bottom:1px solid var(--rule);white-space:nowrap}
+th{font-weight:500;color:var(--soft)}td:nth-child(n+3),th:nth-child(n+3){text-align:right;font-variant-numeric:tabular-nums}
+blockquote{margin:0 0 14px;padding:12px 16px;border:1px solid var(--rule);border-radius:5px;max-width:74ch}blockquote p{color:var(--ink);margin:0}blockquote p+p{margin-top:10px}
+.out{font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--soft);margin:10px 0 0;max-width:none}
+.pg{font:inherit;font-size:14px;padding:6px 12px;border:1px solid var(--soft);border-radius:6px;background:none;color:var(--ink);cursor:pointer;margin:12px 0 0}
+/* the panel at the app's own metrics: graph/tokens.ts */
+.bx{position:absolute;width:200px;background:#1f2028;border:1px solid #3f3f46;border-radius:7px;box-shadow:0 2px 8px #0006;line-height:1.5}
+.bx.desk{border-color:#f59e0b8c}.bx.sel{border-color:#f59e0b;box-shadow:0 0 0 2px #f59e0b4d}
+.bh{display:flex;align-items:center;gap:6px;width:100%;border:0;border-bottom:1px solid #27272a;background:none;padding:4px 6px;font-family:inherit;font-size:11px;font-weight:600;line-height:1.5;color:#f4f4f5;text-align:left}
+button.bh,button.bf{cursor:pointer}.bh b{margin-left:auto;border-radius:3px;background:#27272a;padding:0 4px;font:400 10px/1.5 ui-monospace,Menlo,monospace;color:#a1a1aa}
+.bb{padding:4px 0}.bb.dv{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}.dv>div{display:flex;flex-direction:column;gap:4px}
+.bf{display:block;width:100%;border:0;border-top:1px solid #27272a;background:none;padding:2px 6px 4px;font:10px/1.5 ui-monospace,Menlo,monospace;color:#71717a;text-align:left}button.bf:hover{color:#d4d4d8}
+.bare .bf{border-top:0}
+.pr{position:relative;display:flex;height:18px;align-items:center;gap:6px;padding:0 6px;font-size:11px;color:#d4d4d8}
+.pr.sp{justify-content:space-between}.pr.sp>span{display:flex;align-items:center;gap:6px}.pr.rt{flex-direction:row-reverse}
+.pd{flex:none;width:7px;height:7px;border-radius:9px;border:1px solid #71717a;background:#27272a;display:block}
+/* numbers are missing here: a line between two rows, adding no height */
+.cut::before{content:"";position:absolute;left:20px;right:20px;top:-.5px;height:1px;background:#71717a}.dv .cut::before{top:-2.5px;left:6px;right:6px}
+.pl{position:relative}.pl svg{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.rail{width:240px;flex:none;border-left:1px solid #27272a;padding:10px;display:flex;flex-direction:column;gap:10px;line-height:1.5}
+.rh{display:flex;align-items:center}.rh button{margin-left:auto;border:0;background:none;color:#71717a;padding:0;font-size:14px;line-height:1;cursor:pointer}
+.ti{font-size:14px;font-weight:600;color:#f4f4f5}.lab2{font:500 10px/1.5 ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:#71717a}
+.gh{display:flex;justify-content:space-between;align-items:baseline}.gh .md{font-size:10px}
+.sec{display:flex;flex-direction:column;gap:6px}.act{display:flex;gap:6px}
+.btn{height:28px;padding:0 10px;border:1px solid #3f3f46;border-radius:6px;background:#18181b;color:#f4f4f5;font:500 12px Inter,system-ui,sans-serif;cursor:pointer}.btn:hover{background:#27272a}.btn:disabled{opacity:.5;pointer-events:none}
+.gr{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;touch-action:manipulation;user-select:none}
+.cl{height:24px;padding:0;display:flex;align-items:center;justify-content:center;gap:2px;border-radius:6px;font:10px ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;cursor:pointer}
+.cl.s{border:1px solid #52525b;background:#18181b;color:#f4f4f5}.cl.h{border:1px dashed #52525b;background:none;color:#a1a1aa;text-decoration:line-through}
+.cl.p{border:1px solid transparent;background:#27272a;color:#d4d4d8;cursor:default}.cl .pd{width:5px;height:5px;border:0}
+.cl:hover:not(.p){border-color:#a1a1aa}
+.key{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:10px;color:#a1a1aa}.key span{display:flex;align-items:center;gap:4px}.key .cl{width:20px;height:16px;border-radius:4px;cursor:default;font-size:9px}
+.nt{display:flex;flex-direction:column;gap:4px;border:1px solid #27272a;border-radius:5px;background:#09090b99;padding:6px;font-size:11px;line-height:1.375;color:#a1a1aa}
+.leg{display:flex;align-items:center;gap:8px;font-size:10px}.leg svg{position:static}
+.sheet{width:375px;max-width:100%;background:#18181b;border:1px solid #3f3f46;border-radius:12px 12px 0 0;color:#e4e4e7;color-scheme:dark}
+.sheet .hd{display:flex;align-items:center;border-bottom:1px solid #27272a;padding:8px 16px}.sheet .hd button{margin-left:auto;width:44px;height:44px;border:0;background:none;color:#a1a1aa;font-size:18px}
+.sheet .bd{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.sheet .gr{grid-template-columns:repeat(6,1fr);gap:6px}.sheet .cl{height:44px;font-size:13px;gap:4px}.sheet .cl .pd{width:7px;height:7px}.sheet .btn{height:44px;flex:1;font-size:14px}.sheet .key{font-size:12px}.sheet .key .cl{width:26px;height:20px;font-size:10px}.sheet .gh .md{font-size:12px}
+.fig{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start;padding:24px}.fig .bx{position:relative;box-shadow:none}.fig figure{margin:0;width:200px}.fig figcaption{font-size:12px;line-height:1.45;color:#a1a1aa;margin-bottom:10px}
+@media(max-width:700px){.rail{width:100%;border-left:0;border-top:1px solid #27272a}.gr{max-width:340px}}
+/* ADDITIONS FOR CHANGE device-jacks */
+/* tokens: Tailwind's zinc and amber as the app uses them (design/tokens.md §1, §2, §5) */
+:root{--z950:#09090b;--z900:#18181b;--z850:#1f2028;--z800:#27272a;--z700:#3f3f46;--z600:#52525b;--z500:#71717a;--z400:#a1a1aa;--z300:#d4d4d8;--z200:#e4e4e7;--z100:#f4f4f5;--a500:#f59e0b;--a400:#fbbf24;--a300:#fcd34d;--r400:#f87171;--e400:#34d399;--row:#27272a99;--inset:#09090b99;--edit:#f59e0b0d;--stripe:#ffffff05;--ring:#f59e0b66;--scrim:#09090bcc;--paper:#ffffff;
+ --cR:#ef4444;--cO:#f97316;--cG:#22c55e;--cV:#a78bfa;--cB:#38bdf8;--cK:#f472b6}
+.mono{font-variant-numeric:tabular-nums}
+.app .pl{flex:none}
+/* a stereo jack: one connector, one dot, a second ring. Box-shadow, so the dot stays 7 px in the layout and on the cable's end */
+.hit{display:grid;place-items:center;width:15px;height:15px;margin:-4px;padding:0;border:0;background:none;cursor:pointer;flex:none}
+.hit:hover .pd{border-color:var(--z300)}
+.pd.ring{margin:0 2px;box-shadow:0 0 0 2px var(--z850),0 0 0 3px var(--c,var(--z500))}
+.pd.pn{background:var(--a500)!important;border-color:var(--a500)!important}
+.pd.ring.pn{box-shadow:0 0 0 2px var(--z850),0 0 0 3px var(--a500),0 0 0 5px var(--ring)}
+.lr{display:flex;flex-direction:column;justify-content:space-between;height:28px;font:10px/10px ui-monospace,Menlo,monospace;color:var(--z500);flex:none}
+.jn{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pr.rt .jn{text-align:right}
+.tg{flex:none;font:10px/1 ui-monospace,Menlo,monospace;color:var(--z400)}
+.pr.sp>span{display:flex;align-items:center;gap:6px}
+.pl svg path.in-rt{stroke:var(--z500);stroke-width:1;stroke-dasharray:3 3;opacity:.75}
+.pl svg.ov{z-index:2}.ytag text{font:10px ui-monospace,Menlo,monospace;fill:var(--z300)}
+.col{display:flex;flex-direction:column;gap:4px}
+.runh{display:flex;align-items:center;height:18px;border-top:1px solid var(--z800);padding:0 6px;justify-content:flex-end}
+.bb.rl{padding:0}
+.mo{position:relative;display:flex;align-items:center;gap:6px;padding:0 6px 0 0;border-bottom:1px solid var(--row);font-size:11px;color:var(--z300)}.mo:last-child{border-bottom:0}
+.mo .tape{width:3px;align-self:stretch;flex:none}.mo .nm2{flex:1;padding-left:3px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pair{display:flex;flex-direction:column;gap:13px;padding:0;border:0;background:none;cursor:pointer}
+.pair2{display:flex;flex-direction:column;gap:13px}
+.pl svg path{fill:none;stroke-width:2}
+.status{display:flex;flex-wrap:wrap;gap:4px 14px;border-top:1px solid var(--z800);background:var(--inset);padding:8px 12px;font-size:11px;color:var(--z400)}
+.status b{font-weight:500;color:var(--e400)}
+.app.col1{flex-direction:column}
+.out b{color:var(--ink);font-weight:500}
+kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--rule);border-radius:4px;padding:0 4px}
+/* the catalog sheet and its row editor (components.md §2, patterns.md §2) */
+.st{width:100%;font-size:12px;color:var(--z200)}
+.st th{background:var(--inset);font:500 10px ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--z500);padding:6px 8px;border-bottom:1px solid var(--z800);text-align:left}
+.st td{padding:4px 8px;border-bottom:1px solid var(--row);color:var(--z200);text-align:left;white-space:nowrap}
+.st .sr{cursor:pointer}.st .sr:hover td{background:var(--z800)}.st .zb td{background:var(--stripe)}
+.st .open td{background:var(--edit);border-bottom-color:transparent}.st .edr>td{padding:0 8px 8px;background:var(--edit);white-space:normal}
+.st .num{text-align:right;font-family:ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;color:var(--z400)}.st .mu{color:var(--z500)}.st .wr{white-space:normal}
+.re{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;border-left:2px solid var(--a500);border-radius:0 6px 6px 0;background:var(--edit);padding:10px 12px}
+.fs{display:flex;flex-direction:column;gap:4px}
+.in{height:32px;border:1px solid var(--z700);border-radius:6px;background:var(--z900);color:var(--z100);font:12px Inter,system-ui,sans-serif;padding:0 8px}
+.in.n{width:56px;font-family:ui-monospace,Menlo,monospace}.in.p{width:68px}.in.w{width:220px}.in.w2{width:160px}
+.acts{display:flex;gap:8px;margin-left:auto}
+.btn.pri{height:32px;background:var(--a500);border-color:var(--a500);color:var(--z950)}.btn.pri:hover{background:var(--a400)}
+.btn.gh{height:32px;border-color:transparent;background:none;color:var(--z300)}.btn.red{color:var(--r400)}
+.w100{width:100%}
+.sg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--z700);border-radius:6px;background:var(--z900)}
+.sg button{height:26px;padding:0 8px;border:0;border-radius:4px;background:none;color:var(--z400);font:12px Inter,system-ui,sans-serif;cursor:pointer}
+.sg button[aria-pressed=true]{background:var(--z700);color:var(--z100)}
+/* the connector profile */
+.pf{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--z800);padding-top:10px}
+.pfh{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.pfh .md{margin-left:auto}
+.pfb{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:12px 24px;align-items:start}
+.side{display:flex;flex-direction:column;gap:6px}.side+.side{border-top:1px solid var(--z800);padding-top:8px}
+.run{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:var(--z500)}
+.run .md{margin-left:auto;font-family:ui-monospace,Menlo,monospace}
+.x{width:28px;height:28px;border:0;border-radius:6px;background:none;color:var(--z500);cursor:pointer;font-size:12px}.x:hover{background:var(--z800);color:var(--r400)}
+.add{align-self:flex-start}
+.route{display:flex;flex-direction:column;gap:8px;min-width:0}
+.say{font-size:11px;line-height:1.45;color:var(--z400);max-width:60ch}.say b{color:var(--z200);font-weight:500}
+.mx{border-collapse:collapse;font:10px/1 ui-monospace,Menlo,monospace;color:var(--z500)}
+.mx th,.mx td{padding:0;border-bottom:0;background:none;text-transform:none;letter-spacing:0;text-align:center;white-space:nowrap;font-weight:400}
+.mx thead th{height:16px;padding:0 1px}
+.mx tbody th{text-align:left;padding-right:8px;font:11px Inter,system-ui,sans-serif;color:var(--z300)}
+.mx td{width:24px;height:24px;border-left:1px solid var(--row)}.mx .lk1{border-left:1px solid var(--z700)}
+.mx tbody tr:nth-child(even) td{background:var(--stripe)}
+.mx button{width:24px;height:24px;display:grid;place-items:center;padding:0;border:0;background:none;cursor:pointer}
+.mx button i{display:block;width:10px;height:10px;border:1px solid var(--z600)}
+.mx button:hover i{border-color:var(--z300)}.mx button.on i{background:var(--a400);border-color:var(--a400)}
+.mxk{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:10px;color:var(--z400)}.mxk span{display:flex;align-items:center;gap:5px}.mxk i{display:block;width:10px;height:10px;border:1px solid var(--z600)}.mxk i.on{background:var(--a400);border-color:var(--a400)}
+/* the Rig drawer and a GearCard (patterns.md §3) */
+.drw{position:relative;width:100%;max-width:760px;background:var(--z950);border:1px solid var(--z700);border-radius:8px;color:var(--z200)}
+.drw .dh{padding:16px 20px;border-bottom:1px solid var(--z800)}.drw .dh b{display:block;font-size:18px;font-weight:600;color:var(--z100)}.drw .dh span{font-size:12px;color:var(--z400)}
+.drw .db{padding:14px 20px;display:flex;flex-direction:column;gap:8px}.drw .df{padding:10px 20px;border-top:1px solid var(--z800);font-size:12px;color:var(--z500)}
+.dsh{display:flex;align-items:center;gap:8px}.dsh .md{color:var(--z600)}
+.gc{display:flex;flex-direction:column;gap:6px;border:1px solid var(--z800);background:var(--z900);border-radius:6px;padding:8px 10px}
+.gt{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.gt b{font-size:14px;font-weight:500;color:var(--z100)}.gt>span{font-size:12px;color:var(--z400)}.gt .sp{flex:1}
+.gsp{display:flex;flex-wrap:wrap;gap:2px 12px;font:10px ui-monospace,Menlo,monospace;color:var(--z500)}.gsp b{font-weight:400;color:var(--z300)}
+.chip{display:inline-flex;align-items:center;border-radius:999px;padding:1px 6px;font-size:10px;font-weight:500;background:var(--z800);color:var(--z300)}
+.gf{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;border-left:2px solid var(--a500);border-radius:0 6px 6px 0;background:var(--edit);padding:8px 10px}
+.cp{width:100%;display:flex;flex-direction:column;gap:4px;border:1px solid var(--z800);border-radius:5px;background:var(--inset);padding:6px 8px;font-size:11px;line-height:1.45;color:var(--z400)}
+.cp ul{margin:0;padding-left:16px}.cp li{margin:0;color:var(--z300);font-size:11px;max-width:none}.cp .act{margin-top:2px}
+.dlg{position:absolute;inset:0;display:grid;place-items:center;background:var(--scrim);border-radius:8px;padding:16px}
+.dlg>div{width:100%;max-width:380px;display:flex;flex-direction:column;gap:12px;background:var(--z900);border:1px solid var(--z700);border-radius:8px;padding:16px;font-size:14px;color:var(--z300)}
+.dlg b{color:var(--z100);font-size:16px;font-weight:600}.dlg .acts{justify-content:flex-end}
+/* chains (components.md, event/ChainCell) */
+.chn{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;font:11px/1.6 ui-monospace,Menlo,monospace;color:var(--z300)}
+.chn i{font-style:normal;color:var(--z600)}.chn u{text-decoration:none;border-bottom:1px dotted var(--z600)}.chn .bad{color:var(--r400)}.chn .t{color:var(--z500)}
+.chn em{font-style:normal;color:var(--z100)}
+.paper{background:var(--paper);border-radius:4px;padding:10px;display:inline-block}
+/* the phone (tokens.md §7, components.md §5) */
+.sheet .in{height:40px;font-size:14px;padding:0 12px}.sheet .in.n{width:76px}.sheet .in.p{width:96px}
+.sheet .sg{padding:0;gap:0;width:100%}.sheet .sg button{flex:1;height:42px;border-radius:5px;font-size:14px}
+.sheet .x{width:44px;height:44px;font-size:14px}
+.sheet .pf{border-top:0;padding-top:0;gap:14px}.sheet .side{gap:8px}
+.prun{display:flex;flex-direction:column;gap:8px;border:1px solid var(--z800);background:var(--z900);border-radius:6px;padding:10px 12px}
+.prun .ln{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--z500)}.prun .ln .in:not(.n):not(.p){flex:1}
+.prun .md{font-size:12px}
+.rrow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;border-bottom:1px solid var(--row);font-size:14px;color:var(--z200)}
+.rrow select{width:140px}
+.sheet .btn{height:40px;font-size:14px;flex:none}.sheet .add{width:100%}
+.sheet .bd.sc{max-height:640px;overflow-y:auto}
+.phc{width:375px;max-width:100%;border:1px solid var(--z700);border-radius:18px;overflow:hidden;background:var(--z950);color:var(--z200)}
+.phc .bar{display:flex;align-items:center;gap:8px;height:56px;padding:0 12px;border-bottom:1px solid var(--z800);font-size:14px;font-weight:600;color:var(--z100)}
+.phc .win{height:300px;overflow:auto;background:var(--z900)}
+.phc .sheet{width:100%;border-width:1px 0 0;border-radius:12px 12px 0 0}
+.nt2{display:flex;flex-direction:column;gap:4px;border:1px solid var(--z800);border-radius:5px;background:var(--inset);padding:8px;font-size:12px;line-height:1.45;color:var(--z400)}
+.nt2 .r{display:flex;justify-content:space-between;gap:10px}.nt2 .r span:last-child{color:var(--z200);text-align:right}
+.info{display:flex;gap:8px;font-size:12px;line-height:1.45;color:var(--z400)}.info i{flex:none;width:18px;height:18px;border:1px solid var(--z600);border-radius:9px;display:grid;place-items:center;font:600 11px Inter,system-ui,sans-serif;font-style:normal;color:var(--z400)}
+@media(max-width:700px){.drw .db,.drw .dh{padding-inline:12px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* revision 3: a device that follows instead of racking, the gap foot, the leg buttons */
+.bb.dv2{position:relative;padding:0}.dv2 .c{position:absolute;top:4px;bottom:4px;width:calc(50% - 4px)}.dv2 .l{left:0}.dv2 .r{right:0}
+.dv2 .pr,.dv2 .runh{position:absolute;left:0;right:0}
+.tg{margin:0 0 0 4px}.pr.rt .tg{margin:0 4px 0 0}
+.jn>span{display:inline}
+.bf.gap{color:var(--a300)}
+.status.warn{border-top-color:var(--a500)}.status b.w{color:var(--a300)}
+.pg.sm{margin:4px 6px 0 0;padding:3px 10px;font-size:13px}
+</style></head><body><main>
+<h1>Jacks: one connector, one or two signals</h1>
+<p>A device is drawn from the jacks on its panel, and its inside is a routing map instead of a guess. Both come from the catalog item, so the HP amp is described once and placed many times. Sample data throughout. The StageGrid input counts are placeholders.</p>
+<div class="app col1"><div class="scroll"><div style="display:flex;gap:24px;flex-wrap:wrap;padding:16px">
+ <figure style="margin:0;width:224px"><figcaption class="say" style="margin-bottom:8px">Today. Declared as 16 in and 8 out. The counts differ, so the app routes In 1 to all eight outs, and In 2 to 16 reach nothing.</figcaption><div id="h0"><div class="pl" style="width:224px;height:430px"></div></div></figure>
+ <figure style="margin:0;width:224px"><figcaption class="say" style="margin-bottom:8px">With jacks. Eight stereo outs, each one connector with a second ring. Each out sits level between the two inputs that feed it, the dashes show the routing, and the tags say In 1 is L and In 2 is R.</figcaption><div id="h1"><div class="pl" style="width:224px;height:430px"></div></div></figure>
+</div></div></div>
+
+<h2><i>§01</i>The catalog item knows its jacks, so nobody types them twice</h2>
+<p>Open an audio item in the inventory sheet. Its connector profile sits in the row editor, where a lighting item keeps its DMX modes. A side is a list of runs: a count, a connector, mono or stereo, and a name. Runs that share a name keep counting, so 7 XLR outs and 1 TRS out read Out 1 to 8. The ports, and the counts the Rig drawer used to ask for, follow from the runs.</p>
+<p>Pick a preset, or click squares in the matrix. There are three presets, because pairing mono ports into stereo jacks, splitting stereo into mono and channel per channel are one map: port N to port N. An output takes one input, so a second square in a column moves the first. An input may feed several outputs, as a DI does.</p>
+<div class="app col1"><div id="s1"></div></div>
+<p class="say" style="color:var(--soft);font-size:13px;margin-top:10px">The same block opens under an audio item on the Owned gear page: the HP amp here is owned gear. Each Rig picker lists the items whose profile kind matches its section (devices under Devices, stageboxes under Stageboxes), and items with no profile in both.</p>
+
+<h2><i>§02</i>A stereo jack is one connector: one dot, one click, one line</h2>
+<p>A stereo jack is drawn as one port dot with a second ring around it. A cable between two stereo jacks is one line, and one cable on the rental order. Click a ringed dot, then click where it lands: L goes onto L and R onto R.</p>
+<p>A stereo cable never lands on a mono jack, and a mono cable never lands on a stereo jack. Splitting is done by a device, such as the HP amp or the tablet DI in §03, or by a Y cable. Clicking a stereo jack and then a mono jack makes a Y, and the cable picker then lists Y cables only. Its two legs land one at a time on any free mono jacks, on any box: L first, then R. Between the two, the line below offers <b>Leave R not landed</b> and <b>Cancel the Y</b>, and <kbd>Esc</kbd> cancels. A Y left half landed is drawn with an open end on its R leg. It is still one cable, and clicking the jack again lands R.</p>
+<p>Inside a device, faint dashes run from each input to the jacks it feeds. Where a device has a stereo jack, the side with fewer rows lines up with what it is routed to, so each HP amp output sits level between its two inputs. <span class="mono">L</span> and <span class="mono">R</span> sit right after the mono port's name.</p>
+<p>Try <b>SB Stage L HP 2</b>, which has a Y with R not landed: click it, then click <b>IEM transmitter In 2</b>. Then try <b>Click</b> into <b>Gtr phones</b> to see a refusal, and <b>HP amp Out 2</b> into <b>Gtr phones</b> to clear one gap.</p>
+<div class="app col1" id="a2"><div class="scroll"><div class="pl" style="width:830px;height:620px"></div></div><div class="status"></div></div>
+<p class="out" id="o2" role="status"></p>
+<button class="pg" type="button" id="r2">Put the sample back</button>
+<div class="tbl" style="margin-top:22px"><table><thead><tr><th>From</th><th>To</th><th>Drawn as</th><th>Cable rows</th><th>On the rental order</th></tr></thead><tbody>
+<tr><td>Stereo jack</td><td>Stereo jack</td><td>One line</td><td>2</td><td>1</td></tr>
+<tr><td>Stereo jack</td><td>Any two free mono jacks, landed one at a time</td><td>A Y: one line that forks, legs tagged L and R</td><td>2</td><td>1</td></tr>
+<tr><td>Stereo jack</td><td>One mono jack, R not landed</td><td>A Y with an open end on R</td><td>1</td><td>1</td></tr>
+<tr><td>Desk stereo output</td><td>Stereo jack</td><td>Two lines that join at the jack</td><td>2</td><td>1, or 0 into a stagebox send</td></tr>
+<tr><td>Desk stereo output</td><td>Two mono jacks, landed one at a time</td><td>Two lines</td><td>2</td><td>2</td></tr>
+<tr><td>Mono jack or mono desk output</td><td>Stereo jack</td><td colspan="3">Refused</td></tr>
+</tbody></table></div>
+<p>The refusal says: <i>"Click is mono and Gtr phones In is a stereo jack. A stereo jack takes a stereo cable from a stereo jack or a desk's stereo output; to feed it from mono, put a device between them."</i> A Y leg aimed at a stereo jack gets: <i>"A Y cable's legs are mono, and Keys phones In is a stereo jack."</i></p>
+<p>Gaps: a device does not have to use every port. The HP amp with 2 of 16 inputs in use is normal and is not flagged. A device with nothing wired at all is a gap. Keys phones and Gtr phones show the foot, and the strip stays amber until both have a cable.</p>
+<p>Why a second ring, and not an <span class="mono">ST</span> tag or a doubled line? The ring is on the connector itself, so it reads before any cable exists, in greyscale and on paper. It is still a circle, so P5 still holds: a circle is a port you can patch, and this is one. A tag adds text to an 18 px row that already has a name, and a doubled line only appears once something is patched.</p>
+
+<h2><i>§03</i>A link is a jack the signal may leave by, not one it must</h2>
+<p>The input graph, with the DI profiles from §01. The bass DI's link feeds the bass amp, and the other links are free, which is never a gap. The playback laptop is one stereo mini-jack, and a Y lands its legs on the stereo DI's two inputs. The synth's Y lands L on SB Stage L jack 8 and R on SB Stage R jack 1, because the legs go wherever there is a free mono jack. The tablet goes into a DI with one stereo input, so its cable is one line, and the DI splits it: the tags on Out 1 and Out 2 say which is L. Keys has two jacks, so it stays two dots.</p>
+<div class="app col1" id="a3"><div class="scroll"><div class="pl" style="width:1000px;height:600px"></div></div><div class="status"></div></div>
+<p class="out" id="o3" role="status"></p>
+<p>A stereo source stores whether it is one stereo jack or two mono jacks. It is set in the inspector, beside the width, and the choice shows only when the width is stereo:</p>
+<div class="app" style="width:240px"><div class="rail" style="border:0"><div class="rh"><span class="lab2">Source</span></div><div class="ti">Synth</div><div class="fld"><span class="lab2">Width</span><span class="sg"><button type="button" aria-pressed="false">Mono</button><button type="button" aria-pressed="true">Stereo</button></span></div><div class="fld"><span class="lab2">Jacks</span><span class="sg"><button type="button" aria-pressed="true">One</button><button type="button" aria-pressed="false">Two</button></span></div><div class="fld"><span class="lab2">Conn</span><span class="box">Jack TRS</span></div></div></div>
+
+<h2><i>§04</i>A placed device is a copy that says when it stopped matching</h2>
+<p>Placing an item copies its profile onto the device. After that the two are separate: editing the catalog does not change devices already on events, and editing a device does not change the catalog. The card compares the two each time it is drawn, so the word <b>differs</b> is derived, never stored. Change the HP amp in §01 and this card changes with it.</p>
+<p>This sample unit had Out 8 rebuilt with a TRS jack. Reset asks first, because it throws the edits away, and says which cables go with it.</p>
+<div class="app" style="padding:16px;background:var(--z900)"><div class="drw" id="rig"></div></div>
+
+<h2><i>§05</i>The chain names the jack only where the number would mislead</h2>
+<p>A hop onto a plain mono jack reads as it does today, <span class="mono">Amp ch 1</span>. A stereo jack is named with its side, <span class="mono">Drum phones In L</span>. When the signal leaves a box by a jack that is not the same plain number, the hop adds that jack after <span class="mono">›</span>. Migrated devices have plain mono jacks and channel-per-channel routing, so every existing chain, sheet and PDF reads exactly as before.</p>
+<div class="app col1"><div class="scroll"><table class="st"><thead><tr><th>Out</th><th>Name</th><th>Today</th><th>With jacks</th></tr></thead><tbody>
+<tr><td class="num">2</td><td>Phones drums L</td><td class="wr"><div class="chn"><u>SB Stage L ch 5</u><i>→</i><u>Drum phones ch 1</u></div></td><td class="wr"><div class="chn"><u>SB Stage L ch 5 <em>› HP 1 L</em></u><i>→</i><span class="t">TRS 3 m</span><i>→</i><u>Drum phones In L</u></div></td></tr>
+<tr class="zb"><td class="num">3</td><td>Phones band L</td><td class="wr"><div class="chn"><span class="t">XLR 3 m</span><i>→</i><u>HP amp ch 1</u><i>→</i><span class="t">TRS–XLR 3 m</span><i>→</i><u>Bass phones ch 1</u></div></td><td class="wr"><div class="chn"><span class="t">XLR 3 m</span><i>→</i><u>HP amp ch 1 <em>› Out 1 L</em></u><i>→</i><span class="t">TRS 3 m</span><i>→</i><u>Bass phones In L</u></div></td></tr>
+<tr><td class="num">3</td><td>Phones band R</td><td class="wr"><div class="chn"><span class="t">XLR 3 m</span><i>→</i><u>HP amp ch 2</u><i>→</i><span class="bad">reaches nothing</span></div></td><td class="wr"><div class="chn"><span class="t">XLR 3 m</span><i>→</i><u>HP amp ch 2 <em>› Out 1 R</em></u><i>→</i><span class="t">TRS 3 m</span><i>→</i><u>Bass phones In R</u></div></td></tr>
+<tr class="zb"><td class="num">7</td><td>Subs</td><td class="wr"><div class="chn"><u>Sub 1 ch 1</u><i>→</i><span class="t">NL4 10 m</span><i>→</i><u>Sub 2 ch 1</u></div></td><td class="wr"><div class="chn"><u>Sub 1 ch 1 <em>› Link 1</em></u><i>→</i><span class="t">NL4 10 m</span><i>→</i><u>Sub 2 ch 1</u></div></td></tr>
+<tr><td class="num">9</td><td>Wedge Sara</td><td class="wr"><div class="chn"><u>SB Stage L ch 1</u><i>→</i><span class="t">XLR 10 m</span><i>→</i><u>Wedge Sara ch 1</u></div></td><td class="wr"><div class="chn"><u>SB Stage L ch 1</u><i>→</i><span class="t">XLR 10 m</span><i>→</i><u>Wedge Sara ch 1</u></div></td></tr>
+</tbody></table></div></div>
+<p style="margin-top:14px">Today's Phones band R is the bug in one line: the app's guess sends In 2 nowhere. The second stereo row also names <span class="mono">TRS 3 m</span>, because both rows of a pair carry the cable item and the rental order counts the pair once.</p>
+<p>On the input side a link never reaches a channel, so input chains do not mention it. It shows on the canvas, in the PDF drawing, and on the rental order. The PDF draws a stereo jack the way the canvas does: one port mark with a second ring, and one line to it.</p>
+<div class="paper"><svg width="250" height="64" viewBox="0 0 250 64" aria-label="A stereo jack on paper"><g fill="none" stroke="#18181b" stroke-width=".75"><rect x="10" y="4" width="160" height="56" rx="3"/><line x1="10" y1="20" x2="170" y2="20"/><circle cx="167" cy="32" r="3"/><circle cx="167" cy="32" r="5.5"/><circle cx="167" cy="48" r="3"/><path d="M172.5 32H240"/></g><g font-family="Inter,system-ui,sans-serif" font-size="9" fill="#18181b"><text x="16" y="15" font-weight="600">SB Stage L</text><text x="16" y="35">5–6</text><text x="130" y="35">HP 1</text><text x="16" y="51">4</text><text x="182" y="28" fill="#52525b">one stereo cable</text></g></svg></div>
+
+<h2><i>§06</i>The phone edits routing as a list, because sixteen squares do not fit a thumb</h2>
+<p>The matrix at the phone's 44 px target needs 16 × 44 = 704 px for the HP amp's outputs. A 375 px screen has 343 px inside its padding. So the phone lists the outputs, each with a picker of the inputs. It edits the same profile as §01: change one and the other follows. The canvas draws the ringed dot, the single line, the dashes and the centred outputs unchanged, and does not take a tap on a jack; tapping the node opens the inspector, which lists the jacks.</p>
+<div class="two"><div><p><b>The item editor in a sheet.</b> Rows in the phone catalog list open it; today they open nothing.</p><div class="sheet" id="ph"></div></div>
+<div><p><b>The canvas in a hand</b></p><div class="phc"><div class="bar">Audio Outputs</div><div class="win" id="pw"><div class="pl" style="width:470px;height:430px"></div></div><div class="sheet" style="max-width:none"><div class="hd"><span class="lab2">Device</span><button type="button" aria-label="Close">✕</button></div><div class="bd"><div class="ti">Phones amp</div><div class="nt2"><span class="lab2">Jacks</span><div class="r"><span>In 1–16</span><span>XLR</span></div><div class="r"><span>Out 1–8</span><span>XLR, stereo</span></div><div class="r"><span>Routing</span><span>Channel per channel</span></div></div><div class="info"><i>i</i><span>Drawing a cable is a desk job. Open this event on a computer. Tap anything here to read or edit what it is.</span></div></div></div></div></div></div>
+
+<h2><i>§07</i>Cables, counts and gaps follow the ports, and the jacks only group them</h2>
+<ul>
+<li><b>A port is still one signal.</b> Cable rows, colour derivation and hidden jacks keep working on ports. A jack is a grouping drawn over them: one dot, one row and one line per connector. A stereo cable is one physical cable and counts once, however the data stores it.</li>
+<li><b>Port counts are derived.</b> The Inputs, Outputs and Links number fields in the Rig drawer give way to the profile editor. A stagebox's counts follow from its runs, so the StageGrid 1000 has 8 outputs: 4 XLR and HP 1 to 2.</li>
+<li><b>A stagebox has no routing map.</b> Send N is port N, as today. HP 1 is sends 5 and 6.</li>
+<li><b>A pair is made and removed together.</b> Deleting either cable of a stereo pair or a Y deletes the whole cable. There is no one-sided click on a stereo jack.</li>
+<li><b>Hidden jacks hide a jack.</b> The inspector's keys go one per jack, so the HP amp's output keys read 1 to 8.</li>
+<li><b>A gap is a device with nothing wired.</b> Using some of a device's ports is normal. Links are outputs and are never a gap. The input graph's devices gain link runs.</li>
+<li><b>The Rig pickers sort by kind.</b> Each lists the items whose profile kind matches its section, and items with no profile in both.</li>
+<li><b>Migration keeps every event drawn as it was.</b> Each existing device gets one mono run per side, with its stored connector and the names In, Out and Link. Routing becomes channel per channel when the counts match, and one in to every out when they do not. Link N is fed by In N, or by In 1. A device with more inputs than links loses the hop from its other inputs to the link in its chains, which is accepted: past shows are done, and future ones are patched again by hand. Each stagebox gets one mono run per side.</li>
+<li><b>An item with no profile places as today.</b> The Rig drawer asks for counts and connectors, and makes one mono run per side from the answers.</li>
+<li><b>The catalog never reaches into an event.</b> Editing an item changes the next placement. Devices already placed say <i>differs</i> and offer Reset.</li>
+</ul>
+
+<h2><i>§08</i>What design/ has to say before this ships</h2>
+<p>Each of these is a new rule, so this change trips the design gate on its second trigger as well as its first.</p>
+<blockquote><p><b>A ringed dot is a stereo jack.</b> P5 says every circle is a port you can patch, and a stereo jack is one: the same 7 px dot in the same 18 px row, with a second 1 px ring 2 px outside it (13 px across), in the derived colour when patched and amber with the pending ring while a cable is drawn. The ring is a box-shadow, so no dot moves off its cable end. It is not type-relative and is used as is. A cable between two stereo jacks is one line. A desk's stereo output and a two-jack source keep two dots. A one-jack source is one rail row: the rail is one row per connector, not 20 px per port.</p></blockquote>
+<blockquote><p><b>Stereo meets stereo; a Y or a device does the splitting.</b> One click on a stereo jack starts or lands both sides. A stereo jack never lands on a mono jack, and a mono jack never lands on a stereo jack; the refusal names both jacks and says to put a device between them. Clicking a stereo jack and then a mono jack makes a Y cable, whose legs land one at a time on any free mono jacks: one line to a fork, one leg to each, tagged L and R. A leg not landed ends in an open ring 3.5 px across, tagged <span class="mono">R not landed</span>. A desk's stereo output into a stereo jack is two lines joining.</p></blockquote>
+<blockquote><p><b>A device draws its inside, and a stereo device follows its routing.</b> Faint dashes, 1 px <code>zinc-500</code> at 75 %, <code>3 3</code>, run from each input jack's row to every jack it feeds, outputs and links alike. Where a device has a stereo jack, the side with fewer rows leaves the rack: each row sits level with the centre of the rows it is routed to, never nearer than one pitch (22 px, an 18 px row and its 4 px gap) to the row above, and in jack order. The longer side keeps the rack, so the node is as tall as it was; the HP amp is 356 px of body either way. A device with only mono jacks keeps both sides racked. Where mono ports pair into a stereo jack or a stereo jack splits, the mono row carries a 10 px mono <code>L</code> or <code>R</code> 4 px after its name, where the dash leaves. tokens.md §3's "a column of ports only reads as a rack if the pitch is constant" gains the exception.</p></blockquote>
+<blockquote><p><b>A hop names its jack only where the number would mislead.</b> A plain mono jack is <code>ch N</code>, a stereo jack is its name and side (<code>Drum phones In L</code>), and a box left by another jack adds it: <code>HP amp ch 1 › Out 1 L</code>.</p></blockquote>
+<blockquote><p><b>A grid inside an open editor is all controls.</b> The routing matrix lives inside a row editor that is already open, under its Save, so every square is a control. The squares follow C3: a square, never a circle, amber filled while editing, one per column.</p></blockquote>
+<blockquote><p><b>A copy says when it differs from its source.</b> A neutral <code>Pill</code> on the card, a <code>Note</code> in the form listing what differs, and Reset through <code>ConfirmDialog</code>, which names the cables it removes. The word is derived, never stored.</p></blockquote>
+<p>Components §5 also gains the phone's form of the matrix (a list of outputs, each a 44 px row with a picker of inputs) and the phone item edit sheet.</p>
+
+<h2><i>§09</i>Left out on purpose</h2>
+<ul>
+<li>Summing: two inputs into one output. An output takes one input, which keeps the input graph's backward walk a single line.</li>
+<li>A name per jack. A run's name and number name each jack.</li>
+<li>Switches, pads, mono sum and mid-side.</li>
+<li>The catalog updating devices already placed.</li>
+<li>Profiles on stage multis and on a desk's local and aux panels.</li>
+<li>A mono jack feeding both sides of a stereo jack. That would be one port with two cables.</li>
+<li>Patching on a phone (patterns.md §7g).</li>
+<li>Taking one side of a stereo jack with a click. One side alone is a Y with R not landed.</li>
+<li>Any landing between a stereo jack and a mono jack other than through a Y cable or a device.</li>
+<li>Adding a 3.5 mm mini-jack connector to the vocabulary. The vocabulary belongs to the user, who adds it once.</li>
+</ul>
+</main>
+<script>{
+const $=(q,r=document)=>r.querySelector(q),N=n=>[...Array(Math.max(0,n))].map((_,i)=>i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const CONN=['XLR','Jack TS','Jack TRS','RCA','Combo','USB'],SHORT={XLR:'XLR','Jack TS':'TS','Jack TRS':'TRS',RCA:'RCA',Combo:'Combo',USB:'USB'};
+const SIDES={device:[['in','Inputs','In'],['out','Outputs','Out'],['link','Links','Link']],stagebox:[['in','Inputs','In'],['out','Outputs','Out']]};
+const PRESETS=[['chan','Channel per channel'],['thru','Thru + link'],['fan','One in to every out']];
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+// ---- the profile: runs → jacks → ports
+const width=r=>r.w==='stereo'?2:1,ports=runs=>runs.reduce((a,r)=>a+r.n*width(r),0);
+function jacks(runs){const tot={},seen={},out=[];let p=0;runs.forEach(r=>tot[r.p]=(tot[r.p]||0)+r.n);
+ runs.forEach((r,ri)=>{for(let k=0;k<r.n;k++){const num=seen[r.p]=(seen[r.p]||0)+1;const ps=r.w==='stereo'?[p,p+1]:[p];p+=ps.length;out.push({ri,num,name:tot[r.p]===1?r.p:`${r.p} ${num}`,plain:r.w==='mono'&&['In','Out','Link'].includes(r.p)&&tot[r.p]>0,c:r.c,w:r.w,ports:ps,grp:r.p})}});return out}
+const pnames=runs=>jacks(runs).flatMap(j=>j.w==='stereo'?[j.name+' L',j.name+' R']:[j.name]);
+function preset(id,pf){const ni=ports(pf.in),no=ports(pf.out),nl=ports(pf.link||[]);
+ return{o:N(no).map(i=>id==='fan'?(ni?0:null):i<ni?i:null),l:N(nl).map(i=>id==='thru'?(i<ni?i:0<ni?0:null):id==='fan'?(ni?0:null):null)}}
+function detect(pf){if(pf.kind==='stagebox')return'chan';const s=JSON.stringify(pf.feed),m=PRESETS.map(p=>p[0]).filter(id=>JSON.stringify(preset(id,pf))===s);if(!m.length)return'custom';
+ if(m.includes('thru')&&ports(pf.link))return'thru';const so=pf.out.some(r=>r.w==='stereo'),si=pf.in.some(r=>r.w==='stereo');
+ return m[0]}
+const pname=pf=>{const d=detect(pf);return d==='custom'?'Custom':PRESETS.find(p=>p[0]===d)[1]};
+function settle(pf){if(pf.kind==='stagebox'){pf.link=[];pf.feed={o:[],l:[]};return}
+ if(pf.pre&&pf.pre!=='custom'){pf.feed=preset(pf.pre,pf);return}
+ const ni=ports(pf.in),fit=(a,n)=>N(n).map(i=>a[i]!=null&&a[i]<ni?a[i]:null);pf.feed={o:fit(pf.feed.o,ports(pf.out)),l:fit(pf.feed.l,ports(pf.link))}}
+const mk=(kind,i,o,l,pre)=>{const pf={kind,in:i,out:o,link:l||[],pre,feed:{o:[],l:[]}};settle(pf);return pf};
+const run=(n,c,w,p)=>({n,c,w,p});
+const side1=runs=>{const m=runs.filter(r=>r.w==='mono').reduce((a,r)=>a+r.n,0),s=runs.filter(r=>r.w==='stereo').reduce((a,r)=>a+r.n,0);return[m?m:'',s?`${s} st`:''].filter(Boolean).join(' + ')||'0'};
+const jsum=pf=>pf.kind==='stagebox'?`${side1(pf.in)} / ${side1(pf.out)}`:`${side1(pf.in)} → ${side1(pf.out)}${pf.link.length?` + ${side1(pf.link)} link`:''}`;
+const spec=runs=>runs.map(r=>`${r.n} ${SHORT[r.c]||r.c}${r.w==='stereo'?' st':''}`).join(' + ')||'0';
+
+const PF={
+ hp:mk('device',[run(16,'XLR','mono','In')],[run(8,'XLR','stereo','Out')],[],'chan'),
+ sg1:mk('stagebox',[run(8,'XLR','mono','In')],[run(4,'XLR','mono','Out'),run(2,'Jack TRS','stereo','HP')]),
+ sg4:mk('stagebox',[run(32,'XLR','mono','In')],[run(16,'XLR','mono','Out'),run(2,'Jack TRS','stereo','HP')]),
+ sdi:mk('device',[run(2,'Jack TS','mono','In')],[run(2,'XLR','mono','Out')],[run(2,'Jack TS','mono','Link')],'thru'),
+ mdi:mk('device',[run(1,'Jack TS','mono','In')],[run(1,'XLR','mono','Out')],[run(1,'Jack TS','mono','Link')],'thru'),
+ sidi:mk('device',[run(1,'Jack TRS','stereo','In')],[run(2,'XLR','mono','Out')],[run(1,'Jack TRS','stereo','Link')],'thru')};
+PF.placed=clone(PF.hp);PF.placed.out=[run(7,'XLR','stereo','Out'),run(1,'Jack TRS','stereo','Out')];
+const ITEMS=[['HP amp 8ch','8-channel stereo headphone amplifier','Audio processing',2,150,'hp'],['DSPRO StageGrid 1000','Stagebox, 2 headphone outs','Stageboxes',1,400,'sg1'],['DSPRO StageGrid 4000','Stagebox, 2 headphone outs','Stageboxes',1,900,'sg4'],['Stereo DI','Passive, thru and link','DI boxes',6,60,'sdi'],['DI box','Passive, mono, link','DI boxes',10,40,'mdi'],['Stereo-in DI','One stereo jack in, two XLR out','DI boxes',4,70,'sidi'],['Shure SM58','Vocal mic','Microphones',12,50,null]];
+let open=0,rigEdit=true,confirm=false;
+
+// ---- the editor, at a desk or in a hand
+const opt=(v,cur)=>`<option${v===cur?' selected':''}>${esc(v)}</option>`;
+const seg=(attr,vals,cur)=>`<span class="sg" role="group">${vals.map(([v,t])=>`<button type="button" ${attr}="${v}" aria-pressed="${v===cur}">${t}</button>`).join('')}</span>`;
+function range(js,ri,stage,side){const mine=js.filter(j=>j.ri===ri);if(!mine.length)return'';const a=mine[0],b=mine.at(-1),p0=a.ports[0]+1,p1=b.ports.at(-1)+1;
+ const nm=a===b?a.name:`${a.name}–${b.num}`;return`${esc(nm)} · ${stage&&side==='out'?'sends':'ports'} ${p0===p1?p0:p0+'–'+p1}`}
+function editor(key,phone){const pf=PF[key],stage=pf.kind==='stagebox';
+ const sides=SIDES[pf.kind].map(([s,lab,def])=>{const js=jacks(pf[s]);
+  const runs=pf[s].map((r,i)=>{const f=k=>`data-f="${s}:${i}:${k}"`,w=seg(`data-w="${s}:${i}" data-v`,[['mono','Mono'],['stereo','Stereo']],r.w),
+   n=`<input class="in n" type="number" min="1" max="64" value="${r.n}" ${f('n')} aria-label="${lab}, how many">`,c=`<select class="in" ${f('c')} aria-label="Connector">${CONN.map(v=>opt(v,r.c)).join('')}</select>`,
+   p=`<input class="in p" value="${esc(r.p)}" ${f('p')} aria-label="Name">`,x=`<button type="button" class="x" data-del="${s}:${i}" aria-label="Remove this run">✕</button>`;
+   return phone?`<div class="prun"><div class="ln">${n}<span>×</span>${c}</div>${w}<div class="ln">${p}<span class="md">${range(js,i,stage,s)}</span>${x}</div></div>`
+    :`<div class="run">${n}<span>×</span>${c}${w}${p}${x}<span class="md">${range(js,i,stage,s)}</span></div>`}).join('');
+  return`<div class="side"><div class="gh"><span class="lab2">${lab}</span><span class="md mono">${js.length} jacks · ${ports(pf[s])} ports</span></div>${runs||`<span class="say">None.</span>`}<button type="button" class="btn add" data-add="${s}:${def}">+ ${lab==='Links'?'Link':lab.slice(0,-1)} run</button></div>`}).join('');
+ let route;
+ if(stage){const hp=jacks(pf.out).filter(j=>j.w==='stereo').map(j=>`<b>${esc(j.name)}</b> is sends ${j.ports[0]+1} and ${j.ports[1]+1}`);
+  route=`<span class="lab2">Routing</span><p class="say">A stagebox carries send N to port N, so it has no matrix.${hp.length?` ${hp.join(', ')}.`:''} The input side does the same with mic jacks.</p>`}
+ else{const d=detect(pf),sel=`<select class="in${phone?'':' w2'}" data-pre aria-label="Preset">${d==='custom'?'<option value="custom" selected>Custom</option>':''}${PRESETS.map(([v,t])=>`<option value="${v}"${v===d?' selected':''}>${t}</option>`).join('')}</select>`;
+  route=`<div class="gh"><span class="lab2">Routing</span><span class="md mono">${phone?'':'one input per output'}</span></div>${phone?`<label class="fs"><span class="lab2">Preset</span>${sel}</label>${list(pf)}`:`<div style="display:flex;gap:8px;align-items:center">${sel}</div><div class="scroll">${matrix(pf)}</div><div class="mxk"><span><i class="on"></i>feeds</span><span><i></i>does not</span></div>`}`}
+ const kind=seg('data-kind',[['device','Device'],['stagebox','Stagebox']],pf.kind);
+ return`<div class="pf" data-pfv="${key}" data-view="${phone?'phone':key===`placed`?'rig':'sheet'}"><div class="pfh"><span class="lab2">Connector profile</span>${kind}<span class="md mono">${jsum(pf)}</span></div><div class="pfb"><div>${sides}</div><div class="route">${route}</div></div></div>`}
+function matrix(pf){const ins=pnames(pf.in),oj=jacks(pf.out).map(j=>({...j,s:'o'})),lj=jacks(pf.link).map(j=>({...j,s:'l'})),all=[...oj,...lj],st=all.some(j=>j.w==='stereo');
+ const cols=all.flatMap(j=>j.ports.map((p,k)=>({s:j.s,p,j,lr:j.w==='stereo'?(k?'R':'L'):'',first:j.s==='l'&&j===lj[0]&&!k})));
+ const groups=[];all.forEach(j=>{const g=groups.at(-1);if(g&&g.k===j.s+j.grp)g.n+=j.ports.length;else groups.push({k:j.s+j.grp,t:j.grp,n:j.ports.length,l:j.s==='l'&&j===lj[0]})});
+ const h1=groups.map(g=>`<th colspan="${g.n}"${g.l?' class="lk1"':''}>${esc(g.t)}</th>`).join(''),h2=all.map(j=>`<th colspan="${j.ports.length}"${j===lj[0]?' class="lk1"':''}>${j.num}</th>`).join(''),
+  h3=st?`<tr><th></th>${cols.map(c=>`<th${c.first?' class="lk1"':''}>${c.lr}</th>`).join('')}</tr>`:'';
+ const body=ins.map((nm,i)=>`<tr><th>${esc(nm)}</th>${cols.map(c=>{const on=pf.feed[c.s][c.p]===i,lab=`${nm} feeds ${c.j.name}${c.lr?' '+c.lr:''}`;return`<td${c.first?' class="lk1"':''}><button type="button" class="${on?'on':''}" data-x="${c.s}:${c.p}:${i}" aria-pressed="${on}" aria-label="${esc(lab)}" title="${esc(lab)}"><i></i></button></td>`}).join('')}</tr>`).join('');
+ return`<table class="mx"><thead><tr><th></th>${h1}</tr><tr><th></th>${h2}</tr>${h3}</thead><tbody>${body}</tbody></table>`}
+function list(pf){const ins=pnames(pf.in),row=(s,names)=>names.map((nm,p)=>`<div class="rrow"><span>${esc(nm)}</span><select class="in" data-ph="${s}:${p}" aria-label="${esc(nm)} is fed by"><option value="">nothing</option>${ins.map((t,i)=>`<option value="${i}"${pf.feed[s][p]===i?' selected':''}>← ${esc(t)}</option>`).join('')}</select></div>`).join('');
+ return`<div>${row('o',pnames(pf.out))}${pf.link.length?`<div class="gh" style="margin-top:10px"><span class="lab2">Links</span></div>${row('l',pnames(pf.link))}`:''}</div>`}
+
+// ---- 01, the catalog sheet
+const COLS=['Item','Description','Category','Qty','Price','Jacks'];
+function sheet(){$('#s1').innerHTML=`<div class="scroll"><table class="st"><thead><tr>${COLS.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${ITEMS.map(([n,d,c,q,pr,k],i)=>`<tr class="sr${open===i?' open':''}${i%2?' zb':''}" data-row="${i}" tabindex="0"><td style="color:var(--z100)">${n}</td><td class="mu">${d}</td><td class="mu">${c}</td><td class="num">${q}</td><td class="num">${pr.toFixed(2)}</td><td class="num">${k?jsum(PF[k]):'—'}</td></tr>${open===i?`<tr class="edr"><td colspan="6"><div class="re">
+ <label class="fs"><span class="lab2">Category</span><select class="in"><option>${c}</option></select></label><label class="fs"><span class="lab2">Name</span><input class="in w" value="${n}"></label><label class="fs"><span class="lab2">Description</span><input class="in w" value="${d}"></label><label class="fs"><span class="lab2">Qty</span><input class="in n" value="${q}"></label><label class="fs"><span class="lab2">Price</span><input class="in n" value="${pr}"></label>
+ <div class="acts"><button type="button" class="btn pri" data-close>Save item</button><button type="button" class="btn gh" data-close>Cancel</button><button type="button" class="btn gh red">Delete</button></div>
+ <div class="w100">${k?editor(k):`<p class="say">A microphone has no device jacks. The profile is offered on items in audio categories, and an empty one means placing the item asks for counts, as today.</p>`}</div></div></td></tr>`:''}`).join('')}</tbody></table></div>`}
+
+// ---- 04, the placed device
+const assumed=[['in',0],['in',1],['out',0],['out',1]];
+function diffs(a,b){const out=[],sig=r=>jacks(r).map(j=>j.name+'|'+j.c+'|'+j.w).join();
+ SIDES.device.forEach(([s,l])=>{if(sig(a[s])!==sig(b[s]))out.push(`${l}: ${spec(a[s])}. The catalog has ${spec(b[s])}.`)});
+ if(a.kind!==b.kind)out.push(`Placed as a ${a.kind}. The catalog says ${b.kind}.`);
+ if(JSON.stringify(a.feed)!==JSON.stringify(b.feed))out.push(`Routing: ${pname(a)}. The catalog has ${pname(b)}.`);return out}
+function rig(){const a=PF.placed,b=PF.hp,d=diffs(a,b),lost=assumed.filter(([s,p])=>p>=ports(b[s])).length;
+ $('#rig').innerHTML=`<div class="dh"><b>Rig</b><span>Shared by Audio Inputs and Audio Outputs</span></div><div class="db"><div class="dsh"><span class="lab2">Processing &amp; destinations</span><span class="md mono">3</span><span style="flex:1"></span><button type="button" class="btn">+ Device</button></div>
+ <div class="gc"><div class="gt"><b>Phones amp</b><span>HP amp 8ch</span>${d.length?'<span class="chip">differs from catalog</span>':''}<span class="sp"></span><button type="button" class="btn gh" style="height:28px" data-edit>${rigEdit?'Done':'Edit'}</button></div>
+ <div class="gsp"><span>in <b>${spec(a.in)}</b></span><span>out <b>${spec(a.out)}</b></span>${a.link.length?`<span>link <b>${spec(a.link)}</b></span>`:''}<span>routing <b>${pname(a)}</b></span><span>on <b>outputs</b></span></div>
+ ${rigEdit?`<div class="gf"><label class="fs"><span class="lab2">Name</span><input class="in w2" value="Phones amp"></label><label class="fs"><span class="lab2">Catalog item</span><select class="in w2"><option>HP amp 8ch</option></select></label><label class="fs"><span class="lab2">Owned</span><select class="in"><option>—</option></select></label>
+ <div class="cp">${d.length?`<span class="lab2">Differs from HP amp 8ch</span><ul>${d.map(t=>`<li>${esc(t)}</li>`).join('')}</ul><span class="act"><button type="button" class="btn" data-reset>Reset to catalog</button></span>`:`<span>Matches HP amp 8ch. Copied when placed; a later change to the catalog shows here.</span>`}</div>
+ <div class="w100">${editor('placed')}</div><div class="acts"><button type="button" class="btn gh red" style="height:32px">Delete</button></div></div>`:''}</div>
+ <div class="gc"><div class="gt"><b>Bass phones</b><span>HP 4 headphones</span><span class="sp"></span><button type="button" class="btn gh" style="height:28px">Edit</button></div><div class="gsp"><span>in <b>1 TRS st</b></span><span>on <b>outputs</b></span></div></div></div>
+ <div class="df">Every row here is one line on the rental order · 6 items</div>
+ ${confirm?`<div class="dlg" role="dialog" aria-modal="true" aria-label="Reset to catalog"><div><b>Reset to catalog</b><span>Phones amp takes HP amp 8ch's jacks and routing again. ${lost?`${lost} of its cables land on ports that go away, and are removed.`:'Every cable on it stays: its ports all still exist.'}</span><div class="acts"><button type="button" class="btn gh" data-no>Cancel</button><button type="button" class="btn pri" data-yes>Reset</button></div></div></div>`:''}`}
+
+// ---- the canvas. A stereo jack is one dot with a second ring; its two ports share it.
+const C=v=>css(v);
+function colorOf(g,k,d=0){if(d>24)return null;const[id,r]=k.split('.'),s=r[0],i=+r.slice(1),n=g.by[id];
+ if(n.t==='desk'||n.t==='src')return n.pc[i];if(s==='i'){const c=g.cables.find(c=>c.b===k);return c?colorOf(g,c.a,d+1):null}
+ if(n.t==='sb')return colorOf(g,`${id}.i${i}`,d+1);if(n.t==='dev'){const f=(s==='o'?n.pf.feed.o:n.pf.feed.l)[i];return f==null?null:colorOf(g,`${id}.i${f}`,d+1)}return null}
+const used=(g,k)=>g.cables.some(c=>c.a===k||c.b===k);
+const tint=(g,ks)=>ks.map(k=>used(g,k)?colorOf(g,k):null).find(Boolean);
+function unit(g,u,o){g.units[u]={u,...o};o.ports.forEach((k,x)=>g.names[k]=o.name+(o.ports.length>1?(x?' R':' L'):''))}
+function hit(g,u,ks,c,lab,st){const pn=ks.some(k=>g.pend.has(k));
+ return`<button type="button" class="hit" data-u="${u}" aria-label="${esc(lab)}${st?', stereo':''}"><i class="pd${st?' ring':''}${pn?' pn':''}" data-k="${ks.join(' ')}"${c?` style="--c:${c};background:${c}b3;border-color:${c}"`:''}></i></button>`}
+const tg=t=>t?`<span class="tg">${t}</span>`:'';
+// one device row. The L/R tag sits right against the port's name, where its dash starts or ends.
+function devRow(g,n,s,j,ji,rt,tags,y){const u=`${n.id}.${s}.${ji}`,ks=j.ports.map(p=>`${n.id}.${s}${p}`),c=tint(g,ks),nm=`${n.title} ${j.name}`,st=j.w==='stereo',t=tags&&tags[j.ports[0]];
+ unit(g,u,{node:n.id,side:s,ports:ks,st,name:nm,ji});
+ return`<div class="pr${rt?' rt':''}" data-rw="${u}" style="${y!=null?`top:${y}px;`:''}${c?`color:${c}`:''}">${hit(g,u,ks,c,nm,st)}<span class="jn">${rt?tg(t):''}<span>${esc(j.name)}</span>${rt?'':tg(t)}</span></div>`}
+function tagsOf(pf){const ins=jacks(pf.in),inJ=p=>ins.find(j=>j.ports.includes(p)),tin={},tout={o:{},l:{}};
+ [['o',pf.out],['l',pf.link]].forEach(([s,runs])=>jacks(runs).forEach(j=>{
+  if(j.w==='stereo')j.ports.forEach((p,x)=>{const f=pf.feed[s][p];if(f!=null&&inJ(f)?.w==='mono')tin[f]=tin[f]||(x?'R':'L')});
+  else{const f=pf.feed[s][j.ports[0]],J=f!=null&&inJ(f);if(J&&J.w==='stereo')tout[s][j.ports[0]]=J.ports.indexOf(f)?'R':'L'}}));return{tin,tout}}
+// A device with a stereo jack drops the even rack on one side: the side with fewer rows follows
+// the other, each row level with the centre of the rows it is routed to, never nearer than one pitch.
+const PITCH=22;
+function devBody(g,n){const pf=n.pf,ins=jacks(pf.in),outs=jacks(pf.out),links=jacks(pf.link),T=tagsOf(pf);
+ if(!outs.length&&!links.length)return`<div class="bb"><div class="col">${ins.map((j,ji)=>devRow(g,n,'i',j,ji,0,T.tin)).join('')}</div></div>`;
+ const L=ins.map((j,ji)=>({s:'i',j,ji})),R=[...outs.map((j,ji)=>({s:'o',j,ji})),...(links.length?[{head:1}]:[]),...links.map((j,ji)=>({s:'l',j,ji}))];
+ const feeds=r=>[...new Set(r.j.ports.map(p=>pf.feed[r.s][p]).filter(f=>f!=null).map(f=>ins.findIndex(J=>J.ports.includes(f))))];
+ L.forEach((r,i)=>r.y=i*PITCH);R.forEach((r,i)=>r.y=i*PITCH);
+ if([...ins,...outs,...links].some(j=>j.w==='stereo')){const mean=a=>a.reduce((x,v)=>x+v,0)/a.length;let prev=-PITCH;
+  if(L.length>=R.length)R.forEach(r=>{let d=prev+PITCH;if(!r.head){const f=feeds(r);if(f.length)d=Math.max(d,mean(f.map(i=>L[i].y)))}r.y=d;prev=d});
+  else L.forEach((r,i)=>{let d=prev+PITCH,to=R.filter(x=>!x.head&&x.s==='o'&&feeds(x).includes(i));if(!to.length)to=R.filter(x=>!x.head&&feeds(x).includes(i));if(to.length)d=Math.max(d,mean(to.map(x=>x.y)));r.y=d;prev=d})}
+ const h=Math.max(...L.map(r=>r.y),...R.map(r=>r.y))+18;
+ return`<div class="bb dv2" style="height:${h+8}px"><div class="c l">${L.map(r=>devRow(g,n,'i',r.j,r.ji,0,T.tin,r.y)).join('')}</div><div class="c r">${R.map(r=>r.head?`<div class="runh" style="top:${r.y}px"><span class="lab2">Links</span></div>`:devRow(g,n,r.s,r.j,r.ji,1,T.tout[r.s],r.y)).join('')}</div></div>`}
+const wired=(g,n)=>g.cables.some(c=>c.a.startsWith(n.id+'.')||c.b.startsWith(n.id+'.'));
+function nodeHTML(g,n){let body='';
+ if(n.t==='desk'||n.t==='src'){let p=0;body=`<div class="bb rl">${n.outs.map((o,oi)=>{const st=o.w==='stereo',ks=(st?[p,p+1]:[p]).map(i=>`${n.id}.o${i}`);p+=ks.length;const u=`${n.id}.o.${oi}`,c=o.c;
+  let dots,h=20;if(!st){unit(g,u,{node:n.id,side:'o',ports:ks,logical:1,name:o.name,ji:oi});dots=hit(g,u,ks,c,o.name)}
+  else if(o.one){unit(g,u,{node:n.id,side:'o',ports:ks,logical:1,st:1,name:o.name,ji:oi});dots=hit(g,u,ks,c,o.name,1)}
+  else if(n.t==='desk'){h=40;unit(g,u,{node:n.id,side:'o',ports:ks,logical:1,name:o.name,ji:oi});const pn=ks.some(k=>g.pend.has(k));dots=`<button type="button" class="pair" data-u="${u}" aria-label="${esc(o.name)}, stereo output">${ks.map(k=>`<i class="pd${pn?' pn':''}" data-k="${k}" style="background:${c}b3;border-color:${c}"></i>`).join('')}</button>`}
+  else{h=40;unit(g,u+'a',{node:n.id,side:'o',ports:[ks[0]],logical:1,name:o.name+' L'});unit(g,u+'b',{node:n.id,side:'o',ports:[ks[1]],logical:1,name:o.name+' R'});dots=`<span class="pair2">${hit(g,u+'a',[ks[0]],c,o.name+' L')}${hit(g,u+'b',[ks[1]],c,o.name+' R')}</span>`}
+  return`<div class="mo" style="height:${h}px"><i class="tape" style="background:${c}"></i><span class="nm2">${esc(o.name)}</span>${h===40?'<span class="lr"><span>L</span><span>R</span></span>':''}${dots}</div>`}).join('')}</div>`}
+ else if(n.t==='sb'){body=`<div class="bb">${jacks(n.runs).map((j,ji)=>{const ki=j.ports.map(p=>`${n.id}.i${p}`),ko=j.ports.map(p=>`${n.id}.o${p}`),ui=`${n.id}.i.${ji}`,uo=`${n.id}.o.${ji}`,st=j.w==='stereo',
+  num=j.ports.map(p=>p+1).join('–'),nm=j.plain?`ch ${num}`:j.name,ci=tint(g,ki),co=tint(g,ko),c=ci||co;
+  unit(g,ui,{node:n.id,side:'i',ports:ki,st,name:`${n.title} ${nm}`,ji});unit(g,uo,{node:n.id,side:'o',ports:ko,st,name:`${n.title} ${nm}`,ji});
+  return`<div class="pr sp"${c?` style="color:${c}"`:''}><span>${hit(g,ui,ki,ci,`${n.title} ${nm}, ${n.left}`,st)}${num}</span><span>${j.plain?'':`<span class="md">${esc(j.name)}</span>`}${hit(g,uo,ko,co,`${n.title} ${nm}`,st)}</span></div>`}).join('')}</div>`}
+ else if(n.t==='ch'){body=`<div class="bb">${n.rows.map((r,i)=>{const k=`${n.id}.i${i}`,u=`${n.id}.i.${i}`,c=tint(g,[k]);unit(g,u,{node:n.id,side:'i',ports:[k],name:`${n.title} ch ${i+1}`,ji:i});return`<div class="pr"${c?` style="color:${c}"`:''}>${hit(g,u,[k],c,`Channel ${i+1}`)}<span class="mono" style="color:var(--z500)">${i+1}</span><span class="jn">${esc(r)}</span></div>`}).join('')}</div>`}
+ else body=devBody(g,n);
+ const gap=g.gaps&&n.t==='dev'&&!wired(g,n);
+ return`<div class="bx${n.t==='desk'?' desk':''}${n.sel?' sel':''}" style="left:${n.x}px;top:${n.y}px"><div class="bh">${esc(n.title)}${n.badge?`<b>${n.badge}</b>`:''}</div>${body}${gap?'<div class="bf gap">Nothing wired: a gap</div>':''}</div>`}
+const curve=(x,y,X,Y)=>{const m=Math.max(24,Math.abs(X-x)/2);return`M${x} ${y}C${x+m} ${y} ${X-m} ${Y} ${X} ${Y}`};
+const lbl=(x,y,t,anchor='middle')=>`<text x="${x}" y="${y}" text-anchor="${anchor}">${t}</text>`;
+function draw(g){g.units={};g.names={};g.by={};g.nodes.forEach(n=>{g.by[n.id]=n;if(n.outs){n.pc=[];n.outs.forEach(o=>{n.pc.push(o.c);if(o.w==='stereo')n.pc.push(o.c)})}});
+ const pl=$('.pl',g.el);pl.innerHTML='<svg></svg>'+g.nodes.map(n=>nodeHTML(g,n)).join('')+'<svg class="ov"></svg>';const o=pl.getBoundingClientRect(),[sv,ov]=pl.querySelectorAll('svg');
+ [sv,ov].forEach(s=>{s.setAttribute('width',pl.offsetWidth);s.setAttribute('height',pl.offsetHeight)});
+ const at=k=>{const e=pl.querySelector(`[data-k~="${k}"]`);if(!e)return null;const r=e.getBoundingClientRect();return[r.left+r.width/2-o.left,r.top+r.height/2-o.top]};
+ const same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
+ const groups={};g.cables.forEach(c=>(groups[c.pid]=groups[c.pid]||[]).push(c));let out='',tags='';
+ Object.values(groups).forEach(cs=>{const col=colorOf(g,cs[0].a),st=`stroke="${col||C('--z500')}"${cs[0].net?' stroke-dasharray="6 3"':col?'':' stroke-dasharray="4 3"'}`;
+  const A=cs.map(c=>at(c.a)),B=cs.map(c=>at(c.b));if(A.some(v=>!v)||B.some(v=>!v))return;
+  if(cs[0].y){// a Y: one line to the fork, a leg to each mono jack wherever it is, an open stub for a leg not yet landed
+   const a=A[0],bx=Math.min(...B.map(b=>b[0])),fx=Math.max(a[0]+24,bx-32),half=cs.length===1,fy=half?B[0][1]+10:(B[0][1]+B[1][1])/2;
+   out+=`<path d="${curve(...a,fx,fy)}" ${st}/>`+B.map(b=>`<path d="${curve(fx,fy,...b)}" ${st}/>`).join('');
+   cs.forEach((c,x)=>tags+=lbl(B[x][0]-10,B[x][1]-5,x?'R':'L','end'));
+   if(half){const ex=fx+26,ey=fy+16;out+=`<path d="M${fx} ${fy}L${ex} ${ey}" ${st}/><circle cx="${ex+3.5}" cy="${ey+2}" r="3.5" fill="${C('--z900')}" ${st}/>`;tags+=lbl(ex+11,ey+6,'R not landed','start')}
+   return}
+  const oneA=cs.length===2&&same(A[0],A[1]),oneB=cs.length===2&&same(B[0],B[1]);
+  if(cs.length===1||(oneA&&oneB))out+=`<path d="${curve(...A[0],...B[0])}" ${st}/>`;
+  else if(oneB){const fx=Math.max(A[0][0],A[1][0])+40,fy=(A[0][1]+A[1][1])/2;out+=A.map(a=>`<path d="${curve(...a,fx,fy)}" ${st}/>`).join('')+`<path d="${curve(fx,fy,...B[0])}" ${st}/>`}
+  else out+=cs.map((c,x)=>`<path d="${curve(...A[x],...B[x])}" ${st}/>`).join('')});
+ sv.innerHTML=out;
+ let inner='';g.nodes.filter(n=>n.t==='dev').forEach(n=>{const ins=jacks(n.pf.in);
+  [['o',n.pf.out],['l',n.pf.link]].forEach(([s,runs])=>jacks(runs).forEach((j,ji)=>{const from=new Set(j.ports.map(p=>n.pf.feed[s][p]).filter(f=>f!=null).map(f=>ins.findIndex(J=>J.ports.includes(f))));
+   const to=pl.querySelector(`[data-rw="${n.id}.${s}.${ji}"]`);if(!to)return;
+   from.forEach(fi=>{const fr=pl.querySelector(`[data-rw="${n.id}.i.${fi}"]`);if(!fr)return;const a=edge(fr,'end',o),b=edge(to,'start',o);inner+=`<path class="in-rt" d="${curve(a[0],a[1],b[0],b[1])}"/>`})}))});
+ ov.innerHTML=inner+`<g class="ytag">${tags}</g>`;
+ if(g.st){const bill=g.cables.reduce((a,c)=>a+(c.bill||0),0),net=new Set(g.cables.filter(c=>c.net).map(c=>c.pid)).size,gaps=g.nodes.filter(n=>n.t==='dev'&&!wired(g,n));
+  g.st.classList.toggle('warn',gaps.length>0);
+  g.st.innerHTML=`${gaps.length?`<b class="w">${gaps.length} gap${gaps.length>1?'s':''}</b><span>${gaps.map(n=>esc(n.title)).join(', ')}: nothing wired</span>`:'<b>No gaps</b>'}${g.note?`<span>${g.note(g)}</span>`:''}<span>${bill} cables on the rental order</span><span>${net} network routes, never billed</span>`}}
+function edge(row,side,o){const t=row.querySelector('.tg')||row.querySelector('.jn>span'),r=t.getBoundingClientRect(),rr=row.getBoundingClientRect(),y=rr.top+rr.height/2-o.top;
+ const rt=row.classList.contains('rt');return side==='end'?[(rt?r.left:r.right)-o.left+3,y]:[(rt?r.left:r.right)-o.left-3,y]}
+function say(g,t){if(g.out)g.out.innerHTML=t}
+const B_=(a,t)=>`<button type="button" class="pg sm" data-leg="${a}">${t}</button>`;
+// the second leg: of a Y cable (one cable), or of a desk's stereo output (two cables)
+function startLeg(g,F,pid,y,resumed,net){g.pending=null;g.leg={F,pid,y,resumed,net};g.pend=new Set(F.ports);draw(g);
+ const first=g.cables.find(c=>c.pid===pid);
+ g.legMsg=` Click any free mono jack for R, on any box. ${B_('leave',y?'Leave R not landed':'Leave R unpatched')} ${resumed?B_('stop','Stop'):B_('cancel',y?'Cancel the Y':'Cancel both')}`;
+ say(g,`${y?'Y cable':`${esc(F.name)}, two cables`}: L ${resumed?'is':''} on <b>${esc(g.names[first.b])}</b>.${g.legMsg}`)}
+function endLeg(g,how){const L=g.leg;if(!L)return;g.leg=null;g.pend=new Set();
+ if(how==='cancel'){g.cables=g.cables.filter(c=>c.pid!==L.pid);draw(g);say(g,'Cancelled. Nothing was landed.');return}
+ draw(g);say(g,how==='leave'?(L.y?'R is left not landed. The Y is on the rental order once, and its R leg is drawn as an open stub. Click the stereo jack again to land R.':'R is left unpatched. L is one cable.'):'Stopped. R is still not landed.')}
+function act(g,un){
+ if(g.leg){const L=g.leg;if(un.u===L.F.u){endLeg(g,L.resumed?'stop':'cancel');return}
+  if(un.side!=='i'){say(g,'R lands on an input.'+g.legMsg);return}
+  if(un.st){say(g,`${L.y?'A Y cable\'s legs are mono':'A desk channel is mono'}, and <b>${esc(un.name)}</b> is a stereo jack.${g.legMsg}`);return}
+  if(used(g,un.ports[0])){say(g,`<b>${esc(un.name)}</b> already has a cable. A jack takes one.${g.legMsg}`);return}
+  g.cables.push({a:L.F.ports[1],b:un.ports[0],pid:L.pid,y:L.y,net:L.net,bill:L.net||L.y?0:1});g.leg=null;g.pend=new Set();draw(g);
+  say(g,`R landed on <b>${esc(un.name)}</b>. ${L.y?'The Y is complete: one cable, counted once.':L.net?'Two network routes.':'Two cables, counted twice.'}`);return}
+ const P=g.pending;
+ if(!P){if(!un.logical&&un.ports.some(k=>used(g,k))){const half=un.st&&g.cables.filter(c=>c.y&&un.ports.includes(c.a));if(half&&half.length===1){startLeg(g,un,half[0].pid,1,1);return}
+   const cs=g.cables.filter(c=>un.ports.includes(c.a)||un.ports.includes(c.b)),other=[...new Set(cs.map(c=>g.names[un.ports.includes(c.a)?c.b:c.a].replace(/ [LR]$/,'')))],bill=cs.reduce((a,c)=>a+(c.bill||0),0);
+   say(g,`<b>${esc(un.name)}</b> already carries ${cs[0].y?'a Y cable':cs.length===2?'L and R':'a cable'} to ${esc(other.join(' and '))}. ${cs[0].net?'A network route, never billed.':`${bill} on the rental order.`}`);return}
+  g.pending=un;g.pend=new Set(un.ports);draw(g);say(g,`From <b>${esc(un.name)}</b>${un.ports.length===2?', L and R':''}. Click where it lands.`);return}
+ if(P.u===un.u){cancel(g);return}
+ let F=P,T=un;if(F.side==='i'&&T.side!=='i')[F,T]=[T,F];
+ if(F.side==='i'||T.side!=='i'){say(g,'A cable runs from an output to an input. Pick the other end.');return}
+ if(F.node===T.node){say(g,'A box does not cable to itself.');return}
+ if(F.ports.length===1&&T.st){say(g,`<b>${esc(F.name)}</b> is mono and <b>${esc(T.name)}</b> is a stereo jack. A stereo jack takes a stereo cable from a stereo jack or a desk's stereo output; to feed it from mono, put a device between them.`);return}
+ const taken=T.ports.find(k=>used(g,k))||(!F.logical&&F.ports.find(k=>used(g,k)));if(taken){say(g,`<b>${esc(g.names[taken].replace(/ [LR]$/,''))}</b> already has a cable. A jack takes one.`);return}
+ const net=(g.by[F.node].t==='desk'&&g.by[T.node].t==='sb')||(g.by[F.node].t==='sb'&&g.by[T.node].t==='ch'),pid=++g.pid;
+ if(F.ports.length===2&&T.ports.length===1){const y=!!F.st&&!net;g.cables.push({a:F.ports[0],b:T.ports[0],pid,y,net,bill:net?0:1});startLeg(g,F,pid,y,0,net);return}
+ const one=!net&&(F.st||T.st);F.ports.forEach((k,x)=>g.cables.push({a:k,b:T.ports[x],net,pid,bill:net?0:one?(x?0:1):1}));
+ const shape=F.ports.length===2?(F.st&&T.st?'one line, stereo jack to stereo jack':'two lines that join at the stereo jack'):'one line';
+ g.pending=null;g.pend=new Set();draw(g);say(g,`Landed ${esc(F.name)} on ${esc(T.name)}: ${shape}. ${net?'A network route, never on the rental order.':one?'One cable, counted once.':'One cable.'}`)}
+function cancel(g){if(g.leg){endLeg(g,g.leg.resumed?'stop':'cancel');return}g.pending=null;g.pend=new Set();draw(g);say(g,'Nothing pending.')}
+function graph(el,nodes,cables,opts={}){const g={el,nodes,init:clone(cables),cables:clone(cables),pend:new Set(),pending:null,leg:null,pid:100,out:opts.out,st:$('.status',el),gaps:opts.gaps,note:opts.note};
+ if(opts.live){el.addEventListener('click',e=>{const b=e.target.closest('[data-u]');if(b)act(g,g.units[b.dataset.u])});
+  g.out.addEventListener('click',e=>{const b=e.target.closest('[data-leg]');if(b)endLeg(g,b.dataset.leg)});
+  addEventListener('keydown',e=>{if(e.key==='Escape'&&(g.pending||g.leg))cancel(g)})}
+ return g}
+const dev=(id,title,pf,x,y,badge)=>({id,t:'dev',title,pf,x,y,badge});
+const dest=(id,title,c,w,x,y)=>dev(id,title,mk('device',[run(1,c,w,'In')],[],[],'chan'),x,y);
+
+// hero
+const today=mk('device',[run(16,'XLR','mono','In')],[run(8,'XLR','mono','Out')],[],'fan');
+const H0=graph($('#h0'),[dev('hp','HP amp',today,12,0)],[]),H1=graph($('#h1'),[dev('hp','HP amp',clone(PF.hp),12,0)],[]);
+
+// 02, the output graph
+const V=k=>C(k);
+const n2=[{id:'foh',t:'desk',title:'FOH',badge:'OUTPUTS',x:24,y:24,outs:[{name:'Wedge Sara',w:'mono',c:V('--cR')},{name:'Phones drums',w:'stereo',c:V('--cV')},{name:'Phones band',w:'stereo',c:V('--cB')},{name:'Phones keys',w:'stereo',c:V('--cG')},{name:'Click',w:'mono',c:V('--cO')}]},
+ {id:'sb',t:'sb',title:'SB Stage L',badge:'SB',x:300,y:24,runs:PF.sg1.out,left:'send'},dev('hp','HP amp',clone(PF.hp),300,200),
+ dest('w1','Wedge Sara','XLR','mono',600,24),dest('dp','Drum phones','Jack TRS','stereo',600,90),dest('bp','Bass phones','Jack TRS','stereo',600,200),dest('kp','Keys phones','Jack TRS','stereo',600,266),
+ dev('iem','IEM transmitter',mk('device',[run(2,'XLR','mono','In')],[],[],'chan'),600,360),dest('gp','Gtr phones','Jack TRS','stereo',600,470)];
+const c2=[{a:'foh.o0',b:'sb.i0',net:1,pid:1},{a:'sb.o0',b:'w1.i0',pid:2,bill:1},{a:'foh.o1',b:'sb.i4',net:1,pid:3},{a:'foh.o2',b:'sb.i5',net:1,pid:3},{a:'sb.o4',b:'dp.i0',pid:4,bill:1},{a:'sb.o5',b:'dp.i1',pid:4,bill:0},
+ {a:'foh.o3',b:'hp.i0',pid:5,bill:1},{a:'foh.o4',b:'hp.i1',pid:6,bill:1},{a:'hp.o0',b:'bp.i0',pid:7,bill:1},{a:'hp.o1',b:'bp.i1',pid:7,bill:0},
+ {a:'foh.o5',b:'sb.i6',net:1,pid:8},{a:'foh.o6',b:'sb.i7',net:1,pid:8},{a:'sb.o6',b:'iem.i0',pid:9,y:1,bill:1}];
+const used16=g=>N(16).filter(i=>used(g,`hp.i${i}`)).length;
+const G2=graph($('#a2'),n2,c2,{live:1,out:$('#o2'),gaps:1,note:g=>`HP amp uses ${used16(g)} of 16 inputs: not a gap`});
+$('#r2').onclick=()=>{G2.cables=clone(G2.init);G2.pending=null;G2.leg=null;G2.pend=new Set();draw(G2);say(G2,'The sample is back as it started.')};
+
+// 03, the input graph
+const n3=[{id:'src',t:'src',title:'Sources',badge:'5',x:24,y:24,outs:[{name:'Bass',w:'mono',c:V('--cG')},{name:'Keys',w:'stereo',c:V('--cB')},{name:'Playback',w:'stereo',one:1,c:V('--cV')},{name:'Tablet',w:'stereo',one:1,c:V('--cK')},{name:'Synth',w:'stereo',one:1,c:V('--cO')}]},
+ dev('bdi','Bass DI',clone(PF.mdi),270,24),dev('kdi','Keys DI',clone(PF.sdi),270,140),dev('pdi','Playback DI',clone(PF.sdi),270,300),dev('tdi','Tablet DI',clone(PF.sidi),270,460),
+ {id:'sbi',t:'sb',title:'SB Stage L',badge:'SB',x:530,y:24,runs:PF.sg1.in,left:'jack'},dev('amp','Bass amp',mk('device',[run(1,'Jack TS','mono','In')],[],[],'chan'),530,250),
+ {id:'sbr',t:'sb',title:'SB Stage R',badge:'SB',x:530,y:350,runs:[run(4,'XLR','mono','In')],left:'jack'},
+ {id:'ch',t:'ch',title:'FOH',badge:'CHANNELS',x:780,y:24,rows:['Bass','Keys L','Keys R','Playback L','Playback R','Tablet L','Tablet R','Synth L','Synth R']}];
+const c3=[{a:'src.o0',b:'bdi.i0',pid:1,bill:1},{a:'bdi.o0',b:'sbi.i0',pid:2,bill:1},{a:'bdi.l0',b:'amp.i0',pid:3,bill:1},{a:'src.o1',b:'kdi.i0',pid:4,bill:1},{a:'src.o2',b:'kdi.i1',pid:5,bill:1},
+ {a:'kdi.o0',b:'sbi.i1',pid:6,bill:1},{a:'kdi.o1',b:'sbi.i2',pid:7,bill:1},{a:'src.o3',b:'pdi.i0',pid:8,y:1,bill:1},{a:'src.o4',b:'pdi.i1',pid:8,y:1,bill:0},{a:'pdi.o0',b:'sbi.i3',pid:9,bill:1},{a:'pdi.o1',b:'sbi.i4',pid:10,bill:1},
+ {a:'src.o5',b:'tdi.i0',pid:11,bill:1},{a:'src.o6',b:'tdi.i1',pid:11,bill:0},{a:'tdi.o0',b:'sbi.i5',pid:12,bill:1},{a:'tdi.o1',b:'sbi.i6',pid:13,bill:1},
+ {a:'src.o7',b:'sbi.i7',pid:14,y:1,bill:1},{a:'src.o8',b:'sbr.i0',pid:14,y:1,bill:0},
+ ...[0,1,2,3,4,5,6,7].map(i=>({a:`sbi.o${i}`,b:`ch.i${i}`,net:1,pid:20+i})),{a:'sbr.o0',b:'ch.i8',net:1,pid:30}];
+const G3=graph($('#a3'),n3,c3,{live:1,out:$('#o3'),gaps:1,note:()=>'5 links free, which is never a gap'});
+
+// 06, the phone canvas
+const P6=graph($('#pw'),[{id:'foh',t:'desk',title:'FOH',badge:'OUTPUTS',x:-250,y:40,outs:[{name:'Phones band',w:'stereo',c:V('--cB')}]},dev('hp','Phones amp',clone(PF.hp),12,12),dest('bp','Bass phones','Jack TRS','stereo',260,12),dest('kp','Keys phones','Jack TRS','stereo',260,90)],[{a:'foh.o0',b:'hp.i0',pid:2,bill:1},{a:'foh.o1',b:'hp.i1',pid:3,bill:1},{a:'hp.o0',b:'bp.i0',pid:1,bill:1},{a:'hp.o1',b:'bp.i1',pid:1}]);
+P6.nodes[1].sel=1;
+
+// ---- wiring the editors
+function phone(){$('#ph').innerHTML=`<div class="hd"><span class="lab2">Item</span><button type="button" aria-label="Close">✕</button></div><div class="bd sc"><div class="ti">HP amp 8ch</div><label class="fs"><span class="lab2">Category</span><select class="in"><option>Audio processing</option></select></label><label class="fs"><span class="lab2">Name</span><input class="in" value="HP amp 8ch"></label><label class="fs"><span class="lab2">Description</span><input class="in" value="8-channel stereo headphone amplifier"></label><div style="display:flex;gap:12px"><label class="fs" style="flex:1"><span class="lab2">Qty</span><input class="in" inputmode="numeric" value="2"></label><label class="fs" style="flex:1"><span class="lab2">Price</span><input class="in" inputmode="decimal" value="150"></label></div>${editor('hp',1)}<button type="button" class="btn pri" style="width:100%">Save item</button><button type="button" class="btn gh red" style="width:100%">Delete item</button></div>`}
+function paint(){const a=document.activeElement,v=a?.closest?.('[data-view]')?.dataset.view,at=a&&['data-f','data-w','data-v','data-x','data-ph','data-pre','data-kind','data-add'].filter(n=>a.hasAttribute(n)).map(n=>`[${n}="${CSS.escape(a.getAttribute(n))}"]`).join(''),sc=$('#ph .sc')?.scrollTop;
+ sheet();rig();phone();if(sc!=null)$('#ph .sc').scrollTop=sc;if(v&&at){const t=$(`[data-view="${v}"] ${at}`);t&&t.focus({preventScroll:true})}}
+function pfOf(t){const r=t.closest('[data-pfv]');return r&&PF[r.dataset.pfv]}
+document.addEventListener('change',e=>{const t=e.target,pf=pfOf(t);if(!pf)return;
+ if(t.dataset.f){const[s,i,k]=t.dataset.f.split(':'),r=pf[s][+i];if(k==='n')r.n=Math.min(64,Math.max(1,parseInt(t.value)||1));if(k==='c')r.c=t.value;if(k==='p')r.p=t.value.trim()||r.p;settle(pf)}
+ else if(t.hasAttribute('data-pre')){if(t.value==='custom')return;pf.pre=t.value;settle(pf)}
+ else if(t.dataset.ph){const[s,p]=t.dataset.ph.split(':');pf.feed[s][+p]=t.value===''?null:+t.value;pf.pre=detect(pf)}
+ else return;paint()});
+document.addEventListener('click',e=>{const t=e.target.closest('button,[data-row]');if(!t)return;const pf=pfOf(t);
+ if(t.dataset.row!=null&&!e.target.closest('.edr')){const i=+t.dataset.row;open=open===i?-1:i;paint();return}
+ if(t.hasAttribute('data-close')){open=-1;paint();return}
+ if(t.hasAttribute('data-edit')){rigEdit=!rigEdit;paint();return}if(t.hasAttribute('data-reset')){confirm=true;paint();$('#rig [data-yes]').focus();return}
+ if(t.hasAttribute('data-no')){confirm=false;paint();return}if(t.hasAttribute('data-yes')){PF.placed=clone(PF.hp);confirm=false;paint();return}
+ if(!pf)return;
+ if(t.dataset.w){const[s,i]=t.dataset.w.split(':');pf[s][+i].w=t.dataset.v;settle(pf)}
+ else if(t.dataset.add){const[s,p]=t.dataset.add.split(':');pf[s].push(run(1,s==='out'?'XLR':s==='in'?'XLR':'Jack TS','mono',p));settle(pf)}
+ else if(t.dataset.del){const[s,i]=t.dataset.del.split(':');pf[s].splice(+i,1);settle(pf)}
+ else if(t.dataset.kind){pf.kind=t.dataset.kind;if(pf.kind==='device'&&!pf.pre)pf.pre='chan';settle(pf)}
+ else if(t.dataset.x){const[s,p,i]=t.dataset.x.split(':');const a=pf.feed[s];a[+p]=a[+p]===+i?null:+i;pf.pre=detect(pf)}
+ else return;paint()});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset?.row!=null){e.target.click()}if(e.key==='Escape'&&confirm){confirm=false;paint()}});
+paint();[H0,H1,G2,G3,P6].forEach(draw);say(G2,'Nothing pending. Click a pill or a dot.');say(G3,'Nothing pending. Click a pill or a dot.');
+let tm;addEventListener('resize',()=>{clearTimeout(tm);tm=setTimeout(()=>[H0,H1,G2,G3,P6].forEach(draw),100)});
+}</script></body></html>
