@@ -9,15 +9,23 @@ import (
 	"github.com/trionell/patchplanner/internal/domain"
 )
 
-const stageboxColumns = `id, event_id, name, COALESCE(model, ''), COALESCE(input_count, 0), COALESCE(output_count, 0), COALESCE(connection_type, 'analog'), inventory_item_id, position_x, position_y, input_position_x, input_position_y`
+const stageboxColumns = `id, event_id, name, COALESCE(model, ''), COALESCE(input_count, 0), COALESCE(output_count, 0), COALESCE(connection_type, 'analog'), inventory_item_id, owned_item_id, profile, position_x, position_y, input_position_x, input_position_y`
 
 func scanStagebox(row scanner) (domain.Stagebox, error) {
 	var item domain.Stagebox
-	var invID sql.NullInt64
-	if err := row.Scan(&item.ID, &item.EventID, &item.Name, &item.Model, &item.InputCount, &item.OutputCount, &item.ConnectionType, &invID, &item.PositionX, &item.PositionY, &item.InputPositionX, &item.InputPositionY); err != nil {
+	var invID, ownedID sql.NullInt64
+	var profile sql.NullString
+	if err := row.Scan(&item.ID, &item.EventID, &item.Name, &item.Model, &item.InputCount, &item.OutputCount, &item.ConnectionType, &invID, &ownedID, &profile, &item.PositionX, &item.PositionY, &item.InputPositionX, &item.InputPositionY); err != nil {
 		return domain.Stagebox{}, fmt.Errorf("scan stagebox: %w", err)
 	}
 	item.InventoryItemID = int64PtrFromNull(invID)
+	item.OwnedItemID = int64PtrFromNull(ownedID)
+	p, err := scanProfile(profile)
+	if err != nil {
+		return domain.Stagebox{}, err
+	}
+	item.Profile = p
+	ensureStageboxProfile(&item)
 	return item, nil
 }
 
@@ -44,8 +52,13 @@ func GetStagebox(db *sql.DB, id int64) (domain.Stagebox, error) {
 }
 
 func CreateStagebox(db *sql.DB, sb domain.Stagebox) (domain.Stagebox, error) {
-	result, err := db.Exec(`INSERT INTO stageboxes (event_id, name, model, input_count, output_count, connection_type, inventory_item_id, position_x, position_y, input_position_x, input_position_y) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		sb.EventID, sb.Name, nullString(sb.Model), sb.InputCount, sb.OutputCount, sb.ConnectionType, nullInt64(sb.InventoryItemID), sb.PositionX, sb.PositionY, sb.InputPositionX, sb.InputPositionY)
+	applyStageboxProfile(&sb)
+	profile, err := profileValue(sb.Profile)
+	if err != nil {
+		return domain.Stagebox{}, err
+	}
+	result, err := db.Exec(`INSERT INTO stageboxes (event_id, name, model, input_count, output_count, connection_type, inventory_item_id, owned_item_id, profile, position_x, position_y, input_position_x, input_position_y) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		sb.EventID, sb.Name, nullString(sb.Model), sb.InputCount, sb.OutputCount, sb.ConnectionType, nullInt64(sb.InventoryItemID), nullInt64(sb.OwnedItemID), profile, sb.PositionX, sb.PositionY, sb.InputPositionX, sb.InputPositionY)
 	if err != nil {
 		return domain.Stagebox{}, fmt.Errorf("create stagebox: %w", err)
 	}
@@ -54,8 +67,13 @@ func CreateStagebox(db *sql.DB, sb domain.Stagebox) (domain.Stagebox, error) {
 }
 
 func UpdateStagebox(db *sql.DB, id int64, sb domain.Stagebox) (domain.Stagebox, error) {
-	_, err := db.Exec(`UPDATE stageboxes SET name = ?, model = ?, input_count = ?, output_count = ?, connection_type = ?, inventory_item_id = ?, position_x = ?, position_y = ?, input_position_x = ?, input_position_y = ? WHERE id = ?`,
-		sb.Name, nullString(sb.Model), sb.InputCount, sb.OutputCount, sb.ConnectionType, nullInt64(sb.InventoryItemID), sb.PositionX, sb.PositionY, sb.InputPositionX, sb.InputPositionY, id)
+	applyStageboxProfile(&sb)
+	profile, err := profileValue(sb.Profile)
+	if err != nil {
+		return domain.Stagebox{}, err
+	}
+	_, err = db.Exec(`UPDATE stageboxes SET name = ?, model = ?, input_count = ?, output_count = ?, connection_type = ?, inventory_item_id = ?, owned_item_id = ?, profile = ?, position_x = ?, position_y = ?, input_position_x = ?, input_position_y = ? WHERE id = ?`,
+		sb.Name, nullString(sb.Model), sb.InputCount, sb.OutputCount, sb.ConnectionType, nullInt64(sb.InventoryItemID), nullInt64(sb.OwnedItemID), profile, sb.PositionX, sb.PositionY, sb.InputPositionX, sb.InputPositionY, id)
 	if err != nil {
 		return domain.Stagebox{}, fmt.Errorf("update stagebox: %w", err)
 	}
@@ -75,10 +93,10 @@ func DeleteStagebox(db *sql.DB, id int64) error {
 		return fmt.Errorf("delete stagebox: %w", err)
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`DELETE FROM output_cables WHERE (from_kind = 'stagebox' AND from_id = ?) OR (to_kind = 'stagebox' AND to_id = ?)`, id, id); err != nil {
+	if _, err := tx.Exec(deleteCableGroupsWhere("output_cables", "(from_kind = 'stagebox' AND from_id = ?) OR (to_kind = 'stagebox' AND to_id = ?)"), id, id, id, id); err != nil {
 		return fmt.Errorf("clear output cable stagebox references: %w", err)
 	}
-	if _, err := tx.Exec(`DELETE FROM input_cables WHERE (from_kind = 'stagebox' AND from_id = ?) OR (to_kind = 'stagebox' AND to_id = ?)`, id, id); err != nil {
+	if _, err := tx.Exec(deleteCableGroupsWhere("input_cables", "(from_kind = 'stagebox' AND from_id = ?) OR (to_kind = 'stagebox' AND to_id = ?)"), id, id, id, id); err != nil {
 		return fmt.Errorf("clear input cable stagebox references: %w", err)
 	}
 	if err := clearHiddenPortsOf(tx, domain.GraphInput, "stagebox", id); err != nil {
@@ -159,10 +177,10 @@ func DeleteStageMulti(db *sql.DB, id int64) error {
 		return fmt.Errorf("delete stage multi: %w", err)
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`DELETE FROM output_cables WHERE (from_kind = 'stage_multi' AND from_id = ?) OR (to_kind = 'stage_multi' AND to_id = ?)`, id, id); err != nil {
+	if _, err := tx.Exec(deleteCableGroupsWhere("output_cables", "(from_kind = 'stage_multi' AND from_id = ?) OR (to_kind = 'stage_multi' AND to_id = ?)"), id, id, id, id); err != nil {
 		return fmt.Errorf("clear output cable stage multi references: %w", err)
 	}
-	if _, err := tx.Exec(`DELETE FROM input_cables WHERE (from_kind = 'stage_multi' AND from_id = ?) OR (to_kind = 'stage_multi' AND to_id = ?)`, id, id); err != nil {
+	if _, err := tx.Exec(deleteCableGroupsWhere("input_cables", "(from_kind = 'stage_multi' AND from_id = ?) OR (to_kind = 'stage_multi' AND to_id = ?)"), id, id, id, id); err != nil {
 		return fmt.Errorf("clear input cable stage multi references: %w", err)
 	}
 	if err := clearHiddenPortsOf(tx, domain.GraphInput, "stage_multi", id); err != nil {
@@ -386,7 +404,7 @@ func DeleteInputChannel(db *sql.DB, id int64) error {
 		return fmt.Errorf("delete input channel: %w", err)
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`DELETE FROM input_cables WHERE to_kind = 'channel' AND to_id = ?`, id); err != nil {
+	if _, err := tx.Exec(deleteCableGroupsWhere("input_cables", "to_kind = 'channel' AND to_id = ?"), id, id); err != nil {
 		return fmt.Errorf("clear input channel cables: %w", err)
 	}
 	if err := clearPortRoutes(tx, domain.PortChannel, id); err != nil {
@@ -500,7 +518,7 @@ func DeleteAudioPatchOutput(db *sql.DB, id int64) error {
 	return nil
 }
 
-const outputDeviceColumns = `id, event_id, name, inventory_item_id, owned_item_id, input_port_count, COALESCE(input_connector_type, ''), output_port_count, COALESCE(output_connector_type, ''), link_port_count, COALESCE(link_connector_type, ''), position_x, position_y`
+const outputDeviceColumns = `id, event_id, name, inventory_item_id, owned_item_id, input_port_count, COALESCE(input_connector_type, ''), output_port_count, COALESCE(output_connector_type, ''), link_port_count, COALESCE(link_connector_type, ''), profile, position_x, position_y`
 
 func ListOutputDevices(db *sql.DB, eventID int64) ([]domain.OutputDevice, error) {
 	rows, err := db.Query(`SELECT `+outputDeviceColumns+` FROM output_devices WHERE event_id = ? ORDER BY id ASC`, eventID)
@@ -525,10 +543,15 @@ func GetOutputDevice(db *sql.DB, id int64) (domain.OutputDevice, error) {
 }
 
 func CreateOutputDevice(db *sql.DB, device domain.OutputDevice) (domain.OutputDevice, error) {
-	result, err := db.Exec(`INSERT INTO output_devices (event_id, name, inventory_item_id, owned_item_id, input_port_count, input_connector_type, output_port_count, output_connector_type, link_port_count, link_connector_type, position_x, position_y) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	applyOutputDeviceProfile(&device)
+	profile, err := profileValue(device.Profile)
+	if err != nil {
+		return domain.OutputDevice{}, err
+	}
+	result, err := db.Exec(`INSERT INTO output_devices (event_id, name, inventory_item_id, owned_item_id, input_port_count, input_connector_type, output_port_count, output_connector_type, link_port_count, link_connector_type, profile, position_x, position_y) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		device.EventID, device.Name, nullInt64(device.InventoryItemID), nullInt64(device.OwnedItemID),
 		device.InputPortCount, nullString(device.InputConnectorType), device.OutputPortCount, nullString(device.OutputConnectorType),
-		device.LinkPortCount, nullString(device.LinkConnectorType),
+		device.LinkPortCount, nullString(device.LinkConnectorType), profile,
 		device.PositionX, device.PositionY)
 	if err != nil {
 		return domain.OutputDevice{}, fmt.Errorf("create output device: %w", err)
@@ -538,10 +561,15 @@ func CreateOutputDevice(db *sql.DB, device domain.OutputDevice) (domain.OutputDe
 }
 
 func UpdateOutputDevice(db *sql.DB, id int64, device domain.OutputDevice) (domain.OutputDevice, error) {
-	_, err := db.Exec(`UPDATE output_devices SET name = ?, inventory_item_id = ?, owned_item_id = ?, input_port_count = ?, input_connector_type = ?, output_port_count = ?, output_connector_type = ?, link_port_count = ?, link_connector_type = ?, position_x = ?, position_y = ? WHERE id = ?`,
+	applyOutputDeviceProfile(&device)
+	profile, err := profileValue(device.Profile)
+	if err != nil {
+		return domain.OutputDevice{}, err
+	}
+	_, err = db.Exec(`UPDATE output_devices SET name = ?, inventory_item_id = ?, owned_item_id = ?, input_port_count = ?, input_connector_type = ?, output_port_count = ?, output_connector_type = ?, link_port_count = ?, link_connector_type = ?, profile = ?, position_x = ?, position_y = ? WHERE id = ?`,
 		device.Name, nullInt64(device.InventoryItemID), nullInt64(device.OwnedItemID),
 		device.InputPortCount, nullString(device.InputConnectorType), device.OutputPortCount, nullString(device.OutputConnectorType),
-		device.LinkPortCount, nullString(device.LinkConnectorType),
+		device.LinkPortCount, nullString(device.LinkConnectorType), profile,
 		device.PositionX, device.PositionY, id)
 	if err != nil {
 		return domain.OutputDevice{}, fmt.Errorf("update output device: %w", err)
@@ -562,7 +590,7 @@ func DeleteOutputDevice(db *sql.DB, id int64) error {
 		return fmt.Errorf("delete output device: %w", err)
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`DELETE FROM output_cables WHERE (from_kind = 'device' AND from_id = ?) OR (from_kind = 'device_link' AND from_id = ?) OR (to_kind = 'device' AND to_id = ?)`, id, id, id); err != nil {
+	if _, err := tx.Exec(deleteCableGroupsWhere("output_cables", "(from_kind = 'device' AND from_id = ?) OR (from_kind = 'device_link' AND from_id = ?) OR (to_kind = 'device' AND to_id = ?)"), id, id, id, id, id, id); err != nil {
 		return fmt.Errorf("clear output device cables: %w", err)
 	}
 	if err := clearHiddenPortsOf(tx, domain.GraphOutput, "device", id); err != nil {
@@ -580,18 +608,25 @@ func DeleteOutputDevice(db *sql.DB, id int64) error {
 func scanOutputDevice(row scanner) (domain.OutputDevice, error) {
 	var item domain.OutputDevice
 	var invID, ownedID sql.NullInt64
+	var profile sql.NullString
 	if err := row.Scan(&item.ID, &item.EventID, &item.Name, &invID, &ownedID,
 		&item.InputPortCount, &item.InputConnectorType, &item.OutputPortCount, &item.OutputConnectorType,
-		&item.LinkPortCount, &item.LinkConnectorType,
+		&item.LinkPortCount, &item.LinkConnectorType, &profile,
 		&item.PositionX, &item.PositionY); err != nil {
 		return domain.OutputDevice{}, fmt.Errorf("scan output device: %w", err)
 	}
 	item.InventoryItemID = int64PtrFromNull(invID)
 	item.OwnedItemID = int64PtrFromNull(ownedID)
+	p, err := scanProfile(profile)
+	if err != nil {
+		return domain.OutputDevice{}, err
+	}
+	item.Profile = p
+	ensureOutputDeviceProfile(&item)
 	return item, nil
 }
 
-const outputCableColumns = `id, event_id, from_kind, from_id, from_port, to_kind, to_id, to_port, cable_item_id`
+const outputCableColumns = `id, event_id, from_kind, from_id, from_port, to_kind, to_id, to_port, cable_item_id, pair_id, COALESCE(shape, '')`
 
 func ListOutputCables(db *sql.DB, eventID int64) ([]domain.OutputCable, error) {
 	rows, err := db.Query(`SELECT `+outputCableColumns+` FROM output_cables WHERE event_id = ? ORDER BY id ASC`, eventID)
@@ -641,7 +676,8 @@ func CreateOutputCable(db *sql.DB, cable domain.OutputCable) (domain.OutputCable
 // api.md), since ports are 1:1 and there's nothing meaningful to "move"
 // partially.
 func UpdateOutputCable(db *sql.DB, id int64, cableItemID *int64) (domain.OutputCable, error) {
-	_, err := db.Exec(`UPDATE output_cables SET cable_item_id = ? WHERE id = ?`, nullInt64(cableItemID), id)
+	// A stereo cable or a Y is one cable: its item is changed on every row.
+	_, err := db.Exec(`UPDATE output_cables SET cable_item_id = ? WHERE id IN (`+cableGroupIDs("output_cables")+`)`, nullInt64(cableItemID), id, id)
 	if err != nil {
 		return domain.OutputCable{}, fmt.Errorf("update output cable: %w", err)
 	}
@@ -649,7 +685,8 @@ func UpdateOutputCable(db *sql.DB, id int64, cableItemID *int64) (domain.OutputC
 }
 
 func DeleteOutputCable(db *sql.DB, id int64) error {
-	_, err := db.Exec(`DELETE FROM output_cables WHERE id = ?`, id)
+	// Deleting any side or leg of a stereo cable or a Y deletes all of it.
+	_, err := db.Exec(`DELETE FROM output_cables WHERE id IN (`+cableGroupIDs("output_cables")+`)`, id, id)
 	if err != nil {
 		return fmt.Errorf("delete output cable: %w", err)
 	}
@@ -658,15 +695,16 @@ func DeleteOutputCable(db *sql.DB, id int64) error {
 
 func scanOutputCable(row scanner) (domain.OutputCable, error) {
 	var item domain.OutputCable
-	var cableItemID sql.NullInt64
-	if err := row.Scan(&item.ID, &item.EventID, &item.FromKind, &item.FromID, &item.FromPort, &item.ToKind, &item.ToID, &item.ToPort, &cableItemID); err != nil {
+	var cableItemID, pairID sql.NullInt64
+	if err := row.Scan(&item.ID, &item.EventID, &item.FromKind, &item.FromID, &item.FromPort, &item.ToKind, &item.ToID, &item.ToPort, &cableItemID, &pairID, &item.Shape); err != nil {
 		return domain.OutputCable{}, fmt.Errorf("scan output cable: %w", err)
 	}
 	item.CableItemID = int64PtrFromNull(cableItemID)
+	item.PairID = int64PtrFromNull(pairID)
 	return item, nil
 }
 
-const inputSourceColumns = `id, event_id, name, kind, mic_item_id, stand_item_id, phantom_power, connector_type, width, position_x, position_y`
+const inputSourceColumns = `id, event_id, name, kind, mic_item_id, stand_item_id, phantom_power, connector_type, width, jacks, position_x, position_y`
 
 // ListInputSources returns an event's sources in the planner's order, which
 // every reader of the list follows.
@@ -693,8 +731,8 @@ func GetInputSource(db *sql.DB, id int64) (domain.InputSource, error) {
 }
 
 func CreateInputSource(db *sql.DB, source domain.InputSource) (domain.InputSource, error) {
-	result, err := db.Exec(`INSERT INTO input_sources (event_id, name, kind, mic_item_id, stand_item_id, phantom_power, connector_type, width, position_x, position_y, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM input_sources WHERE event_id = ?))`,
-		source.EventID, source.Name, source.Kind, nullInt64(source.MicItemID), nullInt64(source.StandItemID), boolToInt(source.PhantomPower), source.ConnectorType, source.Width, source.PositionX, source.PositionY, source.EventID)
+	result, err := db.Exec(`INSERT INTO input_sources (event_id, name, kind, mic_item_id, stand_item_id, phantom_power, connector_type, width, jacks, position_x, position_y, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM input_sources WHERE event_id = ?))`,
+		source.EventID, source.Name, source.Kind, nullInt64(source.MicItemID), nullInt64(source.StandItemID), boolToInt(source.PhantomPower), source.ConnectorType, source.Width, sourceJacks(source), source.PositionX, source.PositionY, source.EventID)
 	if err != nil {
 		return domain.InputSource{}, fmt.Errorf("create input source: %w", err)
 	}
@@ -703,8 +741,8 @@ func CreateInputSource(db *sql.DB, source domain.InputSource) (domain.InputSourc
 }
 
 func UpdateInputSource(db *sql.DB, id int64, source domain.InputSource) (domain.InputSource, error) {
-	_, err := db.Exec(`UPDATE input_sources SET name = ?, kind = ?, mic_item_id = ?, stand_item_id = ?, phantom_power = ?, connector_type = ?, width = ?, position_x = ?, position_y = ? WHERE id = ?`,
-		source.Name, source.Kind, nullInt64(source.MicItemID), nullInt64(source.StandItemID), boolToInt(source.PhantomPower), source.ConnectorType, source.Width, source.PositionX, source.PositionY, id)
+	_, err := db.Exec(`UPDATE input_sources SET name = ?, kind = ?, mic_item_id = ?, stand_item_id = ?, phantom_power = ?, connector_type = ?, width = ?, jacks = ?, position_x = ?, position_y = ? WHERE id = ?`,
+		source.Name, source.Kind, nullInt64(source.MicItemID), nullInt64(source.StandItemID), boolToInt(source.PhantomPower), source.ConnectorType, source.Width, sourceJacks(source), source.PositionX, source.PositionY, id)
 	if err != nil {
 		return domain.InputSource{}, fmt.Errorf("update input source: %w", err)
 	}
@@ -760,7 +798,7 @@ func DeleteInputSource(db *sql.DB, id int64) error {
 		return fmt.Errorf("delete input source: %w", err)
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`DELETE FROM input_cables WHERE from_kind = 'source' AND from_id = ?`, id); err != nil {
+	if _, err := tx.Exec(deleteCableGroupsWhere("input_cables", "from_kind = 'source' AND from_id = ?"), id, id); err != nil {
 		return fmt.Errorf("clear input source cables: %w", err)
 	}
 	if err := clearStagePlotLinksTo(tx, "input_source", id); err != nil {
@@ -772,11 +810,20 @@ func DeleteInputSource(db *sql.DB, id int64) error {
 	return tx.Commit()
 }
 
+// sourceJacks is the stored jack count: 2 unless a stereo source is one
+// stereo jack, so a client that never sends the field keeps today's two.
+func sourceJacks(source domain.InputSource) int {
+	if source.Width == "stereo" && source.Jacks == 1 {
+		return 1
+	}
+	return 2
+}
+
 func scanInputSource(row scanner) (domain.InputSource, error) {
 	var item domain.InputSource
 	var micItemID, standItemID sql.NullInt64
 	var phantom int
-	if err := row.Scan(&item.ID, &item.EventID, &item.Name, &item.Kind, &micItemID, &standItemID, &phantom, &item.ConnectorType, &item.Width, &item.PositionX, &item.PositionY); err != nil {
+	if err := row.Scan(&item.ID, &item.EventID, &item.Name, &item.Kind, &micItemID, &standItemID, &phantom, &item.ConnectorType, &item.Width, &item.Jacks, &item.PositionX, &item.PositionY); err != nil {
 		return domain.InputSource{}, fmt.Errorf("scan input source: %w", err)
 	}
 	item.MicItemID = int64PtrFromNull(micItemID)
@@ -785,7 +832,7 @@ func scanInputSource(row scanner) (domain.InputSource, error) {
 	return item, nil
 }
 
-const inputDeviceColumns = `id, event_id, name, inventory_item_id, owned_item_id, input_port_count, COALESCE(input_connector_type, ''), output_port_count, COALESCE(output_connector_type, ''), position_x, position_y`
+const inputDeviceColumns = `id, event_id, name, inventory_item_id, owned_item_id, input_port_count, COALESCE(input_connector_type, ''), output_port_count, COALESCE(output_connector_type, ''), link_port_count, COALESCE(link_connector_type, ''), profile, position_x, position_y`
 
 func ListInputDevices(db *sql.DB, eventID int64) ([]domain.InputDevice, error) {
 	rows, err := db.Query(`SELECT `+inputDeviceColumns+` FROM input_devices WHERE event_id = ? ORDER BY id ASC`, eventID)
@@ -810,9 +857,15 @@ func GetInputDevice(db *sql.DB, id int64) (domain.InputDevice, error) {
 }
 
 func CreateInputDevice(db *sql.DB, device domain.InputDevice) (domain.InputDevice, error) {
-	result, err := db.Exec(`INSERT INTO input_devices (event_id, name, inventory_item_id, owned_item_id, input_port_count, input_connector_type, output_port_count, output_connector_type, position_x, position_y) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	applyInputDeviceProfile(&device)
+	profile, err := profileValue(device.Profile)
+	if err != nil {
+		return domain.InputDevice{}, err
+	}
+	result, err := db.Exec(`INSERT INTO input_devices (event_id, name, inventory_item_id, owned_item_id, input_port_count, input_connector_type, output_port_count, output_connector_type, link_port_count, link_connector_type, profile, position_x, position_y) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		device.EventID, device.Name, nullInt64(device.InventoryItemID), nullInt64(device.OwnedItemID),
 		device.InputPortCount, nullString(device.InputConnectorType), device.OutputPortCount, nullString(device.OutputConnectorType),
+		device.LinkPortCount, nullString(device.LinkConnectorType), profile,
 		device.PositionX, device.PositionY)
 	if err != nil {
 		return domain.InputDevice{}, fmt.Errorf("create input device: %w", err)
@@ -822,9 +875,15 @@ func CreateInputDevice(db *sql.DB, device domain.InputDevice) (domain.InputDevic
 }
 
 func UpdateInputDevice(db *sql.DB, id int64, device domain.InputDevice) (domain.InputDevice, error) {
-	_, err := db.Exec(`UPDATE input_devices SET name = ?, inventory_item_id = ?, owned_item_id = ?, input_port_count = ?, input_connector_type = ?, output_port_count = ?, output_connector_type = ?, position_x = ?, position_y = ? WHERE id = ?`,
+	applyInputDeviceProfile(&device)
+	profile, err := profileValue(device.Profile)
+	if err != nil {
+		return domain.InputDevice{}, err
+	}
+	_, err = db.Exec(`UPDATE input_devices SET name = ?, inventory_item_id = ?, owned_item_id = ?, input_port_count = ?, input_connector_type = ?, output_port_count = ?, output_connector_type = ?, link_port_count = ?, link_connector_type = ?, profile = ?, position_x = ?, position_y = ? WHERE id = ?`,
 		device.Name, nullInt64(device.InventoryItemID), nullInt64(device.OwnedItemID),
 		device.InputPortCount, nullString(device.InputConnectorType), device.OutputPortCount, nullString(device.OutputConnectorType),
+		device.LinkPortCount, nullString(device.LinkConnectorType), profile,
 		device.PositionX, device.PositionY, id)
 	if err != nil {
 		return domain.InputDevice{}, fmt.Errorf("update input device: %w", err)
@@ -841,7 +900,7 @@ func DeleteInputDevice(db *sql.DB, id int64) error {
 		return fmt.Errorf("delete input device: %w", err)
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`DELETE FROM input_cables WHERE (from_kind = 'device' AND from_id = ?) OR (to_kind = 'device' AND to_id = ?)`, id, id); err != nil {
+	if _, err := tx.Exec(deleteCableGroupsWhere("input_cables", "(from_kind = 'device' AND from_id = ?) OR (from_kind = 'device_link' AND from_id = ?) OR (to_kind = 'device' AND to_id = ?)"), id, id, id, id, id, id); err != nil {
 		return fmt.Errorf("clear input device cables: %w", err)
 	}
 	if err := clearHiddenPortsOf(tx, domain.GraphInput, "device", id); err != nil {
@@ -859,17 +918,25 @@ func DeleteInputDevice(db *sql.DB, id int64) error {
 func scanInputDevice(row scanner) (domain.InputDevice, error) {
 	var item domain.InputDevice
 	var invID, ownedID sql.NullInt64
+	var profile sql.NullString
 	if err := row.Scan(&item.ID, &item.EventID, &item.Name, &invID, &ownedID,
 		&item.InputPortCount, &item.InputConnectorType, &item.OutputPortCount, &item.OutputConnectorType,
+		&item.LinkPortCount, &item.LinkConnectorType, &profile,
 		&item.PositionX, &item.PositionY); err != nil {
 		return domain.InputDevice{}, fmt.Errorf("scan input device: %w", err)
 	}
 	item.InventoryItemID = int64PtrFromNull(invID)
 	item.OwnedItemID = int64PtrFromNull(ownedID)
+	p, err := scanProfile(profile)
+	if err != nil {
+		return domain.InputDevice{}, err
+	}
+	item.Profile = p
+	ensureInputDeviceProfile(&item)
 	return item, nil
 }
 
-const inputCableColumns = `id, event_id, from_kind, from_id, from_port, to_kind, to_id, to_port, cable_item_id`
+const inputCableColumns = `id, event_id, from_kind, from_id, from_port, to_kind, to_id, to_port, cable_item_id, pair_id, COALESCE(shape, '')`
 
 func ListInputCables(db *sql.DB, eventID int64) ([]domain.InputCable, error) {
 	rows, err := db.Query(`SELECT `+inputCableColumns+` FROM input_cables WHERE event_id = ? ORDER BY id ASC`, eventID)
@@ -919,7 +986,8 @@ func CreateInputCable(db *sql.DB, cable domain.InputCable) (domain.InputCable, e
 // api.md), since ports are 1:1 and there's nothing meaningful to "move"
 // partially.
 func UpdateInputCable(db *sql.DB, id int64, cableItemID *int64) (domain.InputCable, error) {
-	_, err := db.Exec(`UPDATE input_cables SET cable_item_id = ? WHERE id = ?`, nullInt64(cableItemID), id)
+	// A stereo cable or a Y is one cable: its item is changed on every row.
+	_, err := db.Exec(`UPDATE input_cables SET cable_item_id = ? WHERE id IN (`+cableGroupIDs("input_cables")+`)`, nullInt64(cableItemID), id, id)
 	if err != nil {
 		return domain.InputCable{}, fmt.Errorf("update input cable: %w", err)
 	}
@@ -927,7 +995,8 @@ func UpdateInputCable(db *sql.DB, id int64, cableItemID *int64) (domain.InputCab
 }
 
 func DeleteInputCable(db *sql.DB, id int64) error {
-	_, err := db.Exec(`DELETE FROM input_cables WHERE id = ?`, id)
+	// Deleting any side or leg of a stereo cable or a Y deletes all of it.
+	_, err := db.Exec(`DELETE FROM input_cables WHERE id IN (`+cableGroupIDs("input_cables")+`)`, id, id)
 	if err != nil {
 		return fmt.Errorf("delete input cable: %w", err)
 	}
@@ -936,11 +1005,12 @@ func DeleteInputCable(db *sql.DB, id int64) error {
 
 func scanInputCable(row scanner) (domain.InputCable, error) {
 	var item domain.InputCable
-	var cableItemID sql.NullInt64
-	if err := row.Scan(&item.ID, &item.EventID, &item.FromKind, &item.FromID, &item.FromPort, &item.ToKind, &item.ToID, &item.ToPort, &cableItemID); err != nil {
+	var cableItemID, pairID sql.NullInt64
+	if err := row.Scan(&item.ID, &item.EventID, &item.FromKind, &item.FromID, &item.FromPort, &item.ToKind, &item.ToID, &item.ToPort, &cableItemID, &pairID, &item.Shape); err != nil {
 		return domain.InputCable{}, fmt.Errorf("scan input cable: %w", err)
 	}
 	item.CableItemID = int64PtrFromNull(cableItemID)
+	item.PairID = int64PtrFromNull(pairID)
 	return item, nil
 }
 
@@ -974,6 +1044,16 @@ func InputDevicePortCounts(db *sql.DB, id int64) (inputCount, outputCount int, e
 		return 0, 0, fmt.Errorf("input device port counts: %w", err)
 	}
 	return inputCount, outputCount, nil
+}
+
+// InputDeviceLinkPortCount is a device's link (thru) port count on the input
+// graph, for port-bounds validation of a device_link cable.
+func InputDeviceLinkPortCount(db *sql.DB, id int64) (int, error) {
+	var count int
+	if err := db.QueryRow(`SELECT link_port_count FROM input_devices WHERE id = ?`, id).Scan(&count); err != nil {
+		return 0, fmt.Errorf("input device link port count: %w", err)
+	}
+	return count, nil
 }
 
 // InputSourceWidth returns a source's width, backing InputSourcePortCount
@@ -1092,4 +1172,153 @@ func stripPoolOrChannel(pool string) string {
 		return domain.PoolChannel
 	}
 	return pool
+}
+
+// cableGroupIDs selects the ids of a cable's whole group: the row itself
+// and every row sharing its pair_id. Takes the row's id twice.
+func cableGroupIDs(table string) string {
+	return `SELECT id FROM ` + table + ` WHERE id = ? OR (pair_id IS NOT NULL AND pair_id = (SELECT pair_id FROM ` + table + ` WHERE id = ?))`
+}
+
+// CreateOutputCableGroup stores a stereo cable or a Y cable: one row per
+// leg, in one transaction, every row carrying the first row's id as its
+// pair_id and the same item. A Y may be stored with one leg.
+func CreateOutputCableGroup(db *sql.DB, shape string, legs []domain.OutputCable) ([]domain.OutputCable, error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return nil, fmt.Errorf("create output cable group: %w", err)
+	}
+	defer tx.Rollback()
+	var pairID int64
+	ids := make([]int64, 0, len(legs))
+	for i, leg := range legs {
+		var pair sql.NullInt64
+		if i > 0 {
+			pair = sql.NullInt64{Int64: pairID, Valid: true}
+		}
+		result, err := tx.Exec(`INSERT INTO output_cables (event_id, from_kind, from_id, from_port, to_kind, to_id, to_port, cable_item_id, pair_id, shape) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			leg.EventID, leg.FromKind, leg.FromID, leg.FromPort, leg.ToKind, leg.ToID, leg.ToPort, nullInt64(leg.CableItemID), pair, shape)
+		if err != nil {
+			return nil, fmt.Errorf("create output cable group: %w", err)
+		}
+		id, _ := result.LastInsertId()
+		if i == 0 {
+			pairID = id
+			if _, err := tx.Exec(`UPDATE output_cables SET pair_id = ? WHERE id = ?`, id, id); err != nil {
+				return nil, fmt.Errorf("create output cable group: %w", err)
+			}
+		}
+		ids = append(ids, id)
+		if err := showCabledPorts(tx, domain.GraphOutput, leg.FromKind, leg.FromID, leg.FromPort, leg.ToKind, leg.ToID, leg.ToPort); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("create output cable group: %w", err)
+	}
+	out := make([]domain.OutputCable, 0, len(ids))
+	for _, id := range ids {
+		c, err := GetOutputCable(db, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+// CreateInputCableGroup is CreateOutputCableGroup on the input graph.
+func CreateInputCableGroup(db *sql.DB, shape string, legs []domain.InputCable) ([]domain.InputCable, error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return nil, fmt.Errorf("create input cable group: %w", err)
+	}
+	defer tx.Rollback()
+	var pairID int64
+	ids := make([]int64, 0, len(legs))
+	for i, leg := range legs {
+		var pair sql.NullInt64
+		if i > 0 {
+			pair = sql.NullInt64{Int64: pairID, Valid: true}
+		}
+		result, err := tx.Exec(`INSERT INTO input_cables (event_id, from_kind, from_id, from_port, to_kind, to_id, to_port, cable_item_id, pair_id, shape) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			leg.EventID, leg.FromKind, leg.FromID, leg.FromPort, leg.ToKind, leg.ToID, leg.ToPort, nullInt64(leg.CableItemID), pair, shape)
+		if err != nil {
+			return nil, fmt.Errorf("create input cable group: %w", err)
+		}
+		id, _ := result.LastInsertId()
+		if i == 0 {
+			pairID = id
+			if _, err := tx.Exec(`UPDATE input_cables SET pair_id = ? WHERE id = ?`, id, id); err != nil {
+				return nil, fmt.Errorf("create input cable group: %w", err)
+			}
+		}
+		ids = append(ids, id)
+		if err := showCabledPorts(tx, domain.GraphInput, leg.FromKind, leg.FromID, leg.FromPort, leg.ToKind, leg.ToID, leg.ToPort); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("create input cable group: %w", err)
+	}
+	out := make([]domain.InputCable, 0, len(ids))
+	for _, id := range ids {
+		c, err := GetInputCable(db, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+// AddOutputCableLeg lands a half-landed Y's second leg, joining its group.
+func AddOutputCableLeg(db *sql.DB, pairID int64, leg domain.OutputCable) (domain.OutputCable, error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return domain.OutputCable{}, fmt.Errorf("land output cable leg: %w", err)
+	}
+	defer tx.Rollback()
+	result, err := tx.Exec(`INSERT INTO output_cables (event_id, from_kind, from_id, from_port, to_kind, to_id, to_port, cable_item_id, pair_id, shape) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'y')`,
+		leg.EventID, leg.FromKind, leg.FromID, leg.FromPort, leg.ToKind, leg.ToID, leg.ToPort, nullInt64(leg.CableItemID), pairID)
+	if err != nil {
+		return domain.OutputCable{}, fmt.Errorf("land output cable leg: %w", err)
+	}
+	if err := showCabledPorts(tx, domain.GraphOutput, leg.FromKind, leg.FromID, leg.FromPort, leg.ToKind, leg.ToID, leg.ToPort); err != nil {
+		return domain.OutputCable{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return domain.OutputCable{}, fmt.Errorf("land output cable leg: %w", err)
+	}
+	id, _ := result.LastInsertId()
+	return GetOutputCable(db, id)
+}
+
+// AddInputCableLeg is AddOutputCableLeg on the input graph.
+func AddInputCableLeg(db *sql.DB, pairID int64, leg domain.InputCable) (domain.InputCable, error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return domain.InputCable{}, fmt.Errorf("land input cable leg: %w", err)
+	}
+	defer tx.Rollback()
+	result, err := tx.Exec(`INSERT INTO input_cables (event_id, from_kind, from_id, from_port, to_kind, to_id, to_port, cable_item_id, pair_id, shape) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'y')`,
+		leg.EventID, leg.FromKind, leg.FromID, leg.FromPort, leg.ToKind, leg.ToID, leg.ToPort, nullInt64(leg.CableItemID), pairID)
+	if err != nil {
+		return domain.InputCable{}, fmt.Errorf("land input cable leg: %w", err)
+	}
+	if err := showCabledPorts(tx, domain.GraphInput, leg.FromKind, leg.FromID, leg.FromPort, leg.ToKind, leg.ToID, leg.ToPort); err != nil {
+		return domain.InputCable{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return domain.InputCable{}, fmt.Errorf("land input cable leg: %w", err)
+	}
+	id, _ := result.LastInsertId()
+	return GetInputCable(db, id)
+}
+
+// deleteCableGroupsWhere deletes the cables matching cond and the rest of
+// any stereo cable or Y they belong to, so removing a box never leaves half
+// a cable behind. The caller passes cond's arguments twice.
+func deleteCableGroupsWhere(table, cond string) string {
+	return `DELETE FROM ` + table + ` WHERE (` + cond + `) OR pair_id IN (SELECT pair_id FROM ` + table + ` WHERE pair_id IS NOT NULL AND (` + cond + `))`
 }

@@ -311,19 +311,24 @@ func TestStereoChannelHasTwoIndependentPorts(t *testing.T) {
 	}
 	sourceR := decodeJSON[domain.InputSource](t, raw)
 
+	// One side of a stereo channel alone is refused (device-jacks): its two
+	// ports are one channel, landed together as a Y.
 	status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
 		"from_kind": "source", "from_id": sourceL.ID, "from_port": 0,
 		"to_kind": "channel", "to_id": channel.ID, "to_port": 0,
 	})
-	if status != http.StatusCreated {
-		t.Fatalf("POST cable into channel port 0: status %d body %s", status, raw)
+	if status != http.StatusConflict {
+		t.Fatalf("POST one side into a stereo channel: status %d body %s", status, raw)
 	}
-	status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
-		"from_kind": "source", "from_id": sourceR.ID, "from_port": 0,
-		"to_kind": "channel", "to_id": channel.ID, "to_port": 1,
+	status, raw = doJSON(t, http.MethodPost, cablesURL+"/group", map[string]any{
+		"shape": "y",
+		"legs": []map[string]any{
+			{"from_kind": "source", "from_id": sourceL.ID, "from_port": 0, "to_kind": "channel", "to_id": channel.ID, "to_port": 0},
+			{"from_kind": "source", "from_id": sourceR.ID, "from_port": 0, "to_kind": "channel", "to_id": channel.ID, "to_port": 1},
+		},
 	})
 	if status != http.StatusCreated {
-		t.Fatalf("POST cable into stereo channel port 1: status %d body %s", status, raw)
+		t.Fatalf("POST Y into the stereo channel's two ports: status %d body %s", status, raw)
 	}
 
 	// Port 2 is out of bounds for a stereo (2-port) channel.
