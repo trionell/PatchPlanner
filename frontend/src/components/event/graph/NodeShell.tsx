@@ -8,6 +8,7 @@ import {
   NODE_BORDER_SELECTED,
   NODE_CHROME,
   NODE_FOOTER,
+  NODE_FOOTER_TEXT,
   NODE_HEADER,
 } from './tokens'
 
@@ -30,6 +31,7 @@ export function NodeShell({
   badge,
   footer,
   footerAlarm,
+  hidden,
   dimmed,
   selected,
   desk,
@@ -46,6 +48,8 @@ export function NodeShell({
   footer?: ReactNode
   /** The footer states a capacity the patch has outgrown. */
   footerAlarm?: boolean
+  /** Jacks the planner has hidden. The footer says how many, and choosing it selects the box. */
+  hidden?: { count: number; all: boolean }
   /** Search is active and this box doesn't match — still drawn, just quiet. */
   dimmed?: boolean
   selected?: boolean
@@ -80,8 +84,13 @@ export function NodeShell({
           </button>
         )}
       </div>
-      <div className={NODE_BODY}>{children}</div>
+      {!hidden?.all && <div className={NODE_BODY}>{children}</div>}
       {footer && <div className={`${NODE_FOOTER} ${footerAlarm ? 'text-red-400' : ''}`}>{footer}</div>}
+      {hidden && (
+        <button type="button" onClick={onSelect} className={`block w-full text-left hover:text-zinc-300 ${hidden.all ? NODE_FOOTER_TEXT : NODE_FOOTER}`}>
+          {hidden.all ? `All ${hidden.count} hidden` : `${hidden.count} hidden`}
+        </button>
+      )}
     </div>
   )
 }

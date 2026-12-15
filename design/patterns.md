@@ -719,7 +719,7 @@ withholding is not a restriction the phone accepts; it is what makes the pan goo
 Everything drawn stays exactly as it is drawn: 7 px ports, 18 px port rows, derived
 cable colours, the dashed network hop. Nothing is re-sized for the phone, because
 nothing on the canvas is a target except the node (P9, *drawing is not targeting*).
-Ports are never truncated, here least of all.
+The phone hides nothing the desk shows.
 
 The **lane bands are gone**, at both reaches. They were three tinted regions named
 *Stage / Rig / Console*, computed from the canvas width — and a band saying *Rig* is

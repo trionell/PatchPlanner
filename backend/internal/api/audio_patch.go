@@ -36,6 +36,8 @@ type audioPatchResponse struct {
 	// between their ports — membership, Fed by, record and playback.
 	Mixes  []domain.DeskMix   `json:"mixes"`
 	Routes []domain.DeskRoute `json:"routes"`
+	// HiddenPorts are the jacks hidden on the two flow graphs (Slice 52).
+	HiddenPorts []domain.HiddenPort `json:"hidden_ports"`
 }
 
 func (h AudioPatchHandler) Register(r chi.Router) {
@@ -77,6 +79,8 @@ func (h AudioPatchHandler) Register(r chi.Router) {
 	r.Post("/output-cables", h.createOutputCable)
 	r.Patch("/output-cables/{cableID}", h.updateOutputCable)
 	r.Delete("/output-cables/{cableID}", h.deleteOutputCable)
+	// Jacks hidden on a flow graph (Slice 52)
+	r.Post("/hidden-ports", h.setHiddenPorts)
 	// Consoles (the desks themselves — Slice 23; each carries its own canvas
 	// position, replacing the old /output-mixer-position route)
 	h.RegisterConsoles(r)
@@ -183,8 +187,14 @@ func (h AudioPatchHandler) getAudioPatch(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	hiddenPorts, err := dbstore.ListHiddenPorts(h.DB, eventID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	writeJSON(w, http.StatusOK, audioPatchResponse{
-		Stageboxes: stageboxes, StageMultis: stageMultis, Mixes: mixes, Routes: routes,
+		HiddenPorts: hiddenPorts,
+		Stageboxes:  stageboxes, StageMultis: stageMultis, Mixes: mixes, Routes: routes,
 		InputSources: inputSources, InputChannels: inputChannels, InputDevices: inputDevices, InputCables: inputCables,
 		Outputs:       outputs,
 		OutputDevices: outputDevices, OutputCables: outputCables, Consoles: consoles,

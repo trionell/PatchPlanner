@@ -157,12 +157,14 @@ func drawFlowNode(pdf *fpdf.Fpdf, tr func(string) string, box NodeBox, offsetX, 
 		rowY := y + header + float64(box.Node.rowOf(index))*rowHeight
 		if index < len(box.Node.Inputs) {
 			port := box.Node.Inputs[index]
+			drawGap(pdf, x+3*shrink, x+box.W/2, rowY, port)
 			drawJack(pdf, x+1.4*shrink, rowY+rowHeight/2, port, shrink)
 			pdf.SetXY(x+2.6*shrink, rowY)
 			pdf.CellFormat(labelWidth, rowHeight, tr(truncatePDF(pdf, port.Label, labelWidth)), "", 0, "L", false, 0, "")
 		}
 		if index < len(box.Node.Outputs) {
 			port := box.Node.Outputs[index]
+			drawGap(pdf, x+box.W/2, x+box.W-3*shrink, rowY, port)
 			drawJack(pdf, x+box.W-1.4*shrink, rowY+rowHeight/2, port, shrink)
 			pdf.SetXY(x+box.W-2.6*shrink-labelWidth, rowY)
 			pdf.CellFormat(labelWidth, rowHeight, tr(truncatePDF(pdf, port.Label, labelWidth)), "", 0, "R", false, 0, "")
@@ -182,6 +184,18 @@ func drawFlowNode(pdf *fpdf.Fpdf, tr func(string) string, box NodeBox, offsetX, 
 		pdf.SetTextColor(17, 17, 17)
 		pdf.SetDrawColor(17, 17, 17)
 	}
+}
+
+// drawGap rules a line over a row whose neighbour above is hidden, one half of
+// the box at a time, because a device's two sides hide on their own.
+func drawGap(pdf *fpdf.Fpdf, from, to, y float64, port FlowPort) {
+	if !port.Gap {
+		return
+	}
+	pdf.SetLineWidth(boxLineWidth)
+	pdf.SetDrawColor(110, 110, 110)
+	pdf.Line(from, y, to, y)
+	pdf.SetDrawColor(17, 17, 17)
 }
 
 // drawJack marks one jack: filled when a cable reaches it, hollow when nothing

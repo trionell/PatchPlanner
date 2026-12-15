@@ -1,6 +1,6 @@
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { PortDot, type GraphPort } from './PortDot'
-import { PORT_ROW, PORT_ROW_TEXT } from './tokens'
+import { PORT_GAP, PORT_GAP_COLUMN, PORT_ROW, PORT_ROW_TEXT } from './tokens'
 
 /** Everything a row needs to draw a port, supplied by whichever canvas owns it. */
 export interface PortWiring {
@@ -49,6 +49,7 @@ export function PortRow({
   align,
   dimmed,
   selected,
+  gap,
   onSelect,
 }: {
   port: GraphPort
@@ -58,6 +59,8 @@ export function PortRow({
   dimmed?: boolean
   /** This row's subject is what the inspector is showing. */
   selected?: boolean
+  /** Hidden jacks are missing just above this one. */
+  gap?: boolean
   /** Given: the label becomes clickable. Absent: the label is inert text. */
   onSelect?: () => void
 }) {
@@ -67,7 +70,7 @@ export function PortRow({
     <div
       className={`${PORT_ROW} transition-opacity ${align === 'right' ? 'flex-row-reverse text-right' : ''} ${color ? '' : PORT_ROW_TEXT} ${
         dimmed ? 'opacity-30' : ''
-      } ${selected ? 'bg-amber-500/10' : ''}`}
+      } ${selected ? 'bg-amber-500/10' : ''} ${gap ? PORT_GAP_COLUMN : ''}`}
       style={color ? { color } : undefined}
     >
       <Dot port={port} wiring={wiring} />
@@ -101,6 +104,7 @@ export function SplitPortRow({
   wiring,
   dimmed,
   over,
+  gap,
 }: {
   inPort: GraphPort
   outPort: GraphPort
@@ -110,13 +114,15 @@ export function SplitPortRow({
   dimmed?: boolean
   /** A jack past its desk's count, kept from before a model switch (B2): red, with the word. */
   over?: boolean
+  /** Hidden jacks are missing just above this one. */
+  gap?: boolean
 }) {
   // The two sides of one jack carry the same run, so either side's colour is the
   // jack's colour; the in side is the one that is always present.
   const color = wiring.colorOf(inPort) ?? wiring.colorOf(outPort)
   return (
     <div
-      className={`${PORT_ROW} justify-between transition-opacity ${color ? '' : PORT_ROW_TEXT} ${dimmed ? 'opacity-30' : ''}`}
+      className={`${PORT_ROW} justify-between transition-opacity ${color ? '' : PORT_ROW_TEXT} ${dimmed ? 'opacity-30' : ''} ${gap ? PORT_GAP : ''}`}
       style={color ? { color } : undefined}
     >
       <span className="flex min-w-0 items-center gap-1.5">

@@ -44,6 +44,8 @@ type FlowPort struct {
 	// Color is the derived channel/output strip colour, empty when the port
 	// derives none. Never carries meaning on its own.
 	Color string
+	// Gap is whether hidden jacks are missing just above this one.
+	Gap bool
 }
 
 // FlowNode is one box on a drawn graph.
@@ -63,6 +65,8 @@ type FlowNode struct {
 	Outputs []FlowPort
 	// Footer states the box's capacity, e.g. "32 in / 24 out - 8 used".
 	Footer string
+	// Hidden is how many of the box's jacks the planner has hidden.
+	Hidden int
 	// Run, when set, opens a second run of rows at jack RunStart under a heading
 	// row: the desk rail's aux strips (components.md §2, a node's runs). The
 	// heading takes one row, so every jack from RunStart on sits a row lower.
@@ -132,7 +136,7 @@ func (g FlowGraph) IsEmpty() bool {
 		return false
 	}
 	for _, node := range g.Nodes {
-		if len(node.Inputs) > 0 || len(node.Outputs) > 0 {
+		if len(node.Inputs) > 0 || len(node.Outputs) > 0 || node.Hidden > 0 {
 			return false
 		}
 	}
@@ -185,6 +189,7 @@ type audioGraphData struct {
 	// mixes are every desk's mixes, DCAs and mute groups (Slice 48); a
 	// channel's MixIDs index into them.
 	mixes     []domain.DeskMix
+	hidden    []domain.HiddenPort
 	itemLabel map[int64]string
 }
 
@@ -226,6 +231,10 @@ func loadAudioGraphData(database *sql.DB, eventID int64, inventoryID int64) (aud
 		return data, fmt.Errorf("list output cables: %w", err)
 	}
 	if data.mixes, err = db.ListDeskMixes(database, eventID); err != nil {
+		return data, err
+	}
+
+	if data.hidden, err = db.ListHiddenPorts(database, eventID); err != nil {
 		return data, err
 	}
 
@@ -432,7 +441,7 @@ func buildInputGraph(data audioGraphData) FlowGraph {
 
 	graph.Nodes = append(graph.Nodes, passThroughNodes(data, patched, colors, true)...)
 	graph.Edges = inputEdges(data, colors)
-	return graph
+	return hidePorts(graph, data.hidden, domain.GraphInput, nil)
 }
 
 // buildOutputGraph assembles the output signal-flow graph. Its node set is the
@@ -575,7 +584,7 @@ func buildOutputGraph(data audioGraphData) FlowGraph {
 	}
 
 	graph.Edges = outputEdges(data, colors)
-	return graph
+	return hidePorts(graph, data.hidden, domain.GraphOutput, data.outDevices)
 }
 
 // passThroughNodes builds the boxes signal passes through — stageboxes, stage
