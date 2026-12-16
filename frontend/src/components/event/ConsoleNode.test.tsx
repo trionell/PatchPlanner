@@ -20,7 +20,7 @@ function render(channels: InputChannel[], search = ''): string {
       model={X32}
       channels={channels}
       cables={[]}
-      pendingPort={null}
+      pendingPort={() => false}
       onPortClick={() => {}}
       onPortPointerDown={() => {}}
       registerPort={() => () => {}}

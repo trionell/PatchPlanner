@@ -39,11 +39,11 @@
 - [x] 5.2 Mount it in the InventorySheet and OwnedGearManager row editors (notice slot); Jacks column on the catalog sheet; read-only for viewers
 - [x] 5.3 Phone item edit sheet opened from `MobileInventoryDetail` rows, with the routing list form; tests
 - [x] 5.4 Rig drawer: pickers filter by kind; placing copies the profile; DeviceSection/StageboxSection edit with the profile editor instead of counts; "differs from catalog" pill (none without an item profile), differences note, Reset and stranding edits via ConfirmDialog listing cables
-- [ ] 5.5 `graph/JackRow` (ringed dot, L/R tag) and the device inside (dashes, routed layout) in both canvases' Device/Stagebox/Sources nodes; one row per connector on the Sources rail
-- [ ] 5.6 Both canvases use `cableGesture`: stereo pair, Y leg-by-leg with status-line Leave/Cancel and Esc, refusal sentences from the server; draw pairs as one line, Ys with a fork, unlanded leg open ring, cableless Y dashed; Y picker lists Y-cable items first
-- [ ] 5.7 Gap footer and status line from `unwiredDevices`
-- [ ] 5.8 Source inspector: Jacks One | Two when stereo
-- [ ] 5.9 Inspectors and PortKeys key per jack; phone inspector lists jacks
+- [x] 5.5 `graph/JackRow` (ringed dot, L/R tag) and the device inside (dashes, routed layout) in both canvases' Device/Stagebox/Sources nodes; one row per connector on the Sources rail
+- [x] 5.6 Both canvases use `cableGesture`: stereo pair, Y leg-by-leg with status-line Leave/Cancel and Esc, refusal sentences from the server; draw pairs as one line, Ys with a fork, unlanded leg open ring, cableless Y dashed; Y picker lists Y-cable items first
+- [x] 5.7 Gap footer and status line from `unwiredDevices`
+- [x] 5.8 Source inspector: Jacks One | Two when stereo
+- [x] 5.9 Inspectors and PortKeys key per jack; phone inspector lists jacks
 
 ## 6. Design language
 

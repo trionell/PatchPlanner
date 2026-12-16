@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useIsMobile } from '../../../hooks/useIsMobile'
-import { hiddenSummary, portSpans, type PortBox, type PortGroup } from '../../../lib/hiddenPorts'
+import { hiddenSummary, jackKeys, portSpans, type PortBox, type PortGroup } from '../../../lib/hiddenPorts'
 import type { HiddenPort, PortChange, PortSide } from '../../../types'
 import { Button } from '../../ui/Button'
 import { Note } from './InspectorRail'
@@ -23,7 +23,8 @@ interface Sweep {
 
 /**
  * Which of a box's jacks its panel draws (components.md §3): a key a jack, in the
- * inspector of a stagebox, a stage multi, a device or a desk's own jack panel.
+ * inspector of a stagebox, a stage multi, a device or a desk's own jack panel. A
+ * stereo jack is one key for both its ports, numbered "5–6" (device-jacks).
  *
  * A patched jack's key is locked, so no cable can lose an end. A viewer gets the hidden
  * numbers as text and no control.
@@ -81,8 +82,12 @@ export function PortKeys({
     if (ports.length > 0) onChange({ graph: box.graph, kind: box.kind, ref_id: box.id, ports, hidden })
   }
   const unpatched = groups.flatMap((group) =>
-    Array.from({ length: group.count }, (_, port) => ({ side: group.side, port })).filter(({ port }) => !group.patched.has(port) && !group.hidden.has(port)),
+    jackKeys(group)
+      .filter((key) => !key.patched && !key.hidden)
+      .flatMap((key) => key.ports.map((port) => ({ side: group.side, port }))),
   )
+  /** The ports of the jack a key stands for, by its first port. */
+  const jackOf = (group: PortGroup, port: number) => group.jacks.find((ports) => ports.includes(port)) ?? [port]
   // Every mark the box has, also those past a count that was lowered: after *Show all*
   // nothing of it may come back hidden.
   const everyMark = marks.filter((mark) => mark.graph === box.graph && mark.kind === box.kind && mark.ref_id === box.id).map(({ side, port }) => ({ side, port }))
@@ -90,7 +95,7 @@ export function PortKeys({
   const startSweep = (group: PortGroup, port: number, event: ReactPointerEvent) => {
     swept.current = false
     // A finger dragging here scrolls the sheet.
-    if (isMobile || event.pointerType === 'touch' || event.button !== 0 || group.patched.has(port)) return
+    if (isMobile || event.pointerType === 'touch' || event.button !== 0 || jackOf(group, port).some((p) => group.patched.has(p))) return
     stopRef.current?.()
     const current: Sweep = { side: group.side, hidden: !group.hidden.has(port), ports: new Set([port]) }
     let x = event.clientX
@@ -117,7 +122,7 @@ export function PortKeys({
         const before = current.ports.size
         for (let step = 1; step <= steps; step++) {
           const over = portAt(x + ((move.clientX - x) * step) / steps, y + ((move.clientY - y) * step) / steps)
-          if (over !== undefined && !group.patched.has(over)) current.ports.add(over)
+          if (over !== undefined && !jackOf(group, over).some((p) => group.patched.has(p))) current.ports.add(over)
         }
         x = move.clientX
         y = move.clientY
@@ -132,7 +137,7 @@ export function PortKeys({
       (up) => {
         if (up.pointerId !== event.pointerId) return
         end()
-        if (swept.current) set([...current.ports].map((swiped) => ({ side: group.side, port: swiped })), current.hidden)
+        if (swept.current) set([...current.ports].flatMap((swiped) => jackOf(group, swiped).map((port) => ({ side: group.side, port }))), current.hidden)
       },
       options,
     )
@@ -152,21 +157,23 @@ export function PortKeys({
     )
   }
 
-  const toggle = (group: PortGroup, port: number) => {
+  const toggle = (group: PortGroup, index: number, key: { ports: number[]; hidden: boolean; patched: boolean }) => {
     if (swept.current) return
-    setTabStop((stops) => ({ ...stops, [group.side]: port }))
-    if (!group.patched.has(port)) set([{ side: group.side, port }], !group.hidden.has(port))
+    setTabStop((stops) => ({ ...stops, [group.side]: index }))
+    if (!key.patched) set(key.ports.map((port) => ({ side: group.side, port })), !key.hidden)
   }
 
   const across = isMobile ? ACROSS.hand : ACROSS.desk
-  const walk = (group: PortGroup, port: number, event: KeyboardEvent) => {
+  // Arrows walk the keys, so a stereo jack is one step.
+  const walk = (group: PortGroup, index: number, event: KeyboardEvent) => {
     const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: across, ArrowUp: -across }[event.key]
     if (step === undefined) return
     event.preventDefault()
-    const next = port + step
-    if (next < 0 || next >= group.count) return
+    const next = index + step
+    const keys = group.jacks
+    if (next < 0 || next >= keys.length) return
     setTabStop((stops) => ({ ...stops, [group.side]: next }))
-    rootRef.current?.querySelector<HTMLElement>(`[data-port-key-side="${group.side}"][data-port-number="${next}"]`)?.focus()
+    rootRef.current?.querySelector<HTMLElement>(`[data-port-key-side="${group.side}"][data-port-number="${keys[next][0]}"]`)?.focus()
   }
 
   const button = isMobile ? 'h-11 flex-1 text-sm' : 'h-7 px-2.5 text-xs'
@@ -186,14 +193,16 @@ export function PortKeys({
           <div className="flex items-baseline justify-between">
             <span className={MICRO_LABEL}>{HEADING[group.side]}</span>
             <span className={`font-mono text-zinc-500 ${small}`}>
-              {group.count - group.hidden.size} of {group.count} shown
+              {jackKeys(group).filter((key) => !key.hidden).length} of {group.jacks.length} shown
             </span>
           </div>
           <div role="group" aria-label={HEADING[group.side]} className={`grid select-none ${isMobile ? 'grid-cols-6 gap-1.5' : 'grid-cols-8 gap-[3px]'}`}>
-            {Array.from({ length: group.count }, (_, port) => {
-              const patched = group.patched.has(port)
-              const hidden = sweep?.side === group.side && sweep.ports.has(port) ? sweep.hidden : group.hidden.has(port)
-              const name = `${ONE[group.side]} ${port + 1}`
+            {jackKeys(group).map((key, index) => {
+              const port = key.ports[0]
+              const patched = key.patched
+              const hidden = sweep?.side === group.side && sweep.ports.has(port) ? sweep.hidden : key.hidden
+              const number = key.ports.length > 1 ? `${port + 1}–${key.ports[key.ports.length - 1] + 1}` : `${port + 1}`
+              const name = `${ONE[group.side]} ${number}`
               return (
                 <button
                   key={port}
@@ -203,15 +212,15 @@ export function PortKeys({
                   aria-disabled={patched || undefined}
                   aria-label={patched ? `${name}, patched, always shown` : name}
                   title={`${name}: ${patched ? 'patched, always shown' : hidden ? 'hidden' : 'shown'}`}
-                  tabIndex={port === Math.min(tabStop[group.side] ?? 0, group.count - 1) ? 0 : -1}
+                  tabIndex={index === Math.min(tabStop[group.side] ?? 0, group.jacks.length - 1) ? 0 : -1}
                   data-port-key-side={group.side}
                   data-port-number={port}
                   className={`${PORT_KEY} ${isMobile ? 'h-11 text-[13px]' : 'h-6 text-[10px]'} ${patched ? PORT_KEY_PATCHED : hidden ? PORT_KEY_HIDDEN : PORT_KEY_SHOWN}`}
                   onPointerDown={(event) => startSweep(group, port, event)}
-                  onClick={() => toggle(group, port)}
-                  onKeyDown={(event) => walk(group, port, event)}
+                  onClick={() => toggle(group, index, key)}
+                  onKeyDown={(event) => walk(group, index, event)}
                 >
-                  {port + 1}
+                  {number}
                   {patched && <PatchedDot color={colorOf(group.side, port)} />}
                 </button>
               )

@@ -135,6 +135,7 @@ export function FlowInspector({
         phantom_power: merged.phantom_power,
         connector_type: merged.connector_type,
         width: merged.width,
+        jacks: merged.jacks,
         position_x: merged.position_x,
         position_y: merged.position_y,
       },
@@ -238,6 +239,15 @@ export function FlowInspector({
                 <option value="stereo">Stereo</option>
               </Select>
             </Field>
+            {/* How a stereo source plugs in: one stereo jack, or an L and an R (device-jacks). */}
+            {source.width === 'stereo' && (
+              <Field label="Jacks">
+                <Select size={ctl} value={source.jacks === 1 ? '1' : '2'} disabled={readOnly} onChange={(event) => saveSource({ jacks: event.target.value === '1' ? 1 : 2 })}>
+                  <option value="1">One stereo jack</option>
+                  <option value="2">Two, L and R</option>
+                </Select>
+              </Field>
+            )}
 
             <Reaches source={source} channels={channels} devices={devices} stageboxes={stageboxes} stageMultis={stageMultis} consoles={consoles} cables={cables} itemLabelById={itemLabelById} />
             <Legend rows={INPUT_LEGEND} />
@@ -257,6 +267,7 @@ export function FlowInspector({
                       phantom_power: source.phantom_power,
                       connector_type: source.connector_type,
                       width: source.width,
+                      jacks: source.jacks,
                       position_x: source.position_x,
                       position_y: source.position_y + 24,
                     })

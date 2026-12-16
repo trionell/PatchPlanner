@@ -15,7 +15,7 @@ function panel(onMove?: () => void): string {
       y={0}
       sources={[source(5, 'Keys', 'stereo'), source(2, 'Kick')]}
       cables={[]}
-      pendingPort={null}
+      pendingPort={() => false}
       onPortClick={() => {}}
       onPortPointerDown={() => {}}
       registerPort={() => () => {}}

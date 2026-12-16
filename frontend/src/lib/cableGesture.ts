@@ -12,7 +12,9 @@
  *
  * A mono port meets a mono port with a plain cable. A stereo jack or a pair
  * meets a stereo jack with a stereo cable. A stereo end meets mono ports only
- * through a Y, landed leg by leg: L first, then R or "leave R not landed".
+ * through a Y, landed leg by leg: L first, then R or "leave R not landed" —
+ * except a stereo jack on the receiving side, which a mono output never feeds:
+ * the split runs from the stereo end outward, so mono into it needs a device.
  */
 
 export interface GestureEnd {
@@ -113,6 +115,15 @@ export function gestureStep(state: GestureState, event: GestureEvent): { state: 
     // Stereo meets mono: the only way is a Y, and this click is its L leg.
     const stereo = isStereo(from) ? from : end
     const left = isStereo(from) ? end : from
+    if (stereo.shape === 'jack' && stereo.direction === 'in') {
+      return {
+        state: IDLE,
+        effect: {
+          type: 'refuse',
+          message: `${left.label} is mono and ${stereo.label} is a stereo jack. A stereo jack takes a stereo cable from a stereo jack or a desk's stereo output; to feed it from mono, put a device between them.`,
+        },
+      }
+    }
     return { state: { mode: 'yPendingR', stereo, left } }
   }
 
@@ -146,8 +157,12 @@ export function gestureStatus(state: GestureState): string | undefined {
 export function gestureAccepts(state: GestureState, end: GestureEnd): boolean {
   if (state.mode === 'idle') return true
   if (state.mode === 'pending') {
-    if (end.direction === state.from.direction) return true
-    return !(state.from.shape === 'pair' && end.shape === 'pair')
+    const from = state.from
+    if (end.direction === from.direction) return true
+    if (from.shape === 'pair' && end.shape === 'pair') return false
+    // A mono output never lands on a receiving stereo jack, from either click order.
+    const monoIntoJack = (a: GestureEnd, b: GestureEnd) => a.shape === 'mono' && b.shape === 'jack' && b.direction === 'in'
+    return !monoIntoJack(from, end) && !monoIntoJack(end, from)
   }
   return end.direction === state.left.direction && !isStereo(end) && !sameEnd(end, state.left)
 }
