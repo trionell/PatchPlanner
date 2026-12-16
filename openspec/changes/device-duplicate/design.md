@@ -10,7 +10,8 @@ tables and refer to a device by id. Marks for hidden flow jacks (`hidden_flow_po
 **Goals:** a copy in one press, built entirely in the frontend from the row on screen.
 
 **Non-Goals:** copying cables or hidden-jack marks; copying several at once (a count field); a
-server-side duplicate endpoint; duplicating consoles, stageboxes or stage multis.
+server-side duplicate endpoint; duplicating consoles (their mixes, routing and channel assignments
+are other tables, and what a copy carries is the user's decision).
 
 ## Decisions
 
@@ -25,12 +26,19 @@ server-side duplicate endpoint; duplicating consoles, stageboxes or stage multis
 - **Position uses the add form's stagger** (`420 + (n % 3) * 220`, `60 + floor(n / 3) * 160`), not
   the original's position plus an offset. Ten copies of one device made with an offset would all land
   on the same spot.
-- **Names already sent are held in a ref until the list shows them.** `devices` only grows when
+- **Stageboxes and multis copy through their own mutation, not `create`.** Both sections' `create`
+  closes and clears the add form on success, so a copy made while it is open would wipe it.
+- **The copy builders list their fields one by one** rather than spreading the row without `id`. A
+  column added later then has to be thought about, rather than copied by default.
+- **A stagebox or multi copy takes the stagger on both canvases.** Each has an input-graph and an
+  output-graph position. A multi's index counts the stageboxes first, as its add form does.
+- **Names already sent are held in a ref until the list shows them** (`hooks/useCopyNames`, shared by
+  the three sections). `devices` only grows when
   the refetch after a create lands, so without this, quick presses would all send `IEM 2` to the
   same spot. The held names count as taken and move the stagger along. Found in review.
-- **What Duplicate sends is the pure `duplicateData(device, taken, index)`** in
-  `components/event/deviceCopy.ts`, beside `rowProfile`, which moved there with it. This way the
-  payload can be tested without a DOM.
+- **What Duplicate sends is pure: `duplicateData`, `duplicateStagebox`, `duplicateStageMulti`** in
+  `components/event/rigCopy.ts`, beside `rowProfile`, which moved there. This way the payloads can be
+  tested without a DOM.
 - **Naming is a pure function, `nextCopyName(name, taken)`, in `lib/utils.ts`,** tested on its own.
   It counts with BigInt, because a serial-number name runs past 2^53.
   `taken` is the names in the same list. It matches a trailing `\d+`, keeps its width with

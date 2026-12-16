@@ -9,7 +9,13 @@
 - [x] 2.2 On press, call `onCreate` with the row's item, counts, connectors, a cloned profile, the next copy name and the staggered position
 - [x] 2.3 Test in `DeviceSection.test.tsx`: Duplicate shown when editable and absent when read-only
 
-## 3. Close out
+## 3. Stageboxes and stage multis
+
+- [x] 3.5 Move the in-flight names into `hooks/useCopyNames`, shared by all three sections
+- [x] 3.6 `duplicateStagebox` and `duplicateStageMulti` in `rigCopy.ts`, with tests
+- [x] 3.7 Duplicate before Edit in `StageboxSection` and `StageMultiSection`, through a mutation of its own; render tests for shown and read-only
+
+## 4. Close out
 
 - [x] 3.1 Run the Gates (backend and frontend)
 - [x] 3.2 Independent review against the spec
