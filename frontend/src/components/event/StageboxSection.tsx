@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { createStagebox, deleteStagebox, updateStagebox, type StageboxPatch } from '../../api/audioPatch'
+import { useCopyNames } from '../../hooks/useCopyNames'
 import { useReferenceData } from '../../hooks/useReferenceData'
 import { canonicalProfile, profileCounts, profileDifferences, synthesizeProfile } from '../../lib/jacks'
 import { usedPorts } from '../../lib/patchCapacity'
@@ -15,6 +16,7 @@ import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
 import { Pill } from '../ui/SheetTable'
 import { ConnectorProfileEditor } from './ConnectorProfileEditor'
+import { duplicateStagebox } from './rigCopy'
 
 const CONNECTION_TYPES = ['analog', 'aes', 'dante', 'madi', 'ethersound', 'avb']
 
@@ -87,6 +89,13 @@ export function StageboxSection({ eventId, stageboxes, audioItems, ownedItems = 
       await invalidate()
     },
   })
+  // Its own mutation: `create` closes and clears the add form, which a copy must not touch.
+  const copy = useMutation({ mutationFn: (data: Omit<Stagebox, 'id'>) => createStagebox(eventId, data), onSuccess: invalidate })
+  const copyName = useCopyNames(stageboxes.map((box) => box.name))
+  const duplicate = (box: Stagebox) => {
+    const { name, ahead } = copyName(box.name)
+    copy.mutate(duplicateStagebox(box, name, stageboxes.length + ahead))
+  }
   const update = useMutation({
     mutationFn: ({ id, data, confirm }: { id: number; data: StageboxPatch; confirm?: boolean }) => updateStagebox(eventId, id, data, confirm),
     onSuccess: invalidate,
@@ -178,16 +187,21 @@ export function StageboxSection({ eventId, stageboxes, audioItems, ownedItems = 
               }
               actions={
                 !readOnly && (
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    onClick={() => {
-                      setJackDraft(null)
-                      setEditingId(editing ? null : box.id)
-                    }}
-                  >
-                    {editing ? 'Done' : 'Edit'}
-                  </Button>
+                  <>
+                    <Button size="xs" variant="ghost" onClick={() => duplicate(box)}>
+                      Duplicate
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      onClick={() => {
+                        setJackDraft(null)
+                        setEditingId(editing ? null : box.id)
+                      }}
+                    >
+                      {editing ? 'Done' : 'Edit'}
+                    </Button>
+                  </>
                 )
               }
             />
@@ -414,7 +428,7 @@ export function StageboxSection({ eventId, stageboxes, audioItems, ownedItems = 
 
       {(() => {
         // A stranding refusal is answered by its confirm, not printed.
-        const failure = create.error ?? (update.error && !isStrandingRefusal(update.error) ? update.error : null) ?? remove.error
+        const failure = create.error ?? copy.error ?? (update.error && !isStrandingRefusal(update.error) ? update.error : null) ?? remove.error
         return failure && <p className="text-xs text-red-400">{failure.message}</p>
       })()}
     </DrawerSection>
