@@ -109,6 +109,12 @@ tape colour happens to be red.
 This generalises: any indicator that could be confused with an interactive element
 must differ in shape, not only in colour.
 
+The converse holds too. **A stereo jack is still a circle**, because it is still one
+port you can patch: the same 7 px dot with a second 1 px ring 2 px outside it. The ring
+is on the connector, so it reads before any cable exists, in greyscale and on paper. It
+is never an `ST` tag, which adds text to a row that already has a name, and never a
+doubled line, which only appears once something is patched (device-jacks).
+
 **Violation:** a coloured dot that means a state rather than a port.
 
 ## P6 · A meaningful colour is derived, never typed

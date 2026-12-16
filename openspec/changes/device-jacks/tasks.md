@@ -47,7 +47,7 @@
 
 ## 6. Design language
 
-- [ ] 6.1 Amend `design/` as approved: ringed stereo jack (P5, tokens §3, components event/graph), stereo meets stereo + Y (patterns §4), device draws its inside + tokens §3 pitch exception, `›` hop suffix (components ChainCell), grid inside an open editor (patterns §2), a copy says it differs, phone routing list and item sheet (components §5); source rail one row per connector
+- [x] 6.1 Amend `design/` as approved: ringed stereo jack (P5, tokens §3, components event/graph), stereo meets stereo + Y (patterns §4), device draws its inside + tokens §3 pitch exception, `›` hop suffix (components ChainCell), grid inside an open editor (patterns §2), a copy says it differs, phone routing list and item sheet (components §5); source rail one row per connector
 
 ## 7. Verify and close
 
