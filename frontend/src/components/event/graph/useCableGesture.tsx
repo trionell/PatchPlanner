@@ -51,8 +51,14 @@ export function useCableGesture<P extends GesturePort>({
   onGroup,
   onLand,
   onRefuse,
+  refusal,
+  routing,
 }: {
   isPair: (port: P) => boolean
+  /** Whether a Y between these ends is the desk's routing rather than a cable, for the status line. */
+  routing?: (stereo: GestureEnd, left: GestureEnd) => boolean
+  /** Why two boxes are never joined at all (cableRules), checked before shapes. */
+  refusal?: (a: GestureEnd, b: GestureEnd) => string | undefined
   /** The name of the box a port is on, where its own label does not say. */
   boxName?: (port: P) => string | undefined
   /** Two mono ends: the canvas's own one-cable path, from the out side. */
@@ -95,6 +101,11 @@ export function useCableGesture<P extends GesturePort>({
         return
       }
       if (end.direction === landing.stereo.direction) return
+      const refused = refusal?.(landing.stereo, end)
+      if (refused) {
+        onRefuse(refused)
+        return
+      }
       const [a, aPort, b, bPort] =
         landing.stereo.direction === 'out' ? [landing.stereo, landing.stereo.ports[1], end, end.ports[0]] : [end, end.ports[0], landing.stereo, landing.stereo.ports[1]]
       onLand(landing.firstLegId, { from_kind: a.kind, from_id: a.id, from_port: aPort, to_kind: b.kind, to_id: b.id, to_port: bPort })
@@ -106,6 +117,18 @@ export function useCableGesture<P extends GesturePort>({
 
   function advance(from: GestureState, port: P): GestureState {
     const end = gestureEnd(port, isPair(port), boxName?.(port))
+    // The other end this click would join: the held one, or a Y's stereo end.
+    const held = from.mode === 'pending' ? from.from : from.mode === 'yPendingR' ? from.stereo : undefined
+    const refused = held && held.direction !== end.direction ? refusal?.(held, end) : undefined
+    if (refused) {
+      // A refused second click ends a plain gesture; a Y keeps waiting for a better R.
+      if (from.mode === 'pending') {
+        setState(IDLE)
+        fromPort.current = null
+      }
+      onRefuse(refused)
+      return from.mode === 'pending' ? IDLE : from
+    }
     const next = gestureStep(from, { type: 'click', end })
     setState(next.state)
     if (next.state.mode === 'pending') fromPort.current = port
@@ -159,7 +182,10 @@ export function useCableGesture<P extends GesturePort>({
   }
 
   function accepts(port: P): boolean {
-    return gestureAccepts(state, gestureEnd(port, isPair(port), boxName?.(port)))
+    const end = gestureEnd(port, isPair(port), boxName?.(port))
+    const held = landing ? landing.stereo : state.mode === 'pending' ? state.from : state.mode === 'yPendingR' ? state.stereo : undefined
+    if (held && held.direction !== end.direction && refusal?.(held, end)) return false
+    return gestureAccepts(state, end)
   }
 
   const button = 'rounded border border-amber-500/40 px-1.5 py-0.5 text-[11px] text-amber-200 hover:bg-amber-500/10'
@@ -174,9 +200,9 @@ export function useCableGesture<P extends GesturePort>({
   } else if (state.mode === 'yPendingR') {
     status = (
       <>
-        {gestureStatus(state)}{' '}
+        {gestureStatus(state, routing?.(state.stereo, state.left))}{' '}
         <button type="button" className={button} onClick={leave}>Leave R not landed</button>{' '}
-        <button type="button" className={button} onClick={cancel}>Cancel the Y</button>
+        <button type="button" className={button} onClick={cancel}>{routing?.(state.stereo, state.left) ? 'Cancel' : 'Cancel the Y'}</button>
       </>
     )
   } else if (state.mode === 'pending') {

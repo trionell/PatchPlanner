@@ -100,3 +100,30 @@ catalog item SHALL change it for both sides.
 
 - **WHEN** an event has one TRS 3 m stereo cable and one Y cable
 - **THEN** the rental order counts one of each
+
+### Requirement: The desk side of a box is routing
+
+A stagebox, LOCAL and the AUX sockets SHALL be treated as jacks on one side and the desk's routing on the
+other: the in side on the output graph and the out side on the input graph. Only the desk SHALL reach that
+side, always without a cable, and the desk SHALL reach nothing else. A channel SHALL be fed only from a
+stagebox, LOCAL or AUX. Any other pairing SHALL be refused on the canvas and by the server with a sentence
+saying where to go instead. Cables saved before this rule SHALL stay until they are replanned. The desk
+side SHALL be one mono slot per port even where the jack is stereo: a stereo jack's row SHALL show two
+numbered slots tagged L and R, joined by routing dashes to the one ringed jack, so two mono sends or one
+stereo output can feed it. A Y routed this way SHALL be described as routing in the status line, not as a
+cable.
+
+#### Scenario: The desk into a device
+
+- **WHEN** a planner clicks a desk output and then a headphone amp's In 1
+- **THEN** the click is refused, saying the desk reaches the amp only through LOCAL or a stagebox
+
+#### Scenario: Two mono sends into a headphone jack
+
+- **WHEN** a planner routes desk outputs 5 and 6 to StageGrid send slots 5 and 6
+- **THEN** each is one dashed route, and HP 1 carries them as its L and R
+
+#### Scenario: A stagebox into a stereo channel
+
+- **WHEN** a planner routes SB channel 3 and 4 into a stereo input channel
+- **THEN** no cable is picked, the status line says *Routing*, and two dashed lines run from slot 3 to L and slot 4 to R

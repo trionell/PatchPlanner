@@ -74,8 +74,9 @@ and link jack it feeds. Where mono ports pair into a stereo jack, each mono port
 next to its name; where a stereo jack feeds mono ports, the mono ports SHALL carry the tags. In a device
 with a stereo jack, the side with fewer rows SHALL place each row level with the centre of the rows it is
 routed to, keeping jack order and at least one row pitch between rows; the longer side SHALL keep an even
-pitch. A device with only mono jacks SHALL keep an even pitch on both sides. A stagebox SHALL draw no
-routing.
+pitch. A device with only mono jacks SHALL keep an even pitch on both sides. The dashes SHALL curve as a
+cable does. A stagebox SHALL draw routing only for a stereo jack, from its two desk slots (see
+stereo-cabling, *The desk side of a box is routing*).
 
 #### Scenario: The headphone amp's outputs
 

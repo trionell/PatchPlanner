@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/trionell/patchplanner/internal/api/middleware"
 	"github.com/trionell/patchplanner/internal/db"
+	"github.com/trionell/patchplanner/internal/domain"
 	"github.com/trionell/patchplanner/internal/service"
 )
 
@@ -268,4 +270,47 @@ func testOwnerInventoryID(t *testing.T, serverURL string) int64 {
 		t.Fatal("test owner has no inventory")
 	}
 	return inventories[0].ID
+}
+
+// feedFromDesk reaches an output-graph jack the only way the desk can
+// (device-jacks): a new stagebox, the desk output routed to its send 1, and a
+// cable from its jack 1 to the target. It returns that cable.
+func feedFromDesk(t *testing.T, serverURL string, eventID, outputID int64, toKind string, toID int64, toPort int, item *int64) domain.OutputCable {
+	t.Helper()
+	status, raw := doJSON(t, http.MethodPost, fmt.Sprintf("%s/events/%d/stageboxes", serverURL, eventID), map[string]any{"name": "Send", "output_count": 1})
+	if status != http.StatusCreated {
+		t.Fatalf("POST send stagebox: %d %s", status, raw)
+	}
+	box := decodeJSON[domain.Stagebox](t, raw)
+	cables := fmt.Sprintf("%s/events/%d/output-cables", serverURL, eventID)
+	if status, raw := doJSON(t, http.MethodPost, cables, map[string]any{"from_kind": "mixer", "from_id": outputID, "to_kind": "stagebox", "to_id": box.ID}); status != http.StatusCreated {
+		t.Fatalf("POST mixer->send: %d %s", status, raw)
+	}
+	status, raw = doJSON(t, http.MethodPost, cables, map[string]any{"from_kind": "stagebox", "from_id": box.ID, "to_kind": toKind, "to_id": toID, "to_port": toPort, "cable_item_id": item})
+	if status != http.StatusCreated {
+		t.Fatalf("POST send->%s: %d %s", toKind, status, raw)
+	}
+	return decodeJSON[domain.OutputCable](t, raw)
+}
+
+// feedChannel reaches an input channel the only way a jack can (device-jacks):
+// a new stagebox, a cable from the given out port into its jack 1, and its
+// channel 1 routed to the channel. It returns the cable.
+func feedChannel(t *testing.T, serverURL string, eventID int64, fromKind string, fromID int64, fromPort int, channelID int64, item *int64) domain.InputCable {
+	t.Helper()
+	status, raw := doJSON(t, http.MethodPost, fmt.Sprintf("%s/events/%d/stageboxes", serverURL, eventID), map[string]any{"name": "Box", "input_count": 1})
+	if status != http.StatusCreated {
+		t.Fatalf("POST stagebox: %d %s", status, raw)
+	}
+	box := decodeJSON[domain.Stagebox](t, raw)
+	cables := fmt.Sprintf("%s/events/%d/input-cables", serverURL, eventID)
+	status, raw = doJSON(t, http.MethodPost, cables, map[string]any{"from_kind": fromKind, "from_id": fromID, "from_port": fromPort, "to_kind": "stagebox", "to_id": box.ID, "cable_item_id": item})
+	if status != http.StatusCreated {
+		t.Fatalf("POST %s->stagebox: %d %s", fromKind, status, raw)
+	}
+	cable := decodeJSON[domain.InputCable](t, raw)
+	if status, raw := doJSON(t, http.MethodPost, cables, map[string]any{"from_kind": "stagebox", "from_id": box.ID, "to_kind": "channel", "to_id": channelID}); status != http.StatusCreated {
+		t.Fatalf("POST stagebox->channel: %d %s", status, raw)
+	}
+	return cable
 }

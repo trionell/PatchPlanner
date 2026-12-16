@@ -56,3 +56,13 @@
 - [x] 7.3 Browser walk of the mockup's cases on desktop and phone width (HP amp, StageGrid, DI links, Y on two boxes, refusal, Reset)
 - [x] 7.4 Reviewer agent against the specs; fix findings
 - [x] 7.5 Record the change in ROADMAP.md
+
+## 8. Field test, round 1
+
+- [x] 8.1 Routing dashes curve as cables do (DeviceJacks)
+- [x] 8.2 The add forms for devices and stageboxes show the full jacks editor at once
+- [x] 8.3 The desk side of a box is routing: join rule on the canvas (lib/cableRules) and the server (api/cable_rules.go), every leg; API fixtures rerouted through a send or a stagebox
+- [x] 8.4 A stagebox's desk side is one mono slot per port: server end class, `stageboxPorts`, `StereoSlotRows`
+- [x] 8.5 A Y into a stereo channel draws one line per dot; a routing Y's status line says *Routing*
+- [ ] 8.6 The PDF still draws a stagebox's stereo jack as one row on both sides
+

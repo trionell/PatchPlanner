@@ -56,7 +56,7 @@ describe('DeviceJacks', () => {
 
   it('draws one faint dash per routed row pair, and stereo outs level with their inputs', () => {
     const html = render(hpAmp)
-    expect(html.match(/<line /g)).toHaveLength(4)
+    expect(html.match(/<path d="M[^"]*C/g)).toHaveLength(4)
     // Out 2 sits between In 3 and In 4: rows 2 and 3, so it is drawn at row 2.5.
     expect(html).toContain('top:55px')
   })
@@ -72,6 +72,6 @@ describe('DeviceJacks', () => {
     di.routes = presetRoutes(di, 'thru-link')
     const html = render(di)
     expect(html).toContain('Link')
-    expect(html.match(/<line /g)).toHaveLength(2)
+    expect(html.match(/<path d="M[^"]*C/g)).toHaveLength(2)
   })
 })

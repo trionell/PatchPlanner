@@ -6,9 +6,11 @@
  * - a stereo group whose two legs share both dots — stereo jack to stereo jack
  *   — is one curve, since both rows are one physical cable;
  * - a stereo group from a desk's two dots into one jack is two curves that join;
- * - a Y is one curve from its stereo end to a fork, then one leg to each mono
- *   jack, tagged L and R; a Y with R not landed ends that leg in an open ring
- *   tagged `R not landed`.
+ * - a Y from a stereo jack is one curve from that jack to a fork, then one leg
+ *   to each mono jack, tagged L and R; a Y with R not landed ends that leg in
+ *   an open ring tagged `R not landed`;
+ * - a Y from a pair — a desk's stereo output or a stereo input channel, two
+ *   dots — has no single end to fork from, so each leg runs from its own dot.
  */
 
 export interface Point {
@@ -20,6 +22,8 @@ export interface CableEnds<Style> {
   id: number
   pairId?: number
   shape?: 'stereo' | 'y'
+  /** A Y's stereo end: `b` for a stereo input channel, `a` (the default) otherwise. */
+  stereoEnd?: 'a' | 'b'
   /** The out end and the in end. */
   a: Point
   b: Point
@@ -78,14 +82,23 @@ export function drawCables<Style>(cables: CableEnds<Style>[]): { lines: DrawnLin
 }
 
 function drawY<Style>(key: string, legs: CableEnds<Style>[], style: Style, lines: DrawnLine<Style>[], tags: DrawnTag[], rings: DrawnRing<Style>[]) {
-  // The stereo end is the one the legs share; with one leg, the out end unless
-  // the in end is where a Y's stereo side sits (a stereo input channel).
-  const stereoIsIn = legs.length === 2 ? same(legs[0].b, legs[1].b) && !same(legs[0].a, legs[1].a) : false
+  // The canvas says which end is stereo: two legs sharing an end is not enough,
+  // since a pair's L and R are two dots.
+  const stereoIsIn = legs[0].stereoEnd === 'b'
   const hub = stereoIsIn ? legs[0].b : legs[0].a
   const tips = legs.map((leg) => (stereoIsIn ? leg.a : leg.b))
   const half = legs.length === 1
   // Rightward from an out end, leftward from an in end.
   const dir = stereoIsIn ? -1 : 1
+  const hubs = legs.map((leg) => (stereoIsIn ? leg.b : leg.a))
+  if (legs.length === 2 && !same(hubs[0], hubs[1])) {
+    // A pair: L and R already leave from dots of their own, so no fork.
+    tips.forEach((tip, i) => {
+      lines.push({ key: `${key}:${i}`, d: dir > 0 ? curve(hubs[i], tip) : curve(tip, hubs[i]), style })
+      tags.push({ key: `${key}:t${i}`, x: tip.x - 10 * dir, y: tip.y - 5, text: i === 0 ? 'L' : 'R', anchor: dir > 0 ? 'end' : 'start' })
+    })
+    return
+  }
   const nearest = dir > 0 ? Math.min(...tips.map((t) => t.x)) : Math.max(...tips.map((t) => t.x))
   const forkX = dir > 0 ? Math.max(hub.x + 24, nearest - 56) : Math.min(hub.x - 24, nearest + 56)
   const forkY = half ? tips[0].y + 10 : (tips[0].y + tips[1].y) / 2

@@ -247,8 +247,20 @@ forty, and the body scrolls.
   stereo end and then a mono jack makes a Y cable, whose legs land one at a time on any
   free mono jacks, on any box; R may be left not landed and is taken up again from the
   stereo jack. A Y's picker lists the items marked *Y cable*, or every cable when none
-  is. A Y into a stagebox send is routing, so it is dashed like any network hop; a Y is
-  all routing or all cable, never one leg of each.
+  is. A Y into a stagebox send is routing, so it is dashed like any network hop, and
+  its status line says *Routing*, not *Y cable*; a Y is all routing or all cable, never
+  one leg of each. A desk pair has two dots of its own, so its Y has no fork: one line
+  from each dot, tagged L and R.
+- **The desk side of a box is routing, never a jack** (device-jacks). A stagebox, LOCAL
+  and the AUX sockets are jacks on one side and the desk's own routing on the other: the
+  in column on the output graph, the out column on the input graph. Only the desk
+  reaches that side, and the desk reaches nothing else: a desk output is routed to a
+  stagebox or LOCAL and cabled on from the jack, and a channel is fed from a stagebox,
+  LOCAL or AUX. Any other pairing is refused with a sentence naming where to go
+  instead. Cables made before the rule stay drawn until they are replanned. The desk
+  side is one mono slot per port even where the jack is stereo: a stereo jack's row is
+  two numbered slots, tagged L and R, curving in faint dashes into the one ringed jack,
+  so two mono sends or one stereo output feed it alike.
 - **A device draws its inside.** Its rows are its jacks, its routing is faint dashes
   between them, and a stereo jack sits level with the rows that feed it — the canvas's
   one exception to a constant pitch ([tokens.md](tokens.md) §3).

@@ -71,6 +71,8 @@ export function StageboxSection({ eventId, stageboxes, audioItems, ownedItems = 
      recomputed from `cables` at render so an open confirm cannot state a stale one. */
   const [pendingBox, setPendingBox] = useState<Stagebox | null>(null)
   const [draft, setDraft] = useState({ name: '', inventory_item_id: '', owned_item_id: '', input_count: '', output_count: '', connection_type: 'analog' })
+  /** The new box's jacks as edited in the add form; unset means the picked item's, or the counts its description gives. */
+  const [newJacks, setNewJacks] = useState<ConnectorProfile | undefined>(undefined)
 
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: ['audio-patch', eventId] })
@@ -81,6 +83,7 @@ export function StageboxSection({ eventId, stageboxes, audioItems, ownedItems = 
     onSuccess: async () => {
       setAdding(false)
       setDraft({ name: '', inventory_item_id: '', owned_item_id: '', input_count: '', output_count: '', connection_type: 'analog' })
+      setNewJacks(undefined)
       await invalidate()
     },
   })
@@ -124,6 +127,9 @@ export function StageboxSection({ eventId, stageboxes, audioItems, ownedItems = 
     : draft.owned_item_id
       ? boxOwned.find((item) => String(item.id) === draft.owned_item_id)?.profile
       : undefined
+  // The add form shows the whole editor at once, so a box is placed with its
+  // jacks rather than given them on a second visit.
+  const addProfile = newJacks ?? pickedProfile ?? synthesizeProfile('stagebox', { in: Number(draft.input_count) || 0, out: Number(draft.output_count) || 0 })
 
   const nextPosition = (index: number) => ({
     position_x: 420 + (index % 3) * 220,
@@ -326,6 +332,7 @@ export function StageboxSection({ eventId, stageboxes, audioItems, ownedItems = 
               onChange={(event) => {
                 const item = boxItems.find((candidate) => String(candidate.id) === event.target.value)
                 const parsed = item && !item.profile ? parseInOut(item.description ?? '') : null
+                setNewJacks(undefined)
                 setDraft((d) => ({
                   ...d,
                   inventory_item_id: event.target.value,
@@ -351,6 +358,7 @@ export function StageboxSection({ eventId, stageboxes, audioItems, ownedItems = 
                 value={draft.owned_item_id}
                 onChange={(event) => {
                   const owned = boxOwned.find((candidate) => String(candidate.id) === event.target.value)
+                  setNewJacks(undefined)
                   setDraft((d) => ({ ...d, owned_item_id: event.target.value, inventory_item_id: event.target.value ? '' : d.inventory_item_id, name: d.name || owned?.name || '' }))
                 }}
               >
@@ -363,18 +371,10 @@ export function StageboxSection({ eventId, stageboxes, audioItems, ownedItems = 
               </Select>
             </FieldStack>
           )}
-          {pickedProfile ? (
-            <p className="w-full text-xs text-zinc-400">Placed with the item's jacks; edit them on the card afterwards.</p>
-          ) : (
-            <>
-              <FieldStack label="Inputs" width="count">
-                <Input size="sm" type="number" min={0} value={draft.input_count} onChange={(event) => setDraft((d) => ({ ...d, input_count: event.target.value }))} />
-              </FieldStack>
-              <FieldStack label="Outputs" width="count">
-                <Input size="sm" type="number" min={0} value={draft.output_count} onChange={(event) => setDraft((d) => ({ ...d, output_count: event.target.value }))} />
-              </FieldStack>
-            </>
-          )}
+          <div className="w-full">
+            {/* The item knows its jacks: placing copies them, and any change here is this box's own. */}
+            <ConnectorProfileEditor value={addProfile} onChange={(next) => next && setNewJacks(next)} connectors={connectors} kinds={['stagebox']} removable={false} />
+          </div>
           <FieldStack label="Link" width="short">
             <Select size="sm" value={draft.connection_type} onChange={(event) => setDraft((d) => ({ ...d, connection_type: event.target.value }))}>
               {CONNECTION_TYPES.map((type) => (
@@ -394,9 +394,8 @@ export function StageboxSection({ eventId, stageboxes, audioItems, ownedItems = 
                   event_id: eventId,
                   name: draft.name.trim(),
                   // A copy of the item's jacks, when it has them.
-                  ...(pickedProfile
-                    ? { profile: structuredClone(pickedProfile), ...boxCounts(pickedProfile) }
-                    : { input_count: Number(draft.input_count) || 0, output_count: Number(draft.output_count) || 0 }),
+                  profile: structuredClone(addProfile),
+                  ...boxCounts(addProfile),
                   connection_type: draft.connection_type,
                   inventory_item_id: draft.inventory_item_id ? Number(draft.inventory_item_id) : undefined,
                   owned_item_id: draft.owned_item_id ? Number(draft.owned_item_id) : undefined,

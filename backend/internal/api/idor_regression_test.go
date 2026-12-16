@@ -81,10 +81,10 @@ func TestAudioPatchCrossEventIsolation(t *testing.T) {
 	dev := decodeJSON[idWrapper](t, raw)
 	assertCrossOwnershipBlocked(t, fmt.Sprintf("%s/input-devices/%d", baseB, dev.ID))
 
-	// Input cable (source -> channel)
+	// Input cable (source -> device)
 	status, raw = doJSON(t, http.MethodPost, baseA+"/input-cables", map[string]any{
 		"from_kind": "source", "from_id": src.ID, "from_port": 0,
-		"to_kind": "channel", "to_id": ch.ID, "to_port": 0,
+		"to_kind": "device", "to_id": dev.ID, "to_port": 0,
 	})
 	if status != http.StatusCreated {
 		t.Fatalf("create input cable: status %d body %s", status, raw)
@@ -110,15 +110,8 @@ func TestAudioPatchCrossEventIsolation(t *testing.T) {
 	outDev := decodeJSON[idWrapper](t, raw)
 	assertCrossOwnershipBlocked(t, fmt.Sprintf("%s/output-devices/%d", baseB, outDev.ID))
 
-	// Output cable (mixer -> device)
-	status, raw = doJSON(t, http.MethodPost, baseA+"/output-cables", map[string]any{
-		"from_kind": "mixer", "from_id": out.ID, "from_port": 0,
-		"to_kind": "device", "to_id": outDev.ID, "to_port": 0,
-	})
-	if status != http.StatusCreated {
-		t.Fatalf("create output cable: status %d body %s", status, raw)
-	}
-	outCable := decodeJSON[idWrapper](t, raw)
+	// Output cable (desk -> send -> device)
+	outCable := feedFromDesk(t, server.URL, eventA, out.ID, "device", outDev.ID, 0, nil)
 	assertCrossOwnershipBlocked(t, fmt.Sprintf("%s/output-cables/%d", baseB, outCable.ID))
 
 	// After every rejected cross-event attempt, event A's rows must be
@@ -128,9 +121,10 @@ func TestAudioPatchCrossEventIsolation(t *testing.T) {
 		t.Fatalf("get event A audio-patch: status %d body %s", status, raw)
 	}
 	patch := decodeJSON[audioPatchResponse](t, raw)
-	if len(patch.Stageboxes) != 1 || len(patch.StageMultis) != 1 || len(patch.InputChannels) != 1 ||
+	// Two stageboxes and two output cables: the desk reaches the device through a send.
+	if len(patch.Stageboxes) != 2 || len(patch.StageMultis) != 1 || len(patch.InputChannels) != 1 ||
 		len(patch.InputSources) != 1 || len(patch.InputDevices) != 1 || len(patch.InputCables) != 1 ||
-		len(patch.Outputs) != 1 || len(patch.OutputDevices) != 1 || len(patch.OutputCables) != 1 {
+		len(patch.Outputs) != 1 || len(patch.OutputDevices) != 1 || len(patch.OutputCables) != 2 {
 		t.Errorf("event A patch state changed by rejected cross-event requests: %+v", patch)
 	}
 }

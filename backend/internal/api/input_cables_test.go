@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/trionell/patchplanner/internal/domain"
@@ -83,27 +84,41 @@ func TestInputCableRoundTrip(t *testing.T) {
 		t.Errorf("stagebox->channel cable should be cableless, got %+v", stageboxToChannel)
 	}
 
-	// Double-patch: the same Source port feeds a second Channel directly,
-	// bypassing the stagebox entirely — no error, no duplicate Source.
+	// Double-patch: the same Source port feeds a second stagebox jack, and
+	// from there a second Channel — no error, no duplicate Source.
 	status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
 		"from_kind": "source", "from_id": source.ID, "from_port": 0,
-		"to_kind": "channel", "to_id": channel2.ID, "to_port": 0,
+		"to_kind": "stagebox", "to_id": stagebox.ID, "to_port": 1,
 	})
 	if status != http.StatusCreated {
 		t.Fatalf("POST double-patch cable: status %d body %s", status, raw)
 	}
+	if status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
+		"from_kind": "stagebox", "from_id": stagebox.ID, "from_port": 1,
+		"to_kind": "channel", "to_id": channel2.ID, "to_port": 0,
+	}); status != http.StatusCreated {
+		t.Fatalf("POST stagebox->channel 2: status %d body %s", status, raw)
+	}
 
-	// GET /audio-patch reflects all three cables.
+	// A source never reaches a channel without a box between them.
+	if status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
+		"from_kind": "source", "from_id": source.ID, "from_port": 0,
+		"to_kind": "channel", "to_id": channel2.ID, "to_port": 0,
+	}); status != http.StatusConflict || !strings.Contains(string(raw), "fed through LOCAL, AUX or a stagebox") {
+		t.Errorf("source straight into a channel: status %d body %s, want 409", status, raw)
+	}
+
+	// GET /audio-patch reflects all four cables.
 	status, raw = doJSON(t, http.MethodGet, fmt.Sprintf("%s/events/%d/audio-patch", server.URL, eventID), nil)
 	if status != http.StatusOK {
 		t.Fatalf("GET patch: status %d body %s", status, raw)
 	}
 	patch := decodeJSON[inputCablesPatchResponse](t, raw)
-	if len(patch.InputCables) != 3 {
-		t.Fatalf("audio-patch input_cables = %+v, want 3", patch.InputCables)
+	if len(patch.InputCables) != 4 {
+		t.Fatalf("audio-patch input_cables = %+v, want 4", patch.InputCables)
 	}
 
-	// A second Source into an already-fed Channel port is rejected.
+	// A second feed into an already-fed Channel port is rejected.
 	status, raw = doJSON(t, http.MethodPost, sourcesURL, map[string]any{
 		"name": "Backup Mic", "kind": "mic", "mic_item_id": micItem, "connector_type": "xlr", "width": "mono",
 	})
@@ -112,7 +127,7 @@ func TestInputCableRoundTrip(t *testing.T) {
 	}
 	secondSource := decodeJSON[domain.InputSource](t, raw)
 	if status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
-		"from_kind": "source", "from_id": secondSource.ID, "from_port": 0,
+		"from_kind": "stagebox", "from_id": stagebox.ID, "from_port": 2,
 		"to_kind": "channel", "to_id": channel2.ID, "to_port": 0,
 	}); status != http.StatusConflict {
 		t.Errorf("second source into fed channel: status %d body %s, want 409", status, raw)
@@ -134,7 +149,7 @@ func TestInputCableRoundTrip(t *testing.T) {
 	// Out-of-bounds port index.
 	if status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
 		"from_kind": "source", "from_id": source.ID, "from_port": 5,
-		"to_kind": "channel", "to_id": channel3.ID, "to_port": 0,
+		"to_kind": "stagebox", "to_id": stagebox.ID, "to_port": 3,
 	}); status != http.StatusBadRequest {
 		t.Errorf("out-of-bounds from_port: status %d body %s, want 400", status, raw)
 	}
@@ -142,7 +157,7 @@ func TestInputCableRoundTrip(t *testing.T) {
 	// Dangling cable_item_id is rejected up front.
 	if status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
 		"from_kind": "source", "from_id": secondSource.ID, "from_port": 0,
-		"to_kind": "channel", "to_id": channel3.ID, "to_port": 0, "cable_item_id": 99999,
+		"to_kind": "stagebox", "to_id": stagebox.ID, "to_port": 3, "cable_item_id": 99999,
 	}); status != http.StatusBadRequest {
 		t.Errorf("dangling cable_item_id: status %d body %s, want 400", status, raw)
 	}
@@ -180,8 +195,8 @@ type inputCablesPatchResponse struct {
 // R5 found via manual use: a Stage Multi's own body IS the cable for its
 // entire run, so its output side is cableless no matter what it feeds —
 // a Channel, a Stagebox, another Stage Multi, or a Processing device —
-// unlike a Stagebox, whose output side is only cableless into a Channel
-// (a real cable is still required from a Stagebox into a device).
+// unlike a Stagebox, whose output side is the desk's channels and reaches
+// nothing else (device-jacks).
 func TestStageMultiOutputAlwaysCableless(t *testing.T) {
 	server, database := newTestServer(t)
 	eventID := seedEvent(t, server.URL)
@@ -242,24 +257,13 @@ func TestStageMultiOutputAlwaysCableless(t *testing.T) {
 		t.Errorf("stage-multi->device cable should be cableless, got %+v", multiToDevice)
 	}
 
-	// By contrast, a Stagebox's output side into a Device still requires a real cable.
+	// By contrast, a Stagebox's output side is the desk's channels: it never
+	// feeds a Device at all.
 	status, raw = doJSON(t, http.MethodPost, stageboxesURL, map[string]any{"name": "SB1", "connection_type": "analog", "input_count": 8})
 	if status != http.StatusCreated {
 		t.Fatalf("POST stagebox: status %d body %s", status, raw)
 	}
 	stagebox := decodeJSON[domain.Stagebox](t, raw)
-	status, raw = doJSON(t, http.MethodPost, sourcesURL, map[string]any{"name": "Mic 2", "kind": "line", "connector_type": "xlr", "width": "mono"})
-	if status != http.StatusCreated {
-		t.Fatalf("POST second source: status %d body %s", status, raw)
-	}
-	source2 := decodeJSON[domain.InputSource](t, raw)
-	status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
-		"from_kind": "source", "from_id": source2.ID, "from_port": 0,
-		"to_kind": "stagebox", "to_id": stagebox.ID, "to_port": 0, "cable_item_id": cableItem,
-	})
-	if status != http.StatusCreated {
-		t.Fatalf("POST source->stagebox cable: status %d body %s", status, raw)
-	}
 	status, raw = doJSON(t, http.MethodPost, devicesURL, map[string]any{
 		"name": "DI 2", "inventory_item_id": diItem, "input_port_count": 1, "input_connector_type": "jack_ts", "output_port_count": 1, "output_connector_type": "xlr",
 	})
@@ -267,16 +271,11 @@ func TestStageMultiOutputAlwaysCableless(t *testing.T) {
 		t.Fatalf("POST second device: status %d body %s", status, raw)
 	}
 	device2 := decodeJSON[domain.InputDevice](t, raw)
-	status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
+	if status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
 		"from_kind": "stagebox", "from_id": stagebox.ID, "from_port": 0,
 		"to_kind": "device", "to_id": device2.ID, "to_port": 0, "cable_item_id": cableItem,
-	})
-	if status != http.StatusCreated {
-		t.Fatalf("POST stagebox->device cable: status %d body %s", status, raw)
-	}
-	stageboxToDevice := decodeJSON[domain.InputCable](t, raw)
-	if stageboxToDevice.CableItemID == nil || *stageboxToDevice.CableItemID != cableItem {
-		t.Errorf("stagebox->device cable should keep its real cable pick, got %+v", stageboxToDevice)
+	}); status != http.StatusConflict {
+		t.Errorf("stagebox->device cable: status %d body %s, want 409", status, raw)
 	}
 }
 
@@ -290,7 +289,6 @@ func TestStereoChannelHasTwoIndependentPorts(t *testing.T) {
 	server, _ := newTestServer(t)
 	eventID := seedEvent(t, server.URL)
 
-	sourcesURL := fmt.Sprintf("%s/events/%d/input-sources", server.URL, eventID)
 	channelsURL := fmt.Sprintf("%s/events/%d/input-channels", server.URL, eventID)
 	cablesURL := fmt.Sprintf("%s/events/%d/input-cables", server.URL, eventID)
 
@@ -300,21 +298,18 @@ func TestStereoChannelHasTwoIndependentPorts(t *testing.T) {
 	}
 	channel := decodeJSON[domain.InputChannel](t, raw)
 
-	status, raw = doJSON(t, http.MethodPost, sourcesURL, map[string]any{"name": "OH L", "kind": "line", "connector_type": "xlr", "width": "mono"})
+	// A channel is fed from a box's desk side: SB ch 1 to 3 stand in for the two
+	// overheads and a spare.
+	status, raw = doJSON(t, http.MethodPost, fmt.Sprintf("%s/events/%d/stageboxes", server.URL, eventID), map[string]any{"name": "SB", "input_count": 4})
 	if status != http.StatusCreated {
-		t.Fatalf("POST source L: status %d body %s", status, raw)
+		t.Fatalf("POST stagebox: status %d body %s", status, raw)
 	}
-	sourceL := decodeJSON[domain.InputSource](t, raw)
-	status, raw = doJSON(t, http.MethodPost, sourcesURL, map[string]any{"name": "OH R", "kind": "line", "connector_type": "xlr", "width": "mono"})
-	if status != http.StatusCreated {
-		t.Fatalf("POST source R: status %d body %s", status, raw)
-	}
-	sourceR := decodeJSON[domain.InputSource](t, raw)
+	box := decodeJSON[domain.Stagebox](t, raw)
 
 	// One side of a stereo channel alone is refused (device-jacks): its two
 	// ports are one channel, landed together as a Y.
 	status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
-		"from_kind": "source", "from_id": sourceL.ID, "from_port": 0,
+		"from_kind": "stagebox", "from_id": box.ID, "from_port": 0,
 		"to_kind": "channel", "to_id": channel.ID, "to_port": 0,
 	})
 	if status != http.StatusConflict {
@@ -323,8 +318,8 @@ func TestStereoChannelHasTwoIndependentPorts(t *testing.T) {
 	status, raw = doJSON(t, http.MethodPost, cablesURL+"/group", map[string]any{
 		"shape": "y",
 		"legs": []map[string]any{
-			{"from_kind": "source", "from_id": sourceL.ID, "from_port": 0, "to_kind": "channel", "to_id": channel.ID, "to_port": 0},
-			{"from_kind": "source", "from_id": sourceR.ID, "from_port": 0, "to_kind": "channel", "to_id": channel.ID, "to_port": 1},
+			{"from_kind": "stagebox", "from_id": box.ID, "from_port": 0, "to_kind": "channel", "to_id": channel.ID, "to_port": 0},
+			{"from_kind": "stagebox", "from_id": box.ID, "from_port": 1, "to_kind": "channel", "to_id": channel.ID, "to_port": 1},
 		},
 	})
 	if status != http.StatusCreated {
@@ -332,13 +327,8 @@ func TestStereoChannelHasTwoIndependentPorts(t *testing.T) {
 	}
 
 	// Port 2 is out of bounds for a stereo (2-port) channel.
-	status, raw = doJSON(t, http.MethodPost, sourcesURL, map[string]any{"name": "Extra", "kind": "line", "connector_type": "jack_ts", "width": "mono"})
-	if status != http.StatusCreated {
-		t.Fatalf("POST extra source: status %d body %s", status, raw)
-	}
-	extraSource := decodeJSON[domain.InputSource](t, raw)
 	if status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
-		"from_kind": "source", "from_id": extraSource.ID, "from_port": 0,
+		"from_kind": "stagebox", "from_id": box.ID, "from_port": 2,
 		"to_kind": "channel", "to_id": channel.ID, "to_port": 2,
 	}); status != http.StatusBadRequest {
 		t.Errorf("cable into out-of-bounds channel port 2: status %d body %s, want 400", status, raw)
@@ -351,7 +341,7 @@ func TestStereoChannelHasTwoIndependentPorts(t *testing.T) {
 	}
 	monoChannel := decodeJSON[domain.InputChannel](t, raw)
 	if status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
-		"from_kind": "source", "from_id": extraSource.ID, "from_port": 0,
+		"from_kind": "stagebox", "from_id": box.ID, "from_port": 2,
 		"to_kind": "channel", "to_id": monoChannel.ID, "to_port": 1,
 	}); status != http.StatusBadRequest {
 		t.Errorf("cable into out-of-bounds mono channel port 1: status %d body %s, want 400", status, raw)

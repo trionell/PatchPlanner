@@ -90,6 +90,11 @@ func (h AudioPatchHandler) outputEnd(kind string, id int64, port int, out bool) 
 		if err != nil {
 			return cableEndInfo{}, err
 		}
+		if !out {
+			// The in side is the desk's sends: one mono slot per port, even
+			// where the jack it feeds is stereo.
+			return monoEnd(fmt.Sprintf("%s ch %d", sb.Name, port+1)), nil
+		}
 		return profileEnd(sb.Name, id, sb.Profile, domain.SideOut, port), nil
 	case "device", "device_link":
 		d, err := dbstore.GetOutputDevice(h.DB, id)
@@ -140,6 +145,10 @@ func (h AudioPatchHandler) inputEnd(kind string, id int64, port int, out bool) (
 		sb, err := dbstore.GetStagebox(h.DB, id)
 		if err != nil {
 			return cableEndInfo{}, err
+		}
+		if out {
+			// The out side is the desk's channels: one mono slot per port.
+			return monoEnd(fmt.Sprintf("%s ch %d", sb.Name, port+1)), nil
 		}
 		return profileEnd(sb.Name, id, sb.Profile, domain.SideIn, port), nil
 	case "device", "device_link":

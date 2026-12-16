@@ -167,15 +167,15 @@ func TestStereoCableBetweenStereoJacks(t *testing.T) {
 
 func TestStereoAndMonoNeverMeet(t *testing.T) {
 	rig := seedJackRig(t)
-	// A mono desk output into a stereo jack.
-	status, raw := doJSON(t, http.MethodPost, rig.cablesURL, leg("mixer", rig.monoOut.ID, 0, "device", rig.phones.ID, 0))
-	if status != http.StatusConflict || !strings.Contains(string(raw), "Click is mono and Drum phones In is a stereo jack") {
+	// A mono jack into a stereo jack.
+	status, raw := doJSON(t, http.MethodPost, rig.cablesURL, leg("stagebox", rig.stageGrid.ID, 0, "device", rig.phones.ID, 0))
+	if status != http.StatusConflict || !strings.Contains(string(raw), "SB Stage L Out 1 is mono and Drum phones In is a stereo jack") {
 		t.Errorf("mono into stereo: %d %s, want 409 naming both jacks", status, raw)
 	}
-	// One side of a desk's stereo output onto a mono jack, as a plain cable.
-	status, raw = doJSON(t, http.MethodPost, rig.cablesURL, leg("mixer", rig.stereoOut.ID, 0, "device", rig.amp.ID, 0))
+	// One side of a stereo jack onto a mono jack, as a plain cable.
+	status, raw = doJSON(t, http.MethodPost, rig.cablesURL, leg("stagebox", rig.stageGrid.ID, 4, "device", rig.amp.ID, 0))
 	if status != http.StatusConflict {
-		t.Errorf("one side of a stereo output: %d %s, want 409", status, raw)
+		t.Errorf("one side of a stereo jack: %d %s, want 409", status, raw)
 	}
 	// A Y leg aimed at a stereo jack.
 	status, raw = doJSON(t, http.MethodPost, rig.cablesURL+"/group", map[string]any{
@@ -189,10 +189,10 @@ func TestStereoAndMonoNeverMeet(t *testing.T) {
 
 func TestYCableLegsLandAnywhere(t *testing.T) {
 	rig := seedJackRig(t)
-	// A desk's stereo output into the HP amp's In 1 and In 3: a solid Y.
+	// StageGrid HP 2 into the HP amp's In 1 and In 3: a solid Y.
 	status, raw := doJSON(t, http.MethodPost, rig.cablesURL+"/group", map[string]any{
 		"shape": "y", "cable_item_id": rig.yCable,
-		"legs": []map[string]any{leg("mixer", rig.stereoOut.ID, 0, "device", rig.amp.ID, 0), leg("mixer", rig.stereoOut.ID, 1, "device", rig.amp.ID, 2)},
+		"legs": []map[string]any{leg("stagebox", rig.stageGrid.ID, 6, "device", rig.amp.ID, 0), leg("stagebox", rig.stageGrid.ID, 7, "device", rig.amp.ID, 2)},
 	})
 	if status != http.StatusCreated {
 		t.Fatalf("POST Y: %d %s", status, raw)
@@ -201,8 +201,8 @@ func TestYCableLegsLandAnywhere(t *testing.T) {
 		t.Errorf("Y counted %d times, want 1", got)
 	}
 
-	// StageGrid HP 1 (sends 5 and 6) is a stereo jack: a Y from it lands L on
-	// one box, is left half landed, and takes R on another box later.
+	// StageGrid HP 1 (sends 5 and 6) is a stereo jack: a Y from it lands L, is
+	// left half landed, and takes R later.
 	status, raw = doJSON(t, http.MethodPost, rig.cablesURL+"/group", map[string]any{
 		"shape": "y", "cable_item_id": rig.yCable,
 		"legs": []map[string]any{leg("stagebox", rig.stageGrid.ID, 4, "device", rig.amp.ID, 1)},
@@ -244,13 +244,26 @@ func TestDashedYIntoStageboxSendsIsFree(t *testing.T) {
 			t.Errorf("cableless leg carries item %d", *c.CableItemID)
 		}
 	}
-	// A desk's stereo output onto a stereo send pair: two lines joining.
+	// The sends behind a stereo HP jack are mono slots: a desk's stereo output
+	// reaches them as a routing Y, never a stereo cable, and a mono send lands
+	// on one alone.
 	status, raw = doJSON(t, http.MethodPost, rig.cablesURL+"/group", map[string]any{
 		"shape": "stereo",
 		"legs":  []map[string]any{leg("mixer", rig.stereoOut.ID, 0, "stagebox", rig.stageGrid.ID, 4), leg("mixer", rig.stereoOut.ID, 1, "stagebox", rig.stageGrid.ID, 5)},
 	})
+	if status != http.StatusConflict {
+		t.Errorf("stereo cable into HP 1's sends: %d %s, want 409", status, raw)
+	}
+	status, raw = doJSON(t, http.MethodPost, rig.cablesURL+"/group", map[string]any{
+		"shape": "y",
+		"legs":  []map[string]any{leg("mixer", rig.stereoOut.ID, 0, "stagebox", rig.stageGrid.ID, 4), leg("mixer", rig.stereoOut.ID, 1, "stagebox", rig.stageGrid.ID, 5)},
+	})
 	if status != http.StatusCreated {
-		t.Fatalf("POST stereo output into HP 1: %d %s", status, raw)
+		t.Fatalf("POST stereo output into HP 1's sends: %d %s", status, raw)
+	}
+	status, raw = doJSON(t, http.MethodPost, rig.cablesURL, leg("mixer", rig.monoOut.ID, 0, "stagebox", rig.stageGrid.ID, 6))
+	if status != http.StatusCreated {
+		t.Fatalf("POST mono send into HP 2 L: %d %s", status, raw)
 	}
 }
 
