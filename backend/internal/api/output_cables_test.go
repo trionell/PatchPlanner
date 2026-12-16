@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/trionell/patchplanner/internal/domain"
@@ -48,17 +49,35 @@ func TestOutputCableRoundTrip(t *testing.T) {
 	}
 	speaker := decodeJSON[domain.OutputDevice](t, raw)
 
-	// mixer -> amp
-	status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
+	// The desk never reaches the amp directly (device-jacks): it routes to a
+	// stagebox send, and a cable leaves the stagebox's jack.
+	if status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
 		"from_kind": "mixer", "from_id": output.ID, "from_port": 0,
+		"to_kind": "device", "to_id": amp.ID, "to_port": 0,
+	}); status != http.StatusConflict || !strings.Contains(string(raw), "only through LOCAL or a stagebox") {
+		t.Errorf("mixer->amp: status %d body %s, want 409", status, raw)
+	}
+	status, raw = doJSON(t, http.MethodPost, fmt.Sprintf("%s/events/%d/stageboxes", server.URL, eventID), map[string]any{"name": "SB FOH", "output_count": 2})
+	if status != http.StatusCreated {
+		t.Fatalf("POST send stagebox: status %d body %s", status, raw)
+	}
+	send := decodeJSON[domain.Stagebox](t, raw)
+	if status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
+		"from_kind": "mixer", "from_id": output.ID, "from_port": 0,
+		"to_kind": "stagebox", "to_id": send.ID, "to_port": 0,
+	}); status != http.StatusCreated {
+		t.Fatalf("POST mixer->send: status %d body %s", status, raw)
+	}
+	status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
+		"from_kind": "stagebox", "from_id": send.ID, "from_port": 0,
 		"to_kind": "device", "to_id": amp.ID, "to_port": 0,
 	})
 	if status != http.StatusCreated {
-		t.Fatalf("POST mixer->amp cable: status %d body %s", status, raw)
+		t.Fatalf("POST stagebox->amp cable: status %d body %s", status, raw)
 	}
-	mixerToAmp := decodeJSON[domain.OutputCable](t, raw)
-	if mixerToAmp.FromKind != "mixer" || mixerToAmp.ToKind != "device" || mixerToAmp.ToID != amp.ID || mixerToAmp.CableItemID != nil {
-		t.Errorf("mixer->amp cable = %+v, want no cable item picked yet", mixerToAmp)
+	boxToAmp := decodeJSON[domain.OutputCable](t, raw)
+	if boxToAmp.FromKind != "stagebox" || boxToAmp.ToKind != "device" || boxToAmp.ToID != amp.ID || boxToAmp.CableItemID != nil {
+		t.Errorf("stagebox->amp cable = %+v, want no cable item picked yet", boxToAmp)
 	}
 
 	// amp -> speaker, with a catalog cable pick.
@@ -74,7 +93,7 @@ func TestOutputCableRoundTrip(t *testing.T) {
 		t.Errorf("amp->speaker cable = %+v, want cable item %d", ampToSpeaker, cable)
 	}
 
-	// Both cables show up in GET /audio-patch.
+	// All three cables show up in GET /audio-patch.
 	status, raw = doJSON(t, http.MethodGet, fmt.Sprintf("%s/events/%d/audio-patch", server.URL, eventID), nil)
 	if status != http.StatusOK {
 		t.Fatalf("GET patch: status %d body %s", status, raw)
@@ -82,8 +101,8 @@ func TestOutputCableRoundTrip(t *testing.T) {
 	patch := decodeJSON[struct {
 		OutputCables []domain.OutputCable `json:"output_cables"`
 	}](t, raw)
-	if len(patch.OutputCables) != 2 {
-		t.Fatalf("audio-patch output_cables = %+v, want 2", patch.OutputCables)
+	if len(patch.OutputCables) != 3 {
+		t.Fatalf("audio-patch output_cables = %+v, want 3", patch.OutputCables)
 	}
 
 	// Out-of-bounds port index (amp only has 1 output port, index 0).
@@ -94,9 +113,9 @@ func TestOutputCableRoundTrip(t *testing.T) {
 		t.Errorf("out-of-bounds from_port: status %d body %s, want 400", status, raw)
 	}
 
-	// Port already in use (mixer port 0 already feeds the amp).
+	// Port already in use (stagebox jack 1 already feeds the amp).
 	if status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
-		"from_kind": "mixer", "from_id": output.ID, "from_port": 0,
+		"from_kind": "stagebox", "from_id": send.ID, "from_port": 0,
 		"to_kind": "device", "to_id": speaker.ID, "to_port": 0,
 	}); status != http.StatusConflict {
 		t.Errorf("from port already in use: status %d body %s, want 409", status, raw)
@@ -131,8 +150,8 @@ func TestOutputCableRoundTrip(t *testing.T) {
 	if status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
 		"from_kind": "device", "from_id": amp.ID, "from_port": 0,
 		"to_kind": "stagebox", "to_id": sb.ID, "to_port": 0,
-	}); status != http.StatusBadRequest {
-		t.Errorf("to_kind=stagebox: status %d body %s, want 400", status, raw)
+	}); status != http.StatusConflict {
+		t.Errorf("device into a stagebox's sends: status %d body %s, want 409", status, raw)
 	}
 
 	// FR-013: cable_item_id must be null for a cable into a stage multi.
@@ -158,7 +177,7 @@ func TestOutputCableRoundTrip(t *testing.T) {
 	// A reference belonging to another event is rejected.
 	if status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
 		"from_kind": "mixer", "from_id": otherEventID, "from_port": 0,
-		"to_kind": "device", "to_id": speaker.ID, "to_port": 0,
+		"to_kind": "stagebox", "to_id": send.ID, "to_port": 1,
 	}); status != http.StatusBadRequest {
 		t.Errorf("foreign from_id: status %d body %s, want 400", status, raw)
 	}
@@ -179,7 +198,7 @@ func TestOutputCableRoundTrip(t *testing.T) {
 	}
 
 	// DELETE removes only that cable.
-	if status, raw = doJSON(t, http.MethodDelete, fmt.Sprintf("%s/%d", cablesURL, mixerToAmp.ID), nil); status != http.StatusNoContent {
+	if status, raw = doJSON(t, http.MethodDelete, fmt.Sprintf("%s/%d", cablesURL, boxToAmp.ID), nil); status != http.StatusNoContent {
 		t.Fatalf("DELETE cable: status %d body %s", status, raw)
 	}
 	status, raw = doJSON(t, http.MethodGet, fmt.Sprintf("%s/events/%d/audio-patch", server.URL, eventID), nil)
@@ -190,7 +209,7 @@ func TestOutputCableRoundTrip(t *testing.T) {
 		OutputCables []domain.OutputCable `json:"output_cables"`
 	}](t, raw)
 	for _, c := range afterDelete.OutputCables {
-		if c.ID == mixerToAmp.ID {
+		if c.ID == boxToAmp.ID {
 			t.Errorf("deleted cable still present: %+v", c)
 		}
 	}
@@ -252,24 +271,37 @@ func TestStageMultiIndependentChannels(t *testing.T) {
 	}
 	monitor := decodeJSON[domain.OutputDevice](t, raw)
 
-	// Channel 0: mixer -> multi input 0 (a cable_item_id sent here must be
-	// ignored/rejected, FR-013), multi output 0 -> speaker.
+	// The desk reaches a multi only through a box (device-jacks).
 	if status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
 		"from_kind": "mixer", "from_id": output.ID, "from_port": 0,
+		"to_kind": "stage_multi", "to_id": multi.ID, "to_port": 0,
+	}); status != http.StatusConflict {
+		t.Fatalf("mixer->multi ch0: status %d body %s, want 409", status, raw)
+	}
+	if status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
+		"from_kind": "mixer", "from_id": output.ID, "from_port": 0,
+		"to_kind": "stagebox", "to_id": sb.ID, "to_port": 1,
+	}); status != http.StatusCreated {
+		t.Fatalf("mixer->stagebox send 2: status %d body %s", status, raw)
+	}
+	// Channel 0: stagebox out 2 -> multi input 0 (a cable_item_id sent here
+	// must be rejected, FR-013), multi output 0 -> speaker.
+	if status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
+		"from_kind": "stagebox", "from_id": sb.ID, "from_port": 1,
 		"to_kind": "stage_multi", "to_id": multi.ID, "to_port": 0, "cable_item_id": inputCable,
 	}); status != http.StatusBadRequest {
-		t.Fatalf("mixer->multi ch0 with cable_item_id: status %d body %s, want 400", status, raw)
+		t.Fatalf("stagebox->multi ch0 with cable_item_id: status %d body %s, want 400", status, raw)
 	}
 	status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
-		"from_kind": "mixer", "from_id": output.ID, "from_port": 0,
+		"from_kind": "stagebox", "from_id": sb.ID, "from_port": 1,
 		"to_kind": "stage_multi", "to_id": multi.ID, "to_port": 0,
 	})
 	if status != http.StatusCreated {
-		t.Fatalf("mixer->multi ch0: status %d body %s", status, raw)
+		t.Fatalf("stagebox->multi ch0: status %d body %s", status, raw)
 	}
 	mixerToMulti := decodeJSON[domain.OutputCable](t, raw)
 	if mixerToMulti.CableItemID != nil {
-		t.Errorf("mixer->multi ch0 cable_item_id = %v, want nil", mixerToMulti.CableItemID)
+		t.Errorf("stagebox->multi ch0 cable_item_id = %v, want nil", mixerToMulti.CableItemID)
 	}
 	if status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
 		"from_kind": "stage_multi", "from_id": multi.ID, "from_port": 0,
@@ -395,8 +427,8 @@ func TestStageboxPassThroughAndMixerFanOut(t *testing.T) {
 		t.Errorf("stagebox->device: status %d body %s", status, raw)
 	}
 
-	// The SAME mixer port also fans out to its own local-out device —
-	// two cables from one from_port, allowed only for from_kind=mixer.
+	// The SAME mixer port also fans out to a second send — two routes from
+	// one from_port, allowed only for from_kind=mixer.
 	status, raw = doJSON(t, http.MethodPost, devicesURL, map[string]any{
 		"name": "Local speaker", "inventory_item_id": speakerItem, "input_port_count": 1, "input_connector_type": "xlr",
 	})
@@ -406,9 +438,15 @@ func TestStageboxPassThroughAndMixerFanOut(t *testing.T) {
 	localSpeaker := decodeJSON[domain.OutputDevice](t, raw)
 	if status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
 		"from_kind": "mixer", "from_id": output.ID, "from_port": 0,
-		"to_kind": "device", "to_id": localSpeaker.ID, "to_port": 0,
+		"to_kind": "stagebox", "to_id": sb.ID, "to_port": 3,
 	}); status != http.StatusCreated {
 		t.Errorf("mixer fan-out to a second destination: status %d body %s, want 201", status, raw)
+	}
+	if status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
+		"from_kind": "stagebox", "from_id": sb.ID, "from_port": 3,
+		"to_kind": "device", "to_id": localSpeaker.ID, "to_port": 0,
+	}); status != http.StatusCreated {
+		t.Errorf("second send on to the local speaker: status %d body %s, want 201", status, raw)
 	}
 
 	// A non-mixer from_kind stays restricted to one cable per port.
@@ -524,13 +562,8 @@ func TestOutputDeviceLinkPorts(t *testing.T) {
 	}
 	top := decodeJSON[domain.OutputDevice](t, raw)
 
-	// mixer -> sub1 (ordinary input), sub1 link-out -> sub2, sub2 link-out -> top.
-	if status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
-		"from_kind": "mixer", "from_id": output.ID, "from_port": 0,
-		"to_kind": "device", "to_id": sub1.ID, "to_port": 0,
-	}); status != http.StatusCreated {
-		t.Fatalf("mixer->sub1: status %d body %s", status, raw)
-	}
+	// desk -> sub1 (ordinary input, through a send), sub1 link-out -> sub2, sub2 link-out -> top.
+	feedFromDesk(t, server.URL, eventID, output.ID, "device", sub1.ID, 0, nil)
 	status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
 		"from_kind": "device_link", "from_id": sub1.ID, "from_port": 0,
 		"to_kind": "device", "to_id": sub2.ID, "to_port": 0, "cable_item_id": linkCable,

@@ -61,6 +61,8 @@ describe('cableGesture', () => {
     expect(first.state.mode).toBe('yPendingR')
     expect(first.effects).toEqual([])
     expect(gestureStatus(first.state)).toBe('Y cable from Drums: L is on SB 1 send 5. Click a mono jack for R.')
+    // Into a stagebox's sends it is routing, and the line says so.
+    expect(gestureStatus(first.state, true)).toBe('Routing Drums: L is on SB 1 send 5. Click a slot for R.')
 
     // R on another stagebox altogether.
     const next = gestureStep(first.state, { type: 'click', end: mono('stagebox', 2, 0, 'in') })

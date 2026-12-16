@@ -1067,6 +1067,10 @@ func (h AudioPatchHandler) checkInputCable(w http.ResponseWriter, eventID int64,
 		writeError(w, http.StatusBadRequest, "to_kind must be one of: stagebox, stage_multi, device, channel, console_local, console_aux")
 		return false
 	}
+	if msg := inputJoinRefusal(cable.FromKind, cable.ToKind); msg != "" {
+		writeError(w, http.StatusConflict, msg)
+		return false
+	}
 	fromCount, ok := h.inputNodeOutputPortCount(w, eventID, cable.FromKind, cable.FromID)
 	if !ok {
 		return false
@@ -1705,6 +1709,10 @@ func (h AudioPatchHandler) checkOutputCable(w http.ResponseWriter, eventID int64
 	}
 	if !slices.Contains(domain.ValidPortToKinds, cable.ToKind) {
 		writeError(w, http.StatusBadRequest, "to_kind must be one of: stagebox, stage_multi, device, console_local")
+		return false
+	}
+	if msg := outputJoinRefusal(cable.FromKind, cable.ToKind); msg != "" {
+		writeError(w, http.StatusConflict, msg)
 		return false
 	}
 	fromCount, ok := h.nodeOutputPortCount(w, eventID, cable.FromKind, cable.FromID)

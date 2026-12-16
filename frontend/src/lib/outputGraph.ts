@@ -100,10 +100,12 @@ export function mixerPorts(outputs: AudioPatchOutput[]): PortRef[] {
  * from that same jack (output side).
  */
 export function stageboxPorts(stagebox: Stagebox, count: number = stagebox.output_count, side: JackSide = 'out'): { inputs: PortRef[]; outputs: PortRef[] } {
-  // Both columns are the same jacks: the jack layout of the side this graph
-  // uses (the box's outputs here, its inputs on the input graph). A plain run
-  // keeps the old "In N" / "Out N" labels; a stereo or renamed jack names
-  // itself on the outer column.
+  // Both columns are numbered as the jacks of the side this graph uses (the
+  // box's outputs here, its inputs on the input graph). Only that side is
+  // jacks: the other column is the desk's sends or channels, one mono slot per
+  // port, so it carries no jack (device-jacks). A plain run keeps the old
+  // "In N" / "Out N" labels; a stereo or renamed jack names itself on the
+  // outer column.
   const jacked = profilePortRefs(stageboxProfile(stagebox), side, 'stagebox' as const, stagebox.id, 'out')
   const plainName = side === 'in' ? 'In' : 'Out'
   const inputs = Array.from({ length: count }, (_, i) => ({
@@ -112,7 +114,7 @@ export function stageboxPorts(stagebox: Stagebox, count: number = stagebox.outpu
     port: i,
     direction: 'in' as const,
     label: `In ${i + 1}`,
-    jack: jacked[i]?.jack,
+    jack: side === 'in' ? jacked[i]?.jack : undefined,
   }))
   const outputs = Array.from({ length: count }, (_, i) => {
     const jack = jacked[i]?.jack
@@ -123,7 +125,7 @@ export function stageboxPorts(stagebox: Stagebox, count: number = stagebox.outpu
       port: i,
       direction: 'out' as const,
       label: plain ? `Out ${i + 1}` : jacked[i].label,
-      jack,
+      jack: side === 'out' ? jack : undefined,
     }
   })
   return { inputs, outputs }

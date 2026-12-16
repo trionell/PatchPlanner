@@ -45,13 +45,23 @@ describe('drawCables', () => {
     expect(tags.map((t) => t.text)).toEqual(['L', 'R not landed'])
   })
 
-  it('forks leftward when the stereo end is a stereo input channel', () => {
+  it('forks leftward when the stereo end is on the in side', () => {
     const { lines } = drawCables([
-      cable(1, [100, 40], [400, 90], { pairId: 1, shape: 'y' }),
-      cable(2, [120, 140], [400, 90], { pairId: 1, shape: 'y' }),
+      cable(1, [100, 40], [400, 90], { pairId: 1, shape: 'y', stereoEnd: 'b' }),
+      cable(2, [120, 140], [400, 90], { pairId: 1, shape: 'y', stereoEnd: 'b' }),
     ])
     // Fork 56 px past the further-right mono jack, toward the channel.
     expect(lines[0].d).toMatch(/^M 176 90 /)
+  })
+
+  it('runs a Y into a stereo channel as one line per dot, both jacks reached', () => {
+    // A stereo input channel is two dots, L at y 90 and R at y 112.
+    const { lines, tags } = drawCables([
+      cable(1, [100, 40], [400, 90], { pairId: 1, shape: 'y', stereoEnd: 'b' }),
+      cable(2, [100, 62], [400, 112], { pairId: 1, shape: 'y', stereoEnd: 'b' }),
+    ])
+    expect(lines.map((line) => line.d)).toEqual([expect.stringMatching(/^M 100 40 .* 400 90$/), expect.stringMatching(/^M 100 62 .* 400 112$/)])
+    expect(tags.map((tag) => tag.text)).toEqual(['L', 'R'])
   })
 
   it('draws a plain cable as one line', () => {

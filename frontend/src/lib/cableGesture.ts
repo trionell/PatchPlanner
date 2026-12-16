@@ -137,14 +137,22 @@ export function gestureStep(state: GestureState, event: GestureEvent): { state: 
   return { state: IDLE, effect: { type: 'group', shape: 'y', legs: yLegs(stereo, left, end) } }
 }
 
-/** What the canvas status line says while a gesture is open; undefined when idle. */
-export function gestureStatus(state: GestureState): string | undefined {
+/**
+ * What the canvas status line says while a gesture is open; undefined when idle.
+ * `routing` says the Y lands on the desk's own sends or channels, which is
+ * routing and not a cable, so the line says so.
+ */
+export function gestureStatus(state: GestureState, routing = false): string | undefined {
   if (state.mode === 'pending') {
     return isStereo(state.from)
       ? `${state.from.label}: click a stereo jack for a stereo cable, or a mono jack for a Y cable's L leg.`
       : `${state.from.label}: click a jack to cable it to.`
   }
-  if (state.mode === 'yPendingR') return `Y cable from ${state.stereo.label}: L is on ${state.left.label}. Click a mono jack for R.`
+  if (state.mode === 'yPendingR') {
+    return routing
+      ? `Routing ${state.stereo.label}: L is on ${state.left.label}. Click a slot for R.`
+      : `Y cable from ${state.stereo.label}: L is on ${state.left.label}. Click a mono jack for R.`
+  }
   return undefined
 }
 

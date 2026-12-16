@@ -70,9 +70,10 @@ import { DeviceJacks } from './graph/DeviceJacks'
 import type { PendingTest } from './graph/PortRow'
 import { drawCables, type CableEnds } from './graph/cableGeometry'
 import { useCableGesture } from './graph/useCableGesture'
+import { joinRefusal } from '../../lib/cableRules'
 import { CableTags } from './graph/CableMarks'
 import { cableStroke, halfLandedY, jackPortsOf, pickableItems, type CableStyle } from './graph/cableEnds'
-import { PortRow as SharedPortRow, SplitPortRow, type PortWiring } from './graph/PortRow'
+import { PortRow as SharedPortRow, SplitPortRow, StereoSlotRows, type PortWiring } from './graph/PortRow'
 import { ZoomControl, ZOOM_MAX, ZOOM_STEP } from './graph/ZoomControl'
 import { stepZoomAdditive } from '../../lib/canvasFit'
 import { ConsoleSection } from './ConsoleSection'
@@ -789,6 +790,8 @@ function OutputGraphCanvas({
     onSuccess: onChanged,
   })
   const gesture = useCableGesture<PortRef>({
+    routing: (a, b) => isCablelessToKind((a.direction === 'in' ? a : b).kind as PortRef['kind']),
+    refusal: (a, b) => joinRefusal('output', a, b),
     isPair: (port) => port.kind === 'mixer' && outputs.find((output) => output.id === port.id)?.width === 'stereo',
     boxName: (port) =>
       port.kind === 'device' || port.kind === 'device_link'
@@ -1978,22 +1981,25 @@ function StageboxNode({ x, y, stagebox, cables, hidden, pendingPort, onPortClick
   return (
     <NodeShell x={x} y={y} title={stagebox.name} badge="SB" onDragStart={onDragStart} dimmed={dimmed} selected={selected} onSelect={onSelect} hidden={hiddenSummary([group])}>
       {drawnPorts(group).map(({ port, gap }) => {
-        // A stereo jack is one row: its R port is drawn by its L port's row.
+        // A stereo jack is drawn once, from its L port: one ringed jack fed by
+        // two desk slots, since the desk side is routing, one channel per port.
         const jack = outputs[port].jack
         if (jack?.width === 'stereo' && jack.role === 'R') return null
-        const stereo = jack?.width === 'stereo'
-        return (
-          <SplitPortRow
-            key={port}
-            inPort={inputs[port]}
-            outPort={outputs[port]}
-            inMate={stereo ? inputs[port + 1] : undefined}
-            outMate={stereo ? outputs[port + 1] : undefined}
-            label={stereo ? `${port + 1}–${port + 2} ${jack.label}` : String(port + 1)}
-            gap={gap}
-            wiring={wiring}
-          />
-        )
+        if (jack?.width === 'stereo') {
+          return (
+            <StereoSlotRows
+              key={port}
+              slots={[inputs[port], inputs[port + 1]]}
+              jack={outputs[port]}
+              jackMate={outputs[port + 1]}
+              label={jack.label}
+              deskSide="in"
+              gap={gap}
+              wiring={wiring}
+            />
+          )
+        }
+        return <SplitPortRow key={port} inPort={inputs[port]} outPort={outputs[port]} label={String(port + 1)} gap={gap} wiring={wiring} />
       })}
     </NodeShell>
   )

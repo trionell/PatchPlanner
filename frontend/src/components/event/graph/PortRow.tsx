@@ -1,4 +1,4 @@
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { PortDot, type GraphPort } from './PortDot'
 import { PORT_GAP, PORT_GAP_COLUMN, PORT_ROW, PORT_ROW_TEXT } from './tokens'
 
@@ -158,6 +158,87 @@ export function SplitPortRow({
         </span>
       </span>
       <Dot port={outPort} mate={outMate} wiring={wiring} />
+    </div>
+  )
+}
+
+/** Row height of one slot, and where the routing curves start and end across the body. */
+const SLOT_ROW = 18
+const SLOT_BODY_WIDTH = 180
+
+/**
+ * A stagebox's stereo jack where its other side is the desk's routing
+ * (device-jacks): the desk side is one mono slot per port, each its own dot and
+ * number, tagged L and R, and faint dashed curves join both slots to the one
+ * ringed jack, which sits level between them. The desk side is the in column
+ * on the output graph and the out column on the input graph.
+ */
+export function StereoSlotRows({
+  slots,
+  jack,
+  jackMate,
+  label,
+  deskSide,
+  wiring,
+  gap,
+}: {
+  /** The desk side's two ports, L then R. */
+  slots: [GraphPort, GraphPort]
+  jack: GraphPort
+  jackMate: GraphPort
+  label: string
+  deskSide: 'in' | 'out'
+  wiring: PortWiring
+  gap?: boolean
+}) {
+  const [width, setWidth] = useState(SLOT_BODY_WIDTH)
+  const measure = useCallback((node: HTMLDivElement | null) => {
+    if (node && node.offsetWidth > 0) setWidth(node.offsetWidth)
+  }, [])
+  const deskLeft = deskSide === 'in'
+  // From the desk column's numbers to the jack's name, as a device's routing runs.
+  const [xDesk, xJack] = deskLeft ? [width * 0.34, width * 0.66] : [width * 0.66, width * 0.34]
+  const bend = (xJack - xDesk) / 2
+  const jackColor = wiring.colorOf(jack) ?? wiring.colorOf(jackMate)
+  return (
+    <div ref={measure} className={`relative ${gap ? PORT_GAP : ''}`} style={{ height: SLOT_ROW * 2 }}>
+      <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" aria-hidden>
+        {[0, 1].map((i) => {
+          const y = SLOT_ROW * i + SLOT_ROW / 2
+          return (
+            <path
+              key={i}
+              d={`M${xDesk} ${y}C${xDesk + bend} ${y} ${xJack - bend} ${SLOT_ROW} ${xJack} ${SLOT_ROW}`}
+              fill="none"
+              stroke="#71717a"
+              strokeOpacity={0.75}
+              strokeWidth={1}
+              strokeDasharray="3 3"
+            />
+          )
+        })}
+      </svg>
+      {slots.map((slot, i) => {
+        const color = wiring.colorOf(slot)
+        return (
+          <div
+            key={slot.port}
+            className={`${PORT_ROW} ${deskLeft ? '' : 'flex-row-reverse'} ${color ? '' : PORT_ROW_TEXT}`}
+            style={color ? { color } : undefined}
+          >
+            <Dot port={slot} wiring={wiring} />
+            <span>{slot.port + 1}</span>
+            <span className="-mx-0.5 shrink-0 font-mono text-[10px] text-zinc-500">{i === 0 ? 'L' : 'R'}</span>
+          </div>
+        )
+      })}
+      <div
+        className={`${PORT_ROW} absolute ${deskLeft ? 'right-0' : 'left-0 flex-row-reverse'} ${jackColor ? '' : PORT_ROW_TEXT}`}
+        style={{ top: SLOT_ROW / 2, ...(jackColor ? { color: jackColor } : {}) }}
+      >
+        <span className="truncate">{label}</span>
+        <Dot port={jack} mate={jackMate} wiring={wiring} />
+      </div>
     </div>
   )
 }

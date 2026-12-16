@@ -1,3 +1,4 @@
+import { useCallback, useState } from 'react'
 import { fedBy, jackRowOffsets } from '../../../lib/jacks'
 import type { PortGroup } from '../../../lib/hiddenPorts'
 import type { ConnectorProfile } from '../../../types'
@@ -8,6 +9,8 @@ import { PortRow, type PortWiring } from './PortRow'
 /** One row pitch: an 18 px row and its 4 px gap (tokens §3). */
 const PITCH = 22
 const ROW = 18
+// A device body's width before it has been laid out (server render, first paint).
+const BODY_WIDTH = 200
 
 interface Placed {
   port: GraphPort
@@ -86,6 +89,11 @@ export function DeviceJacks({
     if (from !== undefined && inStereo.has(from)) entry.tag = inStereo.get(from)
   }
 
+  const [width, setWidth] = useState(BODY_WIDTH)
+  const measure = useCallback((node: HTMLDivElement | null) => {
+    if (node && node.offsetWidth > 0) setWidth(node.offsetWidth)
+  }, [])
+
   const rowOf = (placed: Placed[], port: number) => placed.find((entry) => entry.port.port === port || entry.mate?.port === port)?.row
   const dashes = new Map<string, { y1: number; y2: number }>()
   for (const route of profile.routes) {
@@ -99,12 +107,26 @@ export function DeviceJacks({
   const rows = Math.max(0, ...left.map((entry) => entry.row + 1), ...right.map((entry) => entry.row + 1))
   const height = rows > 0 ? rows * PITCH - (PITCH - ROW) : 0
 
+  // The dashes run between the two columns' names, at 34 % and 66 % of the
+  // body; a path needs pixels, so the body measures itself once it is laid out.
+  const x1 = width * 0.34
+  const x2 = width * 0.66
+  const bend = (x2 - x1) / 2
+
   return (
-    <div className="relative" style={{ height }}>
-      {/* Behind the rows: 1 px zinc-500 at 75 %, dashed 3 3, between the two columns' names. */}
+    <div ref={measure} className="relative" style={{ height }}>
+      {/* Behind the rows: 1 px zinc-500 at 75 %, dashed 3 3, curved as a cable is. */}
       <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" aria-hidden>
         {[...dashes.entries()].map(([key, { y1, y2 }]) => (
-          <line key={key} x1="34%" y1={y1} x2="66%" y2={y2} stroke="#71717a" strokeOpacity={0.75} strokeWidth={1} strokeDasharray="3 3" />
+          <path
+            key={key}
+            d={`M${x1} ${y1}C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}`}
+            fill="none"
+            stroke="#71717a"
+            strokeOpacity={0.75}
+            strokeWidth={1}
+            strokeDasharray="3 3"
+          />
         ))}
       </svg>
       {left.map((entry) => (
