@@ -102,7 +102,7 @@ export function PortRow({
         <span className={labelClass}>{label ?? port.label}</span>
       )}
       {/* 4 px after the name, where the routing dash leaves (device-jacks). */}
-      {tag && <span className="ml-0.5 shrink-0 font-mono text-[10px] text-zinc-500">{tag}</span>}
+      {tag && <span className="-mx-0.5 shrink-0 font-mono text-[10px] text-zinc-500">{tag}</span>}
     </div>
   )
 }
