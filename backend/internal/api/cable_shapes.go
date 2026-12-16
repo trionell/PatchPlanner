@@ -182,8 +182,14 @@ func groupRefusal(shape string, from, to []cableEndInfo) string {
 		if n != 2 {
 			return "a stereo cable has two sides"
 		}
-		if from[0].class == endMono || to[0].class == endMono {
-			return singleCableRefusal(from[0], to[0])
+		// Every end of both legs: a stereo cable has no mono side.
+		for i := range from {
+			if from[i].class == endMono || to[i].class == endMono {
+				if msg := singleCableRefusal(from[i], to[i]); msg != "" {
+					return msg
+				}
+				return "a stereo cable runs between stereo jacks or a stereo channel, never a mono jack"
+			}
 		}
 		if from[0].class == endPair && to[0].class == endPair {
 			return "a stereo cable needs a stereo jack at one end"
@@ -206,6 +212,12 @@ func groupRefusal(shape string, from, to []cableEndInfo) string {
 		if stereo[0].class == endMono {
 			return "a Y cable needs a stereo jack or a stereo channel at one end"
 		}
+		// A mono output never feeds a receiving stereo jack, Y or not; a
+		// stereo input channel may take a Y's two mono legs.
+		receiving := from[0].class == endMono
+		if receiving && stereo[0].class == endJack {
+			return singleCableRefusal(legs[0], stereo[0])
+		}
 		if stereo[0].role != "L" || (n == 2 && (stereo[1].role != "R" || stereo[1].group != stereo[0].group)) {
 			return "a Y cable's L leg is landed first, then its R leg, from one stereo jack"
 		}
@@ -218,6 +230,10 @@ func groupRefusal(shape string, from, to []cableEndInfo) string {
 	}
 	return "shape must be stereo or y"
 }
+
+// mixedYRefusal: one Y is either a physical cable or desk/network routing,
+// never half of each, so it is billed once whichever leg is L.
+const mixedYRefusal = "A Y cable's two legs are both a cable or both routing; one into a stagebox send and one into a jack is two separate runs."
 
 type cableLeg struct {
 	FromKind string `json:"from_kind"`
@@ -276,6 +292,10 @@ func (h AudioPatchHandler) createOutputCableGroup(w http.ResponseWriter, r *http
 		writeError(w, http.StatusConflict, msg)
 		return
 	}
+	if len(legs) == 2 && isCablelessToKind(legs[0].ToKind) != isCablelessToKind(legs[1].ToKind) {
+		writeError(w, http.StatusConflict, mixedYRefusal)
+		return
+	}
 	created, err := dbstore.CreateOutputCableGroup(h.DB, req.Shape, legs)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -326,6 +346,10 @@ func (h AudioPatchHandler) createInputCableGroup(w http.ResponseWriter, r *http.
 		writeError(w, http.StatusConflict, msg)
 		return
 	}
+	if len(legs) == 2 && isCablelessInputEdge(legs[0].FromKind, legs[0].ToKind) != isCablelessInputEdge(legs[1].FromKind, legs[1].ToKind) {
+		writeError(w, http.StatusConflict, mixedYRefusal)
+		return
+	}
 	created, err := dbstore.CreateInputCableGroup(h.DB, req.Shape, legs)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -365,8 +389,9 @@ func (h AudioPatchHandler) landOutputCableLeg(w http.ResponseWriter, r *http.Req
 		return
 	}
 	leg := domain.OutputCable{EventID: eventID, FromKind: l.FromKind, FromID: l.FromID, FromPort: l.FromPort, ToKind: l.ToKind, ToID: l.ToID, ToPort: l.ToPort, CableItemID: first.CableItemID}
-	if isCablelessToKind(leg.ToKind) {
-		leg.CableItemID = nil
+	if isCablelessToKind(leg.ToKind) != isCablelessToKind(first.ToKind) {
+		writeError(w, http.StatusConflict, mixedYRefusal)
+		return
 	}
 	if !h.checkOutputCable(w, eventID, leg, nil) {
 		return
@@ -427,8 +452,9 @@ func (h AudioPatchHandler) landInputCableLeg(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	leg := domain.InputCable{EventID: eventID, FromKind: l.FromKind, FromID: l.FromID, FromPort: l.FromPort, ToKind: l.ToKind, ToID: l.ToID, ToPort: l.ToPort, CableItemID: first.CableItemID}
-	if isCablelessInputEdge(leg.FromKind, leg.ToKind) {
-		leg.CableItemID = nil
+	if isCablelessInputEdge(leg.FromKind, leg.ToKind) != isCablelessInputEdge(first.FromKind, first.ToKind) {
+		writeError(w, http.StatusConflict, mixedYRefusal)
+		return
 	}
 	if !h.checkInputCable(w, eventID, leg, nil) {
 		return

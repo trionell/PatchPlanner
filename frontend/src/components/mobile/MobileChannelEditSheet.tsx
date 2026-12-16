@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { createInputCable, createInputChannel, deleteInputCable, updateInputChannel } from '../../api/audioPatch'
+import { routingPosts } from '../../lib/mobileOutputList'
+import { createInputCable, createInputCableGroup, createInputChannel, deleteInputCable, updateInputChannel } from '../../api/audioPatch'
 import { ApiError } from '../../api/client'
 import { deskModelOf } from '../../hooks/useDeskModels'
 import { channelLane, LIST_CHANGED, moveQuestion } from '../../lib/cascade'
@@ -162,7 +163,10 @@ export function MobileChannelEditSheet({
         const desired: ChannelRouting = { panel, port, sourceId }
         const ops = computeRoutingSave(channelId, cables, desired)
         for (const id of ops.cablesToDelete) await deleteInputCable(eventId, id)
-        for (const data of ops.cablesToCreate) await createInputCable(eventId, data)
+        for (const post of routingPosts(ops.cablesToCreate, channel?.width === 'stereo')) {
+          if (post.group) await createInputCableGroup(eventId, { shape: 'y', legs: [post.cable] })
+          else await createInputCable(eventId, post.cable)
+        }
       }
 
       if (channel && saved && desk && consoleId !== channel.console_id) {

@@ -885,22 +885,21 @@ func (h AudioPatchHandler) updateInputDevice(w http.ResponseWriter, r *http.Requ
 		}
 		return ends
 	}, inputCableID, inputCablePair, existing.Profile, after)
-	if len(stranded) > 0 {
-		if !confirmed(r) {
-			writeStranded(w, stranded)
-			return
-		}
-		for _, c := range stranded {
-			if err := dbstore.DeleteInputCable(h.DB, c.ID); err != nil {
-				writeError(w, http.StatusInternalServerError, err.Error())
-				return
-			}
-		}
+	if len(stranded) > 0 && !confirmed(r) {
+		writeStranded(w, stranded)
+		return
 	}
+	// The update first: if it fails, no confirmed cable has been removed yet.
 	updated, err := dbstore.UpdateInputDevice(h.DB, deviceID, payload)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	for _, c := range stranded {
+		if err := dbstore.DeleteInputCable(h.DB, c.ID); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, updated)
 }
@@ -1496,22 +1495,21 @@ func (h AudioPatchHandler) updateOutputDevice(w http.ResponseWriter, r *http.Req
 		}
 		return ends
 	}, outputCableID, outputCablePair, existing.Profile, after)
-	if len(stranded) > 0 {
-		if !confirmed(r) {
-			writeStranded(w, stranded)
-			return
-		}
-		for _, c := range stranded {
-			if err := dbstore.DeleteOutputCable(h.DB, c.ID); err != nil {
-				writeError(w, http.StatusInternalServerError, err.Error())
-				return
-			}
-		}
+	if len(stranded) > 0 && !confirmed(r) {
+		writeStranded(w, stranded)
+		return
 	}
+	// The update first: if it fails, no confirmed cable has been removed yet.
 	updated, err := dbstore.UpdateOutputDevice(h.DB, deviceID, payload)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	for _, c := range stranded {
+		if err := dbstore.DeleteOutputCable(h.DB, c.ID); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, updated)
 }

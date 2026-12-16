@@ -24,9 +24,11 @@ interface CableRow {
  * The one leg of a Y whose stereo end is this jack and whose R is not landed —
  * what a click on the jack takes up again. Undefined for anything else.
  */
-export function halfLandedY<C extends CableRow>(port: GesturePort, cables: C[]): C | undefined {
-  if (port.jack?.width !== 'stereo') return undefined
-  const ports = jackPortsOf(port)
+export function halfLandedY<C extends CableRow>(port: GesturePort, cables: C[], isPair = false): C | undefined {
+  // A desk's stereo output or a stereo input channel is a pair: its two dots
+  // are the Y's stereo end, as a stereo jack's two ports are.
+  if (port.jack?.width !== 'stereo' && !isPair) return undefined
+  const ports = isPair ? [0, 1] : jackPortsOf(port)
   const onJack = (cable: C) =>
     port.direction === 'out'
       ? cable.from_kind === port.kind && cable.from_id === port.id && ports.includes(cable.from_port)

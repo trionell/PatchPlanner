@@ -114,7 +114,7 @@ A stereo cable or a Y with both legs is two rows: L and R, one per port, each wi
 - **Delete:** deleting any row deletes every row with its `pair_id`.
 - **Item change:** a change of `cable_item_id` writes every row of the group.
 - **New endpoints:**
-  - `POST …/output-cables/pair` and `…/input-cables/pair` create a group atomically:
+  - `POST …/output-cables/group` and `…/input-cables/group` create a group atomically:
     `{shape, legs:[{from…,to…}, {…}?], cable_item_id}`.
   - `POST …/{id}/land` adds the R leg to a half-landed Y.
 - **Validation:** the single-row create refuses any port that belongs to a stereo jack. The pair
@@ -122,6 +122,9 @@ A stereo cable or a Y with both legs is two rows: L and R, one per port, each wi
   - `stereo`: both ends are stereo jacks, or a stereo jack and a two-port channel pair (mixer stereo
     output, stereo input channel), L↔L and R↔R;
   - `y`: one end is a stereo jack or a channel pair, and each leg's other end is a free mono port.
+    A receiving stereo jack is never a Y's stereo end (mono never feeds stereo). Both legs are
+    cables or both are routing: one leg into a stagebox send and one into a jack is refused, at
+    create and at land, so a Y is billed once whichever leg is L.
 
 Refusals return 409 with the spec's sentence, so the canvas shows the server's words.
 

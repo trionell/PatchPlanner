@@ -24,7 +24,7 @@ interface Sweep {
 /**
  * Which of a box's jacks its panel draws (components.md §3): a key a jack, in the
  * inspector of a stagebox, a stage multi, a device or a desk's own jack panel. A
- * stereo jack is one key for both its ports, numbered "5–6" (device-jacks).
+ * stereo jack is one key for both its ports, and keys count jacks (device-jacks).
  *
  * A patched jack's key is locked, so no cable can lose an end. A viewer gets the hidden
  * numbers as text and no control.
@@ -201,7 +201,8 @@ export function PortKeys({
               const port = key.ports[0]
               const patched = key.patched
               const hidden = sweep?.side === group.side && sweep.ports.has(port) ? sweep.hidden : key.hidden
-              const number = key.ports.length > 1 ? `${port + 1}–${key.ports[key.ports.length - 1] + 1}` : `${port + 1}`
+              // Numbered by jack, so an HP amp's eight stereo outputs read 1 to 8.
+              const number = `${index + 1}`
               const name = `${ONE[group.side]} ${number}`
               return (
                 <button

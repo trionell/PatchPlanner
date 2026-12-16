@@ -247,7 +247,8 @@ forty, and the body scrolls.
   stereo end and then a mono jack makes a Y cable, whose legs land one at a time on any
   free mono jacks, on any box; R may be left not landed and is taken up again from the
   stereo jack. A Y's picker lists the items marked *Y cable*, or every cable when none
-  is. A Y into a stagebox send is routing, so it is dashed like any network hop.
+  is. A Y into a stagebox send is routing, so it is dashed like any network hop; a Y is
+  all routing or all cable, never one leg of each.
 - **A device draws its inside.** Its rows are its jacks, its routing is faint dashes
   between them, and a stereo jack sits level with the rows that feed it — the canvas's
   one exception to a constant pitch ([tokens.md](tokens.md) §3).
