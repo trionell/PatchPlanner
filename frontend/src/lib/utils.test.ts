@@ -85,4 +85,7 @@ describe('nextCopyName (device-duplicate)', () => {
     expect(nextCopyName('Pack 01', ['Pack 01'])).toBe('Pack 02')
     expect(nextCopyName('IEM1', ['IEM1'])).toBe('IEM2')
   })
+  it('counts a long serial number exactly', () => {
+    expect(nextCopyName('SN 123456789012345678901', [])).toBe('SN 123456789012345678902')
+  })
 })

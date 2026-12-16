@@ -25,7 +25,14 @@ server-side duplicate endpoint; duplicating consoles, stageboxes or stage multis
 - **Position uses the add form's stagger** (`420 + (n % 3) * 220`, `60 + floor(n / 3) * 160`), not
   the original's position plus an offset. Ten copies of one device made with an offset would all land
   on the same spot.
+- **Names already sent are held in a ref until the list shows them.** `devices` only grows when
+  the refetch after a create lands, so without this, quick presses would all send `IEM 2` to the
+  same spot. The held names count as taken and move the stagger along. Found in review.
+- **What Duplicate sends is the pure `duplicateData(device, taken, index)`** in
+  `components/event/deviceCopy.ts`, beside `rowProfile`, which moved there with it. This way the
+  payload can be tested without a DOM.
 - **Naming is a pure function, `nextCopyName(name, taken)`, in `lib/utils.ts`,** tested on its own.
+  It counts with BigInt, because a serial-number name runs past 2^53.
   `taken` is the names in the same list. It matches a trailing `\d+`, keeps its width with
   `padStart`, and counts up from the original's number + 1, or from 2 when there is no number. The
   prefix keeps its own spacing, so `IEM1` becomes `IEM2`.
@@ -36,6 +43,8 @@ server-side duplicate endpoint; duplicating consoles, stageboxes or stage multis
 
 - [A double press makes two copies] → That is the behaviour the user wants for making many copies.
   A wrong copy costs one Delete.
+- [A create that fails leaves its name held] → The next copy skips that number. The error shows in
+  the section, and a reload clears it.
 - [Names are only unique within one list] → `ProcessingDeviceSection` and `TrueOutputDeviceSection`
   show two halves of one table, so the same name can exist in both. Names are not keys anywhere, so
   this is harmless.

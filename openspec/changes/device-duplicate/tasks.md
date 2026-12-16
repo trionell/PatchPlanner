@@ -12,5 +12,6 @@
 ## 3. Close out
 
 - [x] 3.1 Run the Gates (backend and frontend)
-- [ ] 3.2 Independent review against the spec
-- [ ] 3.3 Record the change in `ROADMAP.md`
+- [x] 3.2 Independent review against the spec
+- [x] 3.4 Review fixes: hold names already sent so quick presses count up; test the payload as `duplicateData`; BigInt in `nextCopyName`
+- [x] 3.3 Record the change in `ROADMAP.md`

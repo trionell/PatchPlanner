@@ -76,7 +76,8 @@ export function nextCopyName(name: string, taken: string[]): string {
   const match = /^(.*?)(\d+)$/.exec(name)
   const prefix = match ? match[1] : `${name} `
   const width = match ? match[2].length : 1
-  let n = match ? Number(match[2]) + 1 : 2
+  // BigInt, because a serial-number name runs past 2^53 and Number would round it.
+  let n = match ? BigInt(match[2]) + 1n : 2n
   while (used.has(`${prefix}${String(n).padStart(width, '0')}`)) n++
   return `${prefix}${String(n).padStart(width, '0')}`
 }
