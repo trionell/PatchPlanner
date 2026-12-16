@@ -1,13 +1,4 @@
-import type {
-  Event,
-  FixtureMode,
-  Inventory,
-  InventoryCategory,
-  InventoryImportResult,
-  InventoryItem,
-  InventoryPricing,
-  RentFactor,
-} from '../types'
+import type { ConnectorProfile, Event, FixtureMode, Inventory, InventoryCategory, InventoryImportResult, InventoryItem, InventoryPricing, RentFactor } from '../types'
 import { API_BASE, request } from './client'
 
 // Owner-scoped inventory management (Slice 16) — every route here is
@@ -49,6 +40,8 @@ export type ItemDraft = {
   description: string
   quantity_available: number
   price_ex_vat: number
+  /** null clears it on an update; left out, an update keeps it (device-jacks). */
+  profile?: ConnectorProfile | null
 }
 
 export const createCategory = (inventoryId: number, draft: CategoryDraft) =>
