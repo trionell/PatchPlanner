@@ -49,6 +49,8 @@ interface ConnectorProfileEditorProps {
   readOnly?: boolean
   /** Which kinds this editor may choose between; a placed box keeps its own. */
   kinds?: ConnectorProfile['kind'][]
+  /** A placed box always has a profile; only a catalog item may go without. */
+  removable?: boolean
 }
 
 const SIDES: Record<ConnectorProfile['kind'], { side: JackSide; label: string; noun: string; name: string }[]> = {
@@ -117,7 +119,15 @@ function runRange(profile: ConnectorProfile, side: JackSide, runIndex: number): 
   return `${name} · ${noun} ${p0 === p1 ? p0 : `${p0}–${p1}`}`
 }
 
-export function ConnectorProfileEditor({ value, onChange, connectors, phone = false, readOnly = false, kinds = ['device', 'stagebox', 'ycable'] }: ConnectorProfileEditorProps) {
+export function ConnectorProfileEditor({
+  value,
+  onChange,
+  connectors,
+  phone = false,
+  readOnly = false,
+  kinds = ['device', 'stagebox', 'ycable'],
+  removable = true,
+}: ConnectorProfileEditorProps) {
   const defaultConnector = connectors[0]?.value ?? 'xlr'
 
   if (!value) {
@@ -159,7 +169,7 @@ export function ConnectorProfileEditor({ value, onChange, connectors, phone = fa
           />
         )}
         <span className="font-mono text-xs text-zinc-500">{profileSummary(profile)}</span>
-        {!readOnly && (
+        {!readOnly && removable && (
           <button type="button" className="ml-auto text-xs text-zinc-500 hover:text-zinc-300" onClick={() => onChange(undefined)}>
             Remove profile
           </button>

@@ -1,15 +1,20 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { createStagebox, deleteStagebox, updateStagebox, type StageboxPatch } from '../../api/audioPatch'
+import { useReferenceData } from '../../hooks/useReferenceData'
+import { canonicalProfile, profileCounts, profileDifferences, synthesizeProfile } from '../../lib/jacks'
 import { usedPorts } from '../../lib/patchCapacity'
-import { itemLabel, parseCount, parseInOut } from '../../lib/utils'
-import type { InputCable, InventoryItem, OutputCable, Stagebox } from '../../types'
+import { isStrandingRefusal, strandedCables, type StrandedCable } from '../../lib/stranded'
+import { itemLabel, parseInOut } from '../../lib/utils'
+import type { ConnectorProfile, InputCable, InventoryItem, JackRun, OutputCable, OwnedItem, Stagebox } from '../../types'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { DrawerSection, FieldStack, FormActions, GearCard, GearForm, GearSpecs, GearTop, Spec } from '../ui/GearList'
 import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
+import { Pill } from '../ui/SheetTable'
+import { ConnectorProfileEditor } from './ConnectorProfileEditor'
 
 const CONNECTION_TYPES = ['analog', 'aes', 'dante', 'madi', 'ethersound', 'avb']
 
@@ -17,6 +22,8 @@ interface StageboxSectionProps {
   eventId: number
   stageboxes: Stagebox[]
   audioItems: InventoryItem[]
+  /** Owned gear a box may be placed from: a Stagebox profile, or none. */
+  ownedItems?: OwnedItem[]
   /** Each graph's cables, so `used` answers "is this box big enough?" per side (D8). */
   inputCables: InputCable[]
   outputCables: OutputCable[]
@@ -32,7 +39,30 @@ interface StageboxSectionProps {
  * A box is one summary line until Edit is pressed. `used` is derived from the
  * patch across both graphs, never typed.
  */
-export function StageboxSection({ eventId, stageboxes, audioItems, inputCables, outputCables, readOnly = false }: StageboxSectionProps) {
+/** A box's profile, or the one its counts imply. */
+function boxProfile(box: Stagebox): ConnectorProfile {
+  return box.profile ?? synthesizeProfile('stagebox', { in: box.input_count, out: box.output_count })
+}
+
+/** "4 XLR + 2 TRS st": one side of a box on the card's spec line. */
+function sideSpec(runs: JackRun[]): string {
+  return runs.map((run) => `${run.count} ${run.connector.toUpperCase().replace('_', ' ')}${run.width === 'stereo' ? ' st' : ''}`).join(' + ') || '—'
+}
+
+/** The counts a box stores, from a profile: send N is port N, so a side's count is its ports. */
+function boxCounts(profile: ConnectorProfile) {
+  const counts = profileCounts(profile)
+  return { input_count: counts.input_port_count, output_count: counts.output_port_count }
+}
+
+export function StageboxSection({ eventId, stageboxes, audioItems, ownedItems = [], inputCables, outputCables, readOnly = false }: StageboxSectionProps) {
+  const { options } = useReferenceData(eventId)
+  const connectors = [...options('preamp_connectors'), ...options('speaker_cable_types')]
+    .filter((option, index, all) => all.findIndex((other) => other.value === option.value) === index)
+    .map((option) => ({ value: option.value, label: option.label }))
+  const [jackDraft, setJackDraft] = useState<ConnectorProfile | null>(null)
+  const [stranding, setStranding] = useState<{ box: Stagebox; data: StageboxPatch; cables: StrandedCable[] } | null>(null)
+  const [resetting, setResetting] = useState<{ box: Stagebox; profile: ConnectorProfile } | null>(null)
   const cables = [...inputCables, ...outputCables]
   const queryClient = useQueryClient()
   const [editingId, setEditingId] = useState<number | null>(null)
@@ -40,7 +70,7 @@ export function StageboxSection({ eventId, stageboxes, audioItems, inputCables, 
   /* The box, never a boolean — the count in the sentence is this box's, and it is
      recomputed from `cables` at render so an open confirm cannot state a stale one. */
   const [pendingBox, setPendingBox] = useState<Stagebox | null>(null)
-  const [draft, setDraft] = useState({ name: '', inventory_item_id: '', input_count: '', output_count: '', connection_type: 'analog' })
+  const [draft, setDraft] = useState({ name: '', inventory_item_id: '', owned_item_id: '', input_count: '', output_count: '', connection_type: 'analog' })
 
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: ['audio-patch', eventId] })
@@ -50,14 +80,27 @@ export function StageboxSection({ eventId, stageboxes, audioItems, inputCables, 
     mutationFn: (data: Omit<Stagebox, 'id'>) => createStagebox(eventId, data),
     onSuccess: async () => {
       setAdding(false)
-      setDraft({ name: '', inventory_item_id: '', input_count: '', output_count: '', connection_type: 'analog' })
+      setDraft({ name: '', inventory_item_id: '', owned_item_id: '', input_count: '', output_count: '', connection_type: 'analog' })
       await invalidate()
     },
   })
   const update = useMutation({
-    mutationFn: ({ id, data }: { id: number; data: StageboxPatch }) => updateStagebox(eventId, id, data),
+    mutationFn: ({ id, data, confirm }: { id: number; data: StageboxPatch; confirm?: boolean }) => updateStagebox(eventId, id, data, confirm),
     onSuccess: invalidate,
   })
+
+  /**
+   * A change that may move jacks: a profile edit, a Reset, a new item. A
+   * refusal listing stranded cables opens the confirm instead of an error.
+   */
+  const saveJacks = (box: Stagebox, data: StageboxPatch, confirm = false) =>
+    update
+      .mutateAsync({ id: box.id, data, confirm })
+      .then(() => setJackDraft(null))
+      .catch((error: unknown) => {
+        const cables = strandedCables(error)
+        if (cables) setStranding({ box, data, cables })
+      })
   const remove = useMutation({
     mutationFn: (id: number) => deleteStagebox(eventId, id),
     onSuccess: async () => {
@@ -66,10 +109,21 @@ export function StageboxSection({ eventId, stageboxes, audioItems, inputCables, 
     },
   })
 
-  // Items that look like stageboxes — an "N/M" in the description, or the word.
-  const boxItems = audioItems.filter(
-    (item) => parseInOut(item.description ?? '') !== null || (item.description ?? '').toLowerCase().includes('stagebox'),
+  // A Stagebox profile says so. An item without one is offered when it looks
+  // like a stagebox — an "N/M" in the description, or the word.
+  const boxItems = audioItems.filter((item) =>
+    item.profile
+      ? item.profile.kind === 'stagebox'
+      : parseInOut(item.description ?? '') !== null || (item.description ?? '').toLowerCase().includes('stagebox'),
   )
+  const boxOwned = ownedItems.filter((item) => (item.profile ? item.profile.kind === 'stagebox' : item.category_type === 'audio'))
+  const sourceOf = (box: Stagebox) =>
+    box.inventory_item_id ? audioItems.find((item) => item.id === box.inventory_item_id) : box.owned_item_id ? ownedItems.find((item) => item.id === box.owned_item_id) : undefined
+  const pickedProfile = draft.inventory_item_id
+    ? boxItems.find((item) => String(item.id) === draft.inventory_item_id)?.profile
+    : draft.owned_item_id
+      ? boxOwned.find((item) => String(item.id) === draft.owned_item_id)?.profile
+      : undefined
 
   const nextPosition = (index: number) => ({
     position_x: 420 + (index % 3) * 220,
@@ -102,22 +156,38 @@ export function StageboxSection({ eventId, stageboxes, audioItems, inputCables, 
         const itemLabelFor = box.inventory_item_id
           ? audioItems.find((item) => item.id === box.inventory_item_id)
           : undefined
+        const ownedFor = box.owned_item_id ? ownedItems.find((item) => item.id === box.owned_item_id) : undefined
+        const profile = boxProfile(box)
+        const source = sourceOf(box)
+        const differences = source?.profile && box.profile ? profileDifferences(box.profile, source.profile) : []
         return (
           <GearCard key={box.id}>
             <GearTop
               name={box.name || 'Stagebox'}
-              item={itemLabelFor ? `${itemLabel(itemLabelFor)} · rental` : box.model || 'Custom'}
+              item={
+                <>
+                  {itemLabelFor ? `${itemLabel(itemLabelFor)} · rental` : ownedFor ? `${ownedFor.name} · owned` : box.model || 'Custom'}
+                  {differences.length > 0 && <Pill className="ml-1.5 bg-zinc-700 text-zinc-200">differs from catalog</Pill>}
+                </>
+              }
               actions={
                 !readOnly && (
-                  <Button size="xs" variant="ghost" onClick={() => setEditingId(editing ? null : box.id)}>
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => {
+                      setJackDraft(null)
+                      setEditingId(editing ? null : box.id)
+                    }}
+                  >
                     {editing ? 'Done' : 'Edit'}
                   </Button>
                 )
               }
             />
             <GearSpecs>
-              <Spec label="in" value={box.input_count || '—'} />
-              <Spec label="out" value={box.output_count || '—'} />
+              <Spec label="in" value={sideSpec(profile.inputs)} />
+              <Spec label="out" value={sideSpec(profile.outputs)} />
               <Spec label="link" value={box.connection_type} />
               <Spec label="used" value={`${usedIn} in · ${usedOut} out`} tone={over ? 'warning' : undefined} />
             </GearSpecs>
@@ -141,18 +211,18 @@ export function StageboxSection({ eventId, stageboxes, audioItems, inputCables, 
                     value={box.inventory_item_id ?? ''}
                     onChange={(event) => {
                       const item = boxItems.find((candidate) => String(candidate.id) === event.target.value)
-                      const parsed = item ? parseInOut(item.description ?? '') : null
-                      update.mutate({
-                        id: box.id,
-                        data: {
-                          inventory_item_id: event.target.value ? Number(event.target.value) : null,
-                          model: item?.name ?? box.model,
-                          // Picking a model fills the counts it declares — the
-                          // planner can still overwrite them, since a box's
-                          // usable count depends on the licence it ships with.
-                          input_count: parsed ? parsed.inputs : box.input_count,
-                          output_count: parsed ? parsed.outputs : box.output_count,
-                        },
+                      const parsed = item && !item.profile ? parseInOut(item.description ?? '') : null
+                      // Picking an item with jacks copies them; one without
+                      // fills the counts its description declares. Either can
+                      // be edited after, since a box's usable count depends on
+                      // the licence it ships with.
+                      void saveJacks(box, {
+                        inventory_item_id: event.target.value ? Number(event.target.value) : null,
+                        owned_item_id: event.target.value ? null : undefined,
+                        model: item?.name ?? box.model,
+                        ...(item?.profile
+                          ? { profile: structuredClone(item.profile), ...boxCounts(item.profile) }
+                          : { input_count: parsed ? parsed.inputs : box.input_count, output_count: parsed ? parsed.outputs : box.output_count }),
                       })
                     }}
                   >
@@ -164,11 +234,26 @@ export function StageboxSection({ eventId, stageboxes, audioItems, inputCables, 
                     ))}
                   </Select>
                 </FieldStack>
-                <FieldStack label="Inputs" width="count">
-                  <CountField value={box.input_count} onSave={(input_count) => update.mutate({ id: box.id, data: { input_count } })} />
-                </FieldStack>
-                <FieldStack label="Outputs" width="count">
-                  <CountField value={box.output_count} onSave={(output_count) => update.mutate({ id: box.id, data: { output_count } })} />
+                <FieldStack label="Owned" width="default">
+                  <Select
+                    size="sm"
+                    value={box.owned_item_id ?? ''}
+                    onChange={(event) => {
+                      const owned = boxOwned.find((candidate) => String(candidate.id) === event.target.value)
+                      void saveJacks(box, {
+                        owned_item_id: owned ? owned.id : null,
+                        inventory_item_id: owned ? null : undefined,
+                        ...(owned?.profile ? { profile: structuredClone(owned.profile), ...boxCounts(owned.profile) } : {}),
+                      })
+                    }}
+                  >
+                    <option value="">—</option>
+                    {boxOwned.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </Select>
                 </FieldStack>
                 <FieldStack label="Link" width="short">
                   <Select size="sm" value={box.connection_type} onChange={(event) => update.mutate({ id: box.id, data: { connection_type: event.target.value } })}>
@@ -179,6 +264,40 @@ export function StageboxSection({ eventId, stageboxes, audioItems, inputCables, 
                     ))}
                   </Select>
                 </FieldStack>
+                {source?.profile && (
+                  <div className="flex w-full flex-col gap-1 rounded-[5px] border border-zinc-800 bg-zinc-950/60 p-1.5 text-xs text-zinc-400">
+                    {differences.length > 0 ? (
+                      <>
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Differs from {source.name}</span>
+                        <ul className="list-disc pl-4">
+                          {differences.map((line) => (
+                            <li key={line}>{line}</li>
+                          ))}
+                        </ul>
+                        <span>
+                          <Button size="xs" variant="outline" onClick={() => setResetting({ box, profile: source.profile! })}>
+                            Reset to catalog
+                          </Button>
+                        </span>
+                      </>
+                    ) : (
+                      <span>Matches {source.name}. Copied when placed; a later change to the catalog shows here.</span>
+                    )}
+                  </div>
+                )}
+                <div className="w-full">
+                  <ConnectorProfileEditor value={jackDraft ?? profile} onChange={(next) => next && setJackDraft(next)} connectors={connectors} kinds={['stagebox']} removable={false} />
+                </div>
+                {jackDraft && canonicalProfile(jackDraft) !== canonicalProfile(profile) && (
+                  <FormActions>
+                    <Button size="sm" className="h-8 px-4 text-xs" onClick={() => void saveJacks(box, { profile: jackDraft, ...boxCounts(jackDraft) })}>
+                      Save jacks
+                    </Button>
+                    <Button size="sm" variant="ghost" className="h-8 px-3 text-xs" onClick={() => setJackDraft(null)}>
+                      Discard
+                    </Button>
+                  </FormActions>
+                )}
                 <FormActions>
                   <Button
                     size="sm"
@@ -206,10 +325,11 @@ export function StageboxSection({ eventId, stageboxes, audioItems, inputCables, 
               value={draft.inventory_item_id}
               onChange={(event) => {
                 const item = boxItems.find((candidate) => String(candidate.id) === event.target.value)
-                const parsed = item ? parseInOut(item.description ?? '') : null
+                const parsed = item && !item.profile ? parseInOut(item.description ?? '') : null
                 setDraft((d) => ({
                   ...d,
                   inventory_item_id: event.target.value,
+                  owned_item_id: event.target.value ? '' : d.owned_item_id,
                   name: d.name || item?.name || '',
                   input_count: parsed ? String(parsed.inputs) : d.input_count,
                   output_count: parsed ? String(parsed.outputs) : d.output_count,
@@ -224,12 +344,37 @@ export function StageboxSection({ eventId, stageboxes, audioItems, inputCables, 
               ))}
             </Select>
           </FieldStack>
-          <FieldStack label="Inputs" width="count">
-            <Input size="sm" type="number" min={0} value={draft.input_count} onChange={(event) => setDraft((d) => ({ ...d, input_count: event.target.value }))} />
-          </FieldStack>
-          <FieldStack label="Outputs" width="count">
-            <Input size="sm" type="number" min={0} value={draft.output_count} onChange={(event) => setDraft((d) => ({ ...d, output_count: event.target.value }))} />
-          </FieldStack>
+          {boxOwned.length > 0 && (
+            <FieldStack label="Owned" width="default">
+              <Select
+                size="sm"
+                value={draft.owned_item_id}
+                onChange={(event) => {
+                  const owned = boxOwned.find((candidate) => String(candidate.id) === event.target.value)
+                  setDraft((d) => ({ ...d, owned_item_id: event.target.value, inventory_item_id: event.target.value ? '' : d.inventory_item_id, name: d.name || owned?.name || '' }))
+                }}
+              >
+                <option value="">—</option>
+                {boxOwned.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </Select>
+            </FieldStack>
+          )}
+          {pickedProfile ? (
+            <p className="w-full text-xs text-zinc-400">Placed with the item's jacks; edit them on the card afterwards.</p>
+          ) : (
+            <>
+              <FieldStack label="Inputs" width="count">
+                <Input size="sm" type="number" min={0} value={draft.input_count} onChange={(event) => setDraft((d) => ({ ...d, input_count: event.target.value }))} />
+              </FieldStack>
+              <FieldStack label="Outputs" width="count">
+                <Input size="sm" type="number" min={0} value={draft.output_count} onChange={(event) => setDraft((d) => ({ ...d, output_count: event.target.value }))} />
+              </FieldStack>
+            </>
+          )}
           <FieldStack label="Link" width="short">
             <Select size="sm" value={draft.connection_type} onChange={(event) => setDraft((d) => ({ ...d, connection_type: event.target.value }))}>
               {CONNECTION_TYPES.map((type) => (
@@ -248,10 +393,13 @@ export function StageboxSection({ eventId, stageboxes, audioItems, inputCables, 
                 create.mutate({
                   event_id: eventId,
                   name: draft.name.trim(),
-                  input_count: Number(draft.input_count) || 0,
-                  output_count: Number(draft.output_count) || 0,
+                  // A copy of the item's jacks, when it has them.
+                  ...(pickedProfile
+                    ? { profile: structuredClone(pickedProfile), ...boxCounts(pickedProfile) }
+                    : { input_count: Number(draft.input_count) || 0, output_count: Number(draft.output_count) || 0 }),
                   connection_type: draft.connection_type,
                   inventory_item_id: draft.inventory_item_id ? Number(draft.inventory_item_id) : undefined,
+                  owned_item_id: draft.owned_item_id ? Number(draft.owned_item_id) : undefined,
                   ...nextPosition(stageboxes.length),
                 })
               }
@@ -265,9 +413,11 @@ export function StageboxSection({ eventId, stageboxes, audioItems, inputCables, 
         </GearForm>
       )}
 
-      {(create.error ?? update.error ?? remove.error) && (
-        <p className="text-xs text-red-400">{(create.error ?? update.error ?? remove.error)?.message}</p>
-      )}
+      {(() => {
+        // A stranding refusal is answered by its confirm, not printed.
+        const failure = create.error ?? (update.error && !isStrandingRefusal(update.error) ? update.error : null) ?? remove.error
+        return failure && <p className="text-xs text-red-400">{failure.message}</p>
+      })()}
     </DrawerSection>
 
     {/* Sibling, after the section: this renders inside a Drawer, and both are z-50. */}
@@ -291,63 +441,41 @@ export function StageboxSection({ eventId, stageboxes, audioItems, inputCables, 
           )
         })()}
     </ConfirmDialog>
-    </>
-  )
-}
 
-/**
- * A box's count, typed or stepped with the arrows. It holds its own text and
- * saves on blur, on Enter, and when it unmounts mid-edit — Done or closing the
- * drawer can remove it before any blur arrives. A blank or unreadable value
- * saves nothing and puts the count back: some browsers report a bad number as
- * '', and that used to be written as 0 (D8).
- */
-function CountField({ value, onSave }: { value: number; onSave: (next: number) => void }) {
-  const [text, setText] = useState(String(value))
-  // The last count sent or stored: what a commit compares against, so 16 → 18 →
-  // 16 before the refetch lands still saves the 16.
-  const [sent, setSent] = useState(value)
-  // A saved or refetched count replaces the text (React's derived-state pattern).
-  const [shown, setShown] = useState(value)
-  if (shown !== value) {
-    setShown(value)
-    setSent(value)
-    setText(String(value))
-  }
-  const latest = useRef({ text, sent, onSave })
-  useEffect(() => {
-    latest.current = { text, sent, onSave }
-  })
-  useEffect(
-    () => () => {
-      const { text, sent, onSave } = latest.current
-      const next = parseCount(text)
-      if (next != null && next !== sent) onSave(next)
-    },
-    [],
-  )
-
-  const commit = () => {
-    const next = parseCount(text)
-    if (next == null) return setText(String(sent))
-    if (next !== sent) {
-      setSent(next)
-      onSave(next)
-    }
-  }
-  return (
-    <Input
-      size="sm"
-      type="number"
-      min={0}
-      step={1}
-      inputMode="numeric"
-      value={text}
-      onChange={(event) => setText(event.target.value)}
-      onBlur={commit}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') commit()
+    <ConfirmDialog
+      open={resetting != null}
+      title="Reset to catalog"
+      onCancel={() => setResetting(null)}
+      onConfirm={() => {
+        if (resetting) void saveJacks(resetting.box, { profile: structuredClone(resetting.profile), ...boxCounts(resetting.profile) })
+        setResetting(null)
       }}
-    />
+    >
+      {resetting && (
+        <>
+          <span className="text-zinc-200">{resetting.box.name || 'This stagebox'}</span> takes its item's jacks again, and its own changes are
+          lost. If any cable sits on a jack that goes away, you are asked before it is removed.
+        </>
+      )}
+    </ConfirmDialog>
+
+    <ConfirmDialog
+      open={stranding != null}
+      title="Remove cables"
+      onCancel={() => setStranding(null)}
+      onConfirm={() => {
+        if (stranding) void saveJacks(stranding.box, stranding.data, true)
+        setStranding(null)
+      }}
+    >
+      {stranding && (
+        <>
+          {stranding.cables.length === 1 ? 'One cable is' : `${stranding.cables.length} cables are`} patched to jacks of{' '}
+          <span className="text-zinc-200">{stranding.box.name || 'this stagebox'}</span> that this change takes away, and{' '}
+          {stranding.cables.length === 1 ? 'it is' : 'they are'} removed with it.
+        </>
+      )}
+    </ConfirmDialog>
+    </>
   )
 }

@@ -446,6 +446,7 @@ export function AudioOutputsTab({ eventId, readOnly = false }: { eventId: number
           />
         )}
         <RigDrawer
+          ownedItems={ownedItems}
           audioItems={allAudioItems}
           inputCables={audioQuery.data?.input_cables ?? []}
           outputCables={outputCables}
@@ -508,6 +509,7 @@ export function AudioOutputsTab({ eventId, readOnly = false }: { eventId: number
         }
         drawers={
           <RigDrawer
+            ownedItems={ownedItems}
             open={rigOpen}
             onClose={() => setRigOpen(false)}
             eventId={eventId}

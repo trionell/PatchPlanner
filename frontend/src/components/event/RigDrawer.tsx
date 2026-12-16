@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { InputCable, InventoryItem, OutputCable, StageMulti, Stagebox } from '../../types'
+import type { InputCable, InventoryItem, OutputCable, OwnedItem, StageMulti, Stagebox } from '../../types'
 import { Drawer } from '../ui/Drawer'
 import { StageboxSection } from './StageboxSection'
 import { StageMultiSection } from './StageMultiSection'
@@ -11,6 +11,8 @@ interface RigDrawerProps {
   stageboxes: Stagebox[]
   stageMultis: StageMulti[]
   audioItems: InventoryItem[]
+  /** Owned gear a stagebox may be placed from (device-jacks). */
+  ownedItems?: OwnedItem[]
   /**
    * Both graphs' cables, kept apart. A stagebox is used on the input side and the
    * output side, and each is sized by its own count — Inputs on one graph, Outputs
@@ -49,6 +51,7 @@ export function RigDrawer({
   stageboxes,
   stageMultis,
   audioItems,
+  ownedItems = [],
   inputCables,
   outputCables,
   consoleSection,
@@ -67,7 +70,7 @@ export function RigDrawer({
       footer={<>Every row here is one line on the rental order · {itemCount} {itemCount === 1 ? 'item' : 'items'}</>}
     >
       {consoleSection}
-      <StageboxSection eventId={eventId} stageboxes={stageboxes} audioItems={audioItems} inputCables={inputCables} outputCables={outputCables} readOnly={readOnly} />
+      <StageboxSection eventId={eventId} stageboxes={stageboxes} audioItems={audioItems} ownedItems={ownedItems} inputCables={inputCables} outputCables={outputCables} readOnly={readOnly} />
       <StageMultiSection
         eventId={eventId}
         stageMultis={stageMultis}
