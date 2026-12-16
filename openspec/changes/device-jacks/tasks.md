@@ -55,4 +55,4 @@
 - [x] 7.2 Against a `/tmp` copy of the DB: every event's chain text and rental summary identical before and after
 - [x] 7.3 Browser walk of the mockup's cases on desktop and phone width (HP amp, StageGrid, DI links, Y on two boxes, refusal, Reset)
 - [x] 7.4 Reviewer agent against the specs; fix findings
-- [ ] 7.5 Record the change in ROADMAP.md
+- [x] 7.5 Record the change in ROADMAP.md
