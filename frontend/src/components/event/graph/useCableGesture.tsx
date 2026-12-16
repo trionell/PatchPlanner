@@ -146,7 +146,7 @@ export function useCableGesture<P extends GesturePort>({
   /** Clicking the stereo jack of a Y with R not landed takes R up again; `left` is where L is. */
   function resume(firstLegId: number, port: P, left: P | undefined) {
     setState(IDLE)
-    setLanding({ firstLegId, stereo: gestureEnd(port, false, boxName?.(port)), leftLabel: left ? gestureEnd(left, false, boxName?.(left)).label : 'its jack' })
+    setLanding({ firstLegId, stereo: gestureEnd(port, isPair(port), boxName?.(port)), leftLabel: left ? gestureEnd(left, false, boxName?.(left)).label : 'its jack' })
   }
 
   /** Whether a port is part of what the gesture holds. */
@@ -183,5 +183,5 @@ export function useCableGesture<P extends GesturePort>({
     status = <>{gestureStatus(state)} Click it again to put it down.</>
   }
 
-  return { click, drop, cancel, leave, resume, isPending, accepts, status, open, pendingFrom: state.mode === 'pending' ? state.from : null }
+  return { click, drop, cancel, leave, resume, isPair, isPending, accepts, status, open, pendingFrom: state.mode === 'pending' ? state.from : null }
 }

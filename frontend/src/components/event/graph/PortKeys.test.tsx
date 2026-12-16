@@ -19,7 +19,7 @@ function keys(marks: HiddenPort[], readOnly = false, of: PortBox = box): string 
 }
 
 describe('PortKeys', () => {
-  it('has one key for a stereo jack, numbered by both its ports', () => {
+  it('has one key for a stereo jack, numbered by jack', () => {
     const grid = {
       kind: 'stagebox' as const,
       inputs: [{ count: 8, connector: 'xlr', width: 'mono' as const, name: 'In' }],
@@ -36,7 +36,10 @@ describe('PortKeys', () => {
       <PortKeys box={sb} groups={[portGroup(sb, 'both', 8, [], marks, grid, 'out')]} marks={marks} colorOf={() => undefined} onChange={() => {}} readOnly={false} />,
     )
     expect(occurrences(html, 'role="checkbox"')).toBe(6)
-    expect(html).toContain('aria-label="Jack 5–6"')
+    // HP 1 is the fifth jack, so its key is 5, not 5–6.
+    expect(html).toContain('aria-label="Jack 5"')
+    expect(html).toContain('aria-label="Jack 6"')
+    expect(html).not.toContain('Jack 7')
     // One side of a stereo jack marked is not the jack hidden.
     expect(html).toContain('6 of 6 shown')
   })

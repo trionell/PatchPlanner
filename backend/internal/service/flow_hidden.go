@@ -58,11 +58,25 @@ func hidePorts(graph FlowGraph, hidden []domain.HiddenPort, name string, outs ma
 			}
 			return !outputs[index].Patched
 		}
+		// A stereo jack goes as a whole or not at all, as on the canvas: one
+		// side marked, or one side patched, keeps both.
+		dropJack := func(side FlowSide, ports []FlowPort, index int) bool {
+			jack := ports[index].Jack
+			if jack == "" {
+				return drop(side, index)
+			}
+			for other := range ports {
+				if ports[other].Jack == jack && !drop(side, other) {
+					return false
+				}
+			}
+			return true
+		}
 		keep := func(side FlowSide, ports []FlowPort) ([]FlowPort, int) {
 			var kept []FlowPort
 			dropped, last := 0, -1
 			for index, port := range ports {
-				if drop(side, index) {
+				if dropJack(side, ports, index) {
 					dropped++
 					continue
 				}

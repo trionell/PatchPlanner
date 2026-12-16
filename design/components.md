@@ -201,7 +201,8 @@ a phone. A number past the end means last.
 **`PortKeys` chooses which jacks a box draws** (Slice 52): a stagebox, a stage multi, a
 device, a desk's LOCAL or LOCAL AUX panel. One key a jack under a `MicroLabel` and a
 mono *6 of 32 shown*; a device has a list each for In, Out and Links. **A stereo jack
-is one key**, numbered by both its ports (*5–6*), and is hidden only as a whole.
+is one key**, hidden only as a whole, and keys count jacks: an HP amp's eight stereo
+outputs are keys 1 to 8.
 
 | | Desk | Phone |
 |---|---|---|

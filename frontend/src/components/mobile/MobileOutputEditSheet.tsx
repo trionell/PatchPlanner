@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { createAudioOutput, createOutputCable, deleteOutputCable, setFedBy, updateAudioOutput } from '../../api/audioPatch'
+import { createAudioOutput, createOutputCable, createOutputCableGroup, deleteOutputCable, setFedBy, updateAudioOutput } from '../../api/audioPatch'
 import { fedByKey, fedByOptions, fedBySource } from '../../lib/fedBy'
-import { computeOutputRoutingSave, resolveOutputRouting, type OutputRouting } from '../../lib/mobileOutputList'
+import { computeOutputRoutingSave, resolveOutputRouting, routingPosts, type OutputRouting } from '../../lib/mobileOutputList'
 import { deskModelOf } from '../../hooks/useDeskModels'
 import { ApiError } from '../../api/client'
 import { useScrollIntoView } from '../../hooks/useScrollIntoView'
@@ -138,7 +138,10 @@ export function MobileOutputEditSheet({
         const desired: OutputRouting = { stageboxId, port }
         const ops = computeOutputRoutingSave(outputId, cables, desired)
         for (const id of ops.cablesToDelete) await deleteOutputCable(eventId, id)
-        for (const data of ops.cablesToCreate) await createOutputCable(eventId, data)
+        for (const post of routingPosts(ops.cablesToCreate, output?.width === 'stereo')) {
+          if (post.group) await createOutputCableGroup(eventId, { shape: 'y', legs: [post.cable] })
+          else await createOutputCable(eventId, post.cable)
+        }
       }
 
       if (output && consoleId === output.console_id && fedBy !== initialFedBy) {

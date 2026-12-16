@@ -1340,16 +1340,17 @@ function OutputGraphCanvas({
     // it always starts (or completes) a connection, even if it already
     // carries a cable (fan-out). Every other kind shows the existing
     // cable's info on a plain click instead.
+    // A Y with R not landed is taken up again from its stereo end — a stereo
+    // jack, or a desk's stereo output, though a desk output otherwise fans out.
+    const half = readOnly ? undefined : halfLandedY(port, cables, gesture.isPair(port))
+    if (half) {
+      const other = half.from_kind === port.kind && half.from_id === port.id ? resolvePortRef(half.to_kind, half.to_id, half.to_port, 'in', portContext) : resolvePortRef(half.from_kind, half.from_id, half.from_port, 'out', portContext)
+      gesture.resume(half.id, port, other)
+      return
+    }
     // A stereo jack is both of its ports: either carrying a cable makes it taken.
     const taken = port.kind === 'mixer' ? undefined : jackPortsOf(port).map((p) => cableAtPort(port.kind, port.id, p, port.direction, cables)).find(Boolean)
     if (taken) {
-      // A Y with R not landed is taken up again from its stereo jack.
-      const half = readOnly ? undefined : halfLandedY(port, cables)
-      if (half) {
-        const other = half.from_kind === port.kind && half.from_id === port.id ? resolvePortRef(half.to_kind, half.to_id, half.to_port, 'in', portContext) : resolvePortRef(half.from_kind, half.from_id, half.from_port, 'out', portContext)
-        gesture.resume(half.id, port, other)
-        return
-      }
       if (gesture.open) {
         setError(`${port.jack?.label ?? port.label} already has a cable. A jack takes one.`)
         return

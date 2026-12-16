@@ -392,3 +392,79 @@ func rentalQuantity(t *testing.T, rig jackRig, itemID int64) int {
 	}
 	return 0
 }
+
+func TestGroupShapesAreCheckedOnEveryLeg(t *testing.T) {
+	rig := seedJackRig(t)
+	// A "stereo" cable whose legs are mono at both ends is not a stereo cable.
+	status, raw := doJSON(t, http.MethodPost, rig.cablesURL+"/group", map[string]any{
+		"shape": "stereo",
+		"legs":  []map[string]any{leg("stagebox", rig.stageGrid.ID, 0, "device", rig.amp.ID, 0), leg("stagebox", rig.stageGrid.ID, 1, "device", rig.amp.ID, 1)},
+	})
+	if status != http.StatusConflict {
+		t.Errorf("stereo cable of mono legs: %d %s, want 409", status, raw)
+	}
+	// Nor is one whose R leg takes one side of a stereo jack onto a mono one.
+	status, raw = doJSON(t, http.MethodPost, rig.cablesURL+"/group", map[string]any{
+		"shape": "stereo",
+		"legs":  []map[string]any{leg("device", rig.amp.ID, 0, "device", rig.phones.ID, 0), leg("stagebox", rig.stageGrid.ID, 0, "device", rig.amp.ID, 1)},
+	})
+	if status != http.StatusConflict {
+		t.Errorf("stereo cable with a mono R leg: %d %s, want 409", status, raw)
+	}
+	// A Y whose stereo end is a receiving stereo jack: mono into stereo, refused.
+	status, raw = doJSON(t, http.MethodPost, rig.cablesURL+"/group", map[string]any{
+		"shape": "y",
+		"legs":  []map[string]any{leg("stagebox", rig.stageGrid.ID, 0, "device", rig.phones.ID, 0), leg("stagebox", rig.stageGrid.ID, 1, "device", rig.phones.ID, 1)},
+	})
+	if status != http.StatusConflict || !strings.Contains(string(raw), "is a stereo jack") {
+		t.Errorf("Y into a receiving stereo jack: %d %s, want 409", status, raw)
+	}
+}
+
+func TestAYIsAllCableOrAllRouting(t *testing.T) {
+	rig := seedJackRig(t)
+	// L into a stagebox send and R into a jack, then the other way round: both
+	// refused, so billing never depends on which leg is L.
+	for _, legs := range [][]map[string]any{
+		{leg("mixer", rig.stereoOut.ID, 0, "stagebox", rig.stageGrid.ID, 0), leg("mixer", rig.stereoOut.ID, 1, "device", rig.amp.ID, 0)},
+		{leg("mixer", rig.stereoOut.ID, 0, "device", rig.amp.ID, 0), leg("mixer", rig.stereoOut.ID, 1, "stagebox", rig.stageGrid.ID, 0)},
+	} {
+		status, raw := doJSON(t, http.MethodPost, rig.cablesURL+"/group", map[string]any{"shape": "y", "cable_item_id": rig.yCable, "legs": legs})
+		if status != http.StatusConflict {
+			t.Errorf("mixed Y: %d %s, want 409", status, raw)
+		}
+	}
+	// A half-landed routing Y takes no cabled R leg later.
+	status, raw := doJSON(t, http.MethodPost, rig.cablesURL+"/group", map[string]any{
+		"shape": "y", "legs": []map[string]any{leg("mixer", rig.stereoOut.ID, 0, "stagebox", rig.stageGrid.ID, 0)},
+	})
+	if status != http.StatusCreated {
+		t.Fatalf("POST half routing Y: %d %s", status, raw)
+	}
+	half := decodeJSON[[]domain.OutputCable](t, raw)
+	status, raw = doJSON(t, http.MethodPost, fmt.Sprintf("%s/%d/land", rig.cablesURL, half[0].ID), leg("mixer", rig.stereoOut.ID, 1, "device", rig.amp.ID, 0))
+	if status != http.StatusConflict {
+		t.Errorf("cabled R onto a routing Y: %d %s, want 409", status, raw)
+	}
+}
+
+func TestChangingOneSideChangesTheWholeCable(t *testing.T) {
+	rig := seedJackRig(t)
+	status, raw := doJSON(t, http.MethodPost, rig.cablesURL+"/group", map[string]any{
+		"shape": "stereo", "cable_item_id": rig.trs,
+		"legs": []map[string]any{leg("device", rig.amp.ID, 0, "device", rig.phones.ID, 0), leg("device", rig.amp.ID, 1, "device", rig.phones.ID, 1)},
+	})
+	if status != http.StatusCreated {
+		t.Fatalf("POST stereo cable: %d %s", status, raw)
+	}
+	rows := decodeJSON[[]domain.OutputCable](t, raw)
+	status, raw = doJSON(t, http.MethodPatch, fmt.Sprintf("%s/%d", rig.cablesURL, rows[1].ID), map[string]any{"cable_item_id": rig.yCable})
+	if status != http.StatusOK {
+		t.Fatalf("PATCH R side: %d %s", status, raw)
+	}
+	for _, c := range patchCables(t, rig) {
+		if c.CableItemID == nil || *c.CableItemID != rig.yCable {
+			t.Errorf("cable %d carries %v after changing the other side, want the new item", c.ID, c.CableItemID)
+		}
+	}
+}

@@ -911,7 +911,7 @@ export function InputGraphCanvas({
     // other kind shows the existing cable's info on a plain click instead.
     // A Y with R not landed is taken up again from its stereo jack — a one-jack
     // source's too, though a source otherwise fans out.
-    const half = readOnly ? undefined : halfLandedY(port, cables)
+    const half = readOnly ? undefined : halfLandedY(port, cables, gesture.isPair(port))
     if (half) {
       const other =
         half.from_kind === port.kind && half.from_id === port.id

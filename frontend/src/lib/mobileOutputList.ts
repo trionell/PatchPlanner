@@ -80,3 +80,13 @@ export function computeOutputRoutingSave(outputId: number, cables: OutputCable[]
 
   return { cablesToDelete, cablesToCreate }
 }
+
+/**
+ * How a phone sheet posts its new cables. A stereo row is a pair, which the
+ * server never cables one side alone, so its one picked jack goes as a Y's L
+ * leg with R left not landed — what the sheet always routed, now in the shape
+ * a pair takes (device-jacks). Mono rows and a source's own cable stay single.
+ */
+export function routingPosts<C extends { to_kind: string; from_kind: string }>(cables: C[], stereoRow: boolean): { group: boolean; cable: C }[] {
+  return cables.map((cable) => ({ group: stereoRow && (cable.to_kind === 'channel' || cable.from_kind === 'mixer'), cable }))
+}

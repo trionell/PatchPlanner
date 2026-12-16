@@ -3,7 +3,7 @@
 - [x] 1.1 Migration `059_device_jacks` up/down: `profile` on inventory_items, owned_items, output_devices, input_devices, stageboxes; link count/connector on input_devices; `owned_item_id` on stageboxes; `jacks` on input_sources (default 2); `pair_id` + `shape` on output_cables and input_cables, index on `pair_id`
 - [x] 1.2 `domain/jacks.go`: Profile/Run/Route types, jack derivation, labels, counts, feeders/fedBy, preset recognition, validation (D4); tests on the shared fixtures (HP amp, StageGrid 1000, stereo DI, stereo-in DI, migrated splitter)
 - [x] 1.3 Synthesised profile for rows with NULL profile (D3), in the db scan for devices and stageboxes; test that it equals today's guess
-- [x] 1.4 Profile on inventory and owned items (kinds device, stagebox, ycable): decode, validate, store, return; tests in inventory_test / owned_test including viewer refusal
+- [x] 1.4 Profile on inventory and owned items (kinds device, stagebox, ycable): decode, validate, store, return; round trip and validation tested in api/device_jacks_test (`TestItemProfileRoundTrip`). No viewer-refusal test of its own: the profile is a field on the item request, whose role gate is unchanged
 - [x] 1.5 Device and stagebox create/update accept a profile, validate it, write derived counts in the same statement (D2); counts-only create still works; stagebox `owned_item_id`; tests
 - [x] 1.6 Reset and edit path: any profile PUT that would orphan cables returns 409 listing them; with confirm deletes them (and whole groups) (D9); tests
 - [x] 1.7 Input sources: `jacks` field, validated only for stereo; tests
@@ -13,8 +13,8 @@
 - [x] 2.1 Single-row cable create refuses a port on a stereo jack, with the spec's sentence (both graphs)
 - [x] 2.2 Pair create endpoints for both graphs (`stereo`, `y` with one or two legs), atomic, width rules and refusal sentences (D6); tests for every row of the mockup's landing table
 - [x] 2.3 Land-R endpoint for a half-landed Y; tests
-- [x] 2.4 Delete deletes the whole group; item change writes the whole group; tests
-- [x] 2.5 Rental query counts a group once (`pair_id IS NULL OR pair_id = id`); rental_test covers stereo, Y, half Y, cableless Y and an old Slice 12 splitter
+- [x] 2.4 Delete deletes the whole group; item change writes the whole group; tests (`TestStereoCableBetweenStereoJacks`, `TestChangingOneSideChangesTheWholeCable`)
+- [x] 2.5 Rental query counts a group once (`pair_id IS NULL OR pair_id = id`); covered end to end in api/device_jacks_test (stereo, Y, half Y, cableless Y), not in rental_test
 - [x] 2.6 Input devices accept link runs (stored link count); input-side resolvers and cable validation accept `device_link` as from-kind; tests
 
 ## 3. Routing in the walks and the PDF (backend)
@@ -54,5 +54,5 @@
 - [x] 7.1 Gates: backend gofmt/vet/test, golangci-lint if installable; frontend tsc -b, eslint, vitest, vite build
 - [x] 7.2 Against a `/tmp` copy of the DB: every event's chain text and rental summary identical before and after
 - [x] 7.3 Browser walk of the mockup's cases on desktop and phone width (HP amp, StageGrid, DI links, Y on two boxes, refusal, Reset)
-- [ ] 7.4 Reviewer agent against the specs; fix findings
+- [x] 7.4 Reviewer agent against the specs; fix findings
 - [ ] 7.5 Record the change in ROADMAP.md
