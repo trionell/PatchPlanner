@@ -15,7 +15,7 @@ export const createStagebox = (eventId: number, data: Omit<Stagebox, 'id'>) =>
  * stale copy of the box can never write back a value someone else just changed
  * (D8). Clearing the catalog item takes an explicit null.
  */
-export type StageboxPatch = Partial<Omit<Stagebox, 'id' | 'event_id' | 'inventory_item_id'>> & { inventory_item_id?: number | null }
+export type StageboxPatch = Partial<Omit<Stagebox, 'id' | 'event_id' | 'inventory_item_id' | 'owned_item_id'>> & { inventory_item_id?: number | null; owned_item_id?: number | null }
 
 export const updateStagebox = (eventId: number, sbId: number, data: StageboxPatch, confirm = false) =>
   request<Stagebox>(`/events/${eventId}/stageboxes/${sbId}${confirm ? '?confirm=1' : ''}`, { method: 'PATCH', body: JSON.stringify(data) })
