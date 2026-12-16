@@ -790,6 +790,14 @@ function OutputGraphCanvas({
   })
   const gesture = useCableGesture<PortRef>({
     isPair: (port) => port.kind === 'mixer' && outputs.find((output) => output.id === port.id)?.width === 'stereo',
+    boxName: (port) =>
+      port.kind === 'device' || port.kind === 'device_link'
+        ? devices.find((device) => device.id === port.id)?.name
+        : port.kind === 'stagebox'
+          ? stageboxes.find((box) => box.id === port.id)?.name
+          : port.kind === 'stage_multi'
+            ? stageMultis.find((multi) => multi.id === port.id)?.name
+            : undefined,
     onSingle: (from, to) => attemptConnect(from, to),
     onGroup: (shape, legs, labels) => {
       const typed = legs as CableLeg<OutputCable>[]
@@ -1339,7 +1347,7 @@ function OutputGraphCanvas({
       const half = readOnly ? undefined : halfLandedY(port, cables)
       if (half) {
         const other = half.from_kind === port.kind && half.from_id === port.id ? resolvePortRef(half.to_kind, half.to_id, half.to_port, 'in', portContext) : resolvePortRef(half.from_kind, half.from_id, half.from_port, 'out', portContext)
-        gesture.resume(half.id, port, other?.label ?? 'its jack')
+        gesture.resume(half.id, port, other)
         return
       }
       if (gesture.open) {

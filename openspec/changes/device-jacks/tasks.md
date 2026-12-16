@@ -51,8 +51,8 @@
 
 ## 7. Verify and close
 
-- [ ] 7.1 Gates: backend gofmt/vet/test, golangci-lint if installable; frontend tsc -b, eslint, vitest, vite build
-- [ ] 7.2 Against a `/tmp` copy of the DB: every event's chain text and rental summary identical before and after
-- [ ] 7.3 Browser walk of the mockup's cases on desktop and phone width (HP amp, StageGrid, DI links, Y on two boxes, refusal, Reset)
+- [x] 7.1 Gates: backend gofmt/vet/test, golangci-lint if installable; frontend tsc -b, eslint, vitest, vite build
+- [x] 7.2 Against a `/tmp` copy of the DB: every event's chain text and rental summary identical before and after
+- [x] 7.3 Browser walk of the mockup's cases on desktop and phone width (HP amp, StageGrid, DI links, Y on two boxes, refusal, Reset)
 - [ ] 7.4 Reviewer agent against the specs; fix findings
 - [ ] 7.5 Record the change in ROADMAP.md
