@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useReferenceData } from '../../hooks/useReferenceData'
 import { canonicalProfile, profileCounts, profileDifferences, recognizePreset, ROUTING_PRESETS, synthesizeProfile } from '../../lib/jacks'
 import { isStrandingRefusal, strandedCables, strandedJacks, type StrandedCable } from '../../lib/stranded'
-import { itemLabel, nextCopyName, toOptionalNumber } from '../../lib/utils'
+import { itemLabel, toOptionalNumber } from '../../lib/utils'
 import type { ConnectorProfile, InventoryItem, JackRun, OwnedItem } from '../../types'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
@@ -12,6 +12,7 @@ import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
 import { Pill } from '../ui/SheetTable'
 import { ConnectorProfileEditor, type ConnectorOption } from './ConnectorProfileEditor'
+import { duplicateData, rowProfile } from './deviceCopy'
 
 /** The fields every device list edits, whichever table the row came from. */
 export interface DeviceRow {
@@ -28,21 +29,6 @@ export interface DeviceRow {
   profile?: ConnectorProfile
   position_x: number
   position_y: number
-}
-
-/** A device's profile, or the one its counts imply. */
-function rowProfile(device: DeviceRow): ConnectorProfile {
-  return (
-    device.profile ??
-    synthesizeProfile('device', {
-      in: device.input_port_count,
-      inConn: device.input_connector_type,
-      out: device.output_port_count,
-      outConn: device.output_connector_type,
-      link: device.link_port_count ?? 0,
-      linkConn: device.link_connector_type,
-    })
-  )
 }
 
 /** "16 XLR", "7 XLR + 1 TRS st": one side of a profile on the card's spec line. */
@@ -218,23 +204,16 @@ export function DeviceSection<T extends DeviceRow>({
       })
 
   // One press, one copy, no dialog: identical gear is set up once and then
-  // renamed. Cables stay with the original — a jack holds one cable.
+  // renamed. `devices` only grows when the refetch after a create lands, so
+  // names already sent are held here until they show up — or quick presses
+  // would all send `IEM 2` to the same spot.
+  const sentNames = useRef<string[]>([])
   const duplicate = (device: T) => {
-    const profile = rowProfile(device)
-    const counts = profileCounts(profile)
-    onCreate({
-      ...counts,
-      name: nextCopyName(device.name, devices.map((other) => other.name)),
-      inventory_item_id: device.inventory_item_id,
-      owned_item_id: device.owned_item_id,
-      input_connector_type: counts.input_connector_type || undefined,
-      output_connector_type: counts.output_connector_type || undefined,
-      link_connector_type: counts.link_connector_type || undefined,
-      profile: structuredClone(profile),
-      // The add form's stagger, so repeated copies do not stack on one spot.
-      position_x: 420 + (devices.length % 3) * 220,
-      position_y: 60 + Math.floor(devices.length / 3) * 160,
-    })
+    const listed = devices.map((other) => other.name)
+    sentNames.current = sentNames.current.filter((name) => !listed.includes(name))
+    const data = duplicateData(device, [...listed, ...sentNames.current], devices.length + sentNames.current.length)
+    sentNames.current.push(data.name)
+    onCreate(data)
   }
 
   const profileConnectors: ConnectorOption[] = [...options(connectorVocabulary), ...(linkVocabulary ? options(linkVocabulary) : [])]
