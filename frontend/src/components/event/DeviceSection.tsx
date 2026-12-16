@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Plus } from 'lucide-react'
+import { useCopyNames } from '../../hooks/useCopyNames'
 import { useReferenceData } from '../../hooks/useReferenceData'
 import { canonicalProfile, profileCounts, profileDifferences, recognizePreset, ROUTING_PRESETS, synthesizeProfile } from '../../lib/jacks'
 import { isStrandingRefusal, strandedCables, strandedJacks, type StrandedCable } from '../../lib/stranded'
@@ -12,7 +13,7 @@ import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
 import { Pill } from '../ui/SheetTable'
 import { ConnectorProfileEditor, type ConnectorOption } from './ConnectorProfileEditor'
-import { duplicateData, rowProfile } from './deviceCopy'
+import { duplicateData, rowProfile } from './rigCopy'
 
 /** The fields every device list edits, whichever table the row came from. */
 export interface DeviceRow {
@@ -203,17 +204,11 @@ export function DeviceSection<T extends DeviceRow>({
         if (cables) setStranding({ device, profile, cables })
       })
 
-  // One press, one copy, no dialog: identical gear is set up once and then
-  // renamed. `devices` only grows when the refetch after a create lands, so
-  // names already sent are held here until they show up — or quick presses
-  // would all send `IEM 2` to the same spot.
-  const sentNames = useRef<string[]>([])
+  // One press, one copy, no dialog: identical gear is set up once and then renamed.
+  const copyName = useCopyNames(devices.map((device) => device.name))
   const duplicate = (device: T) => {
-    const listed = devices.map((other) => other.name)
-    sentNames.current = sentNames.current.filter((name) => !listed.includes(name))
-    const data = duplicateData(device, [...listed, ...sentNames.current], devices.length + sentNames.current.length)
-    sentNames.current.push(data.name)
-    onCreate(data)
+    const { name, ahead } = copyName(device.name)
+    onCreate(duplicateData(device, name, devices.length + ahead))
   }
 
   const profileConnectors: ConnectorOption[] = [...options(connectorVocabulary), ...(linkVocabulary ? options(linkVocabulary) : [])]
