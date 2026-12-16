@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
+import { useCopyNames } from '../../hooks/useCopyNames'
 import { useReferenceData } from '../../hooks/useReferenceData'
 import { canonicalProfile, profileCounts, profileDifferences, recognizePreset, ROUTING_PRESETS, synthesizeProfile } from '../../lib/jacks'
 import { isStrandingRefusal, strandedCables, strandedJacks, type StrandedCable } from '../../lib/stranded'
@@ -12,6 +13,7 @@ import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
 import { Pill } from '../ui/SheetTable'
 import { ConnectorProfileEditor, type ConnectorOption } from './ConnectorProfileEditor'
+import { duplicateData, rowProfile } from './rigCopy'
 
 /** The fields every device list edits, whichever table the row came from. */
 export interface DeviceRow {
@@ -28,21 +30,6 @@ export interface DeviceRow {
   profile?: ConnectorProfile
   position_x: number
   position_y: number
-}
-
-/** A device's profile, or the one its counts imply. */
-function rowProfile(device: DeviceRow): ConnectorProfile {
-  return (
-    device.profile ??
-    synthesizeProfile('device', {
-      in: device.input_port_count,
-      inConn: device.input_connector_type,
-      out: device.output_port_count,
-      outConn: device.output_connector_type,
-      link: device.link_port_count ?? 0,
-      linkConn: device.link_connector_type,
-    })
-  )
 }
 
 /** "16 XLR", "7 XLR + 1 TRS st": one side of a profile on the card's spec line. */
@@ -217,6 +204,13 @@ export function DeviceSection<T extends DeviceRow>({
         if (cables) setStranding({ device, profile, cables })
       })
 
+  // One press, one copy, no dialog: identical gear is set up once and then renamed.
+  const copyName = useCopyNames(devices.map((device) => device.name))
+  const duplicate = (device: T) => {
+    const { name, ahead } = copyName(device.name)
+    onCreate(duplicateData(device, name, devices.length + ahead))
+  }
+
   const profileConnectors: ConnectorOption[] = [...options(connectorVocabulary), ...(linkVocabulary ? options(linkVocabulary) : [])]
     .filter((option, index, all) => all.findIndex((other) => other.value === option.value) === index)
     .map((option) => ({ value: option.value, label: option.label }))
@@ -259,16 +253,21 @@ export function DeviceSection<T extends DeviceRow>({
               }
               actions={
                 !readOnly && (
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    onClick={() => {
-                      setJackDraft(null)
-                      setEditingId(editing ? null : device.id)
-                    }}
-                  >
-                    {editing ? 'Done' : 'Edit'}
-                  </Button>
+                  <>
+                    <Button size="xs" variant="ghost" onClick={() => duplicate(device)}>
+                      Duplicate
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      onClick={() => {
+                        setJackDraft(null)
+                        setEditingId(editing ? null : device.id)
+                      }}
+                    >
+                      {editing ? 'Done' : 'Edit'}
+                    </Button>
+                  </>
                 )
               }
             />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDMXRange, parseChannels, parseCount, parseInOut, toOptionalNumber } from './utils'
+import { formatDMXRange, nextCopyName, parseChannels, parseCount, parseInOut, toOptionalNumber } from './utils'
 
 describe('toOptionalNumber', () => {
   it('parses numeric strings', () => {
@@ -62,5 +62,30 @@ describe('parseCount', () => {
     expect(parseCount('-1')).toBeNull()
     expect(parseCount('1.5')).toBeNull()
     expect(parseCount('abc')).toBeNull()
+  })
+})
+
+describe('nextCopyName (device-duplicate)', () => {
+  it('counts a trailing number up', () => {
+    expect(nextCopyName('IEM 1', ['IEM 1'])).toBe('IEM 2')
+  })
+  it('skips numbers already used', () => {
+    expect(nextCopyName('IEM 1', ['IEM 1', 'IEM 2', 'IEM 3'])).toBe('IEM 4')
+  })
+  it('fills 2 through 11 when one device is duplicated ten times', () => {
+    const names = ['IEM 1']
+    for (let i = 0; i < 10; i++) names.push(nextCopyName('IEM 1', names))
+    expect(names).toEqual(Array.from({ length: 11 }, (_, i) => `IEM ${i + 1}`))
+  })
+  it('adds " 2" to a name without a number, then " 3"', () => {
+    expect(nextCopyName('Body pack', ['Body pack'])).toBe('Body pack 2')
+    expect(nextCopyName('Body pack', ['Body pack', 'Body pack 2'])).toBe('Body pack 3')
+  })
+  it('keeps zero padding and the absence of a space', () => {
+    expect(nextCopyName('Pack 01', ['Pack 01'])).toBe('Pack 02')
+    expect(nextCopyName('IEM1', ['IEM1'])).toBe('IEM2')
+  })
+  it('counts a long serial number exactly', () => {
+    expect(nextCopyName('SN 123456789012345678901', [])).toBe('SN 123456789012345678902')
   })
 })

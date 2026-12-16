@@ -65,3 +65,19 @@ export function parseCount(text: string): number | null {
   const value = Number(text)
   return Number.isInteger(value) && value >= 0 ? value : null
 }
+
+/**
+ * The name a duplicate takes: "IEM 1" → "IEM 2", "Body pack" → "Body pack 2",
+ * skipping any name in `taken`. Counting from the original's own number means
+ * duplicating one device ten times fills 2…11 in order (device-duplicate).
+ */
+export function nextCopyName(name: string, taken: string[]): string {
+  const used = new Set(taken)
+  const match = /^(.*?)(\d+)$/.exec(name)
+  const prefix = match ? match[1] : `${name} `
+  const width = match ? match[2].length : 1
+  // BigInt, because a serial-number name runs past 2^53 and Number would round it.
+  let n = match ? BigInt(match[2]) + 1n : 2n
+  while (used.has(`${prefix}${String(n).padStart(width, '0')}`)) n++
+  return `${prefix}${String(n).padStart(width, '0')}`
+}

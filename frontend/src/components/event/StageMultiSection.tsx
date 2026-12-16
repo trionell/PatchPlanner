@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { createStageMulti, deleteStageMulti, updateStageMulti } from '../../api/audioPatch'
+import { useCopyNames } from '../../hooks/useCopyNames'
 import { usedPorts } from '../../lib/patchCapacity'
 import { itemLabel, parseChannels } from '../../lib/utils'
 import type { InputCable, InventoryItem, OutputCable, StageMulti } from '../../types'
@@ -10,6 +11,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { DrawerSection, FieldStack, FormActions, GearCard, GearForm, GearSpecs, GearTop, Spec } from '../ui/GearList'
 import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
+import { duplicateStageMulti } from './rigCopy'
 
 const CONNECTORS = ['xlr', 'cat5e', 'cat6', 'cat6a', 'bnc', 'optical']
 
@@ -49,6 +51,13 @@ export function StageMultiSection({ eventId, stageMultis, stageboxCount, audioIt
       await invalidate()
     },
   })
+  // Its own mutation: `create` closes and clears the add form, which a copy must not touch.
+  const copy = useMutation({ mutationFn: (data: Omit<StageMulti, 'id'>) => createStageMulti(eventId, data), onSuccess: invalidate })
+  const copyName = useCopyNames(stageMultis.map((multi) => multi.name))
+  const duplicate = (multi: StageMulti) => {
+    const { name, ahead } = copyName(multi.name)
+    copy.mutate(duplicateStageMulti(multi, name, stageboxCount + stageMultis.length + ahead))
+  }
   const update = useMutation({
     mutationFn: ({ id, data }: { id: number; data: Omit<StageMulti, 'id'> }) => updateStageMulti(eventId, id, data),
     onSuccess: invalidate,
@@ -102,9 +111,14 @@ export function StageMultiSection({ eventId, stageMultis, stageboxCount, audioIt
               item={item ? `${itemLabel(item)} · rental` : 'Custom'}
               actions={
                 !readOnly && (
-                  <Button size="xs" variant="ghost" onClick={() => setEditingId(editing ? null : multi.id)}>
-                    {editing ? 'Done' : 'Edit'}
-                  </Button>
+                  <>
+                    <Button size="xs" variant="ghost" onClick={() => duplicate(multi)}>
+                      Duplicate
+                    </Button>
+                    <Button size="xs" variant="ghost" onClick={() => setEditingId(editing ? null : multi.id)}>
+                      {editing ? 'Done' : 'Edit'}
+                    </Button>
+                  </>
                 )
               }
             />
@@ -296,8 +310,8 @@ export function StageMultiSection({ eventId, stageMultis, stageboxCount, audioIt
         </GearForm>
       )}
 
-      {(create.error ?? update.error ?? remove.error) && (
-        <p className="text-xs text-red-400">{(create.error ?? update.error ?? remove.error)?.message}</p>
+      {(create.error ?? copy.error ?? update.error ?? remove.error) && (
+        <p className="text-xs text-red-400">{(create.error ?? copy.error ?? update.error ?? remove.error)?.message}</p>
       )}
     </DrawerSection>
 
