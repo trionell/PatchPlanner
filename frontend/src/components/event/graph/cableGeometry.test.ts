@@ -32,8 +32,8 @@ describe('drawCables', () => {
       cable(2, [100, 50], [320, 200], { pairId: 1, shape: 'y' }),
     ])
     expect(lines.map((l) => l.key)).toEqual(['g1:trunk', 'g1:0', 'g1:1'])
-    // The fork sits 32 px short of the nearer leg's jack, level between the two.
-    expect(lines[0].d).toMatch(/ 268 120$/)
+    // The fork sits 56 px short of the nearer leg's jack, level between the two.
+    expect(lines[0].d).toMatch(/ 244 120$/)
     expect(tags.map((t) => t.text)).toEqual(['L', 'R'])
     expect(rings).toEqual([])
   })
@@ -50,8 +50,8 @@ describe('drawCables', () => {
       cable(1, [100, 40], [400, 90], { pairId: 1, shape: 'y' }),
       cable(2, [120, 140], [400, 90], { pairId: 1, shape: 'y' }),
     ])
-    // Fork 32 px past the further-right mono jack, toward the channel.
-    expect(lines[0].d).toMatch(/^M 152 90 /)
+    // Fork 56 px past the further-right mono jack, toward the channel.
+    expect(lines[0].d).toMatch(/^M 176 90 /)
   })
 
   it('draws a plain cable as one line', () => {

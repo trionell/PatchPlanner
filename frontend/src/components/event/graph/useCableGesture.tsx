@@ -18,14 +18,16 @@ const bare = (label: string) => label.replace(/ [LR]$/, '')
  * a channel pair — a desk's stereo output, a stereo input channel — is both of
  * its dots; anything else is the one port.
  */
-export function gestureEnd(port: GesturePort, isPair: boolean): GestureEnd {
+export function gestureEnd(port: GesturePort, isPair: boolean, box?: string): GestureEnd {
   const base = { kind: port.kind, id: port.id, direction: port.direction }
+  // "HP amp Out 1", not "Out 1": the status line and the picker name the box.
+  const named = (label: string) => (box && !label.startsWith(box) ? `${box} ${label}` : label)
   if (port.jack?.width === 'stereo') {
     const l = port.jack.role === 'R' ? port.port - 1 : port.port
-    return { ...base, ports: [l, l + 1], shape: 'jack', label: bare(port.label) }
+    return { ...base, ports: [l, l + 1], shape: 'jack', label: named(bare(port.label)) }
   }
-  if (isPair) return { ...base, ports: [0, 1], shape: 'pair', label: bare(port.label) }
-  return { ...base, ports: [port.port], shape: 'mono', label: port.label }
+  if (isPair) return { ...base, ports: [0, 1], shape: 'pair', label: named(bare(port.label)) }
+  return { ...base, ports: [port.port], shape: 'mono', label: named(port.label) }
 }
 
 /** A Y left with R not landed, being taken up again from its stereo jack. */
@@ -44,12 +46,15 @@ interface Landing {
  */
 export function useCableGesture<P extends GesturePort>({
   isPair,
+  boxName,
   onSingle,
   onGroup,
   onLand,
   onRefuse,
 }: {
   isPair: (port: P) => boolean
+  /** The name of the box a port is on, where its own label does not say. */
+  boxName?: (port: P) => string | undefined
   /** Two mono ends: the canvas's own one-cable path, from the out side. */
   onSingle: (from: P, to: P) => void
   /** A stereo or Y cable, with what the picker says it connects: [from, to]. */
@@ -79,7 +84,7 @@ export function useCableGesture<P extends GesturePort>({
   }, [open])
 
   function click(port: P) {
-    const end = gestureEnd(port, isPair(port))
+    const end = gestureEnd(port, isPair(port), boxName?.(port))
     if (landing) {
       if (end.shape !== 'mono') {
         onRefuse(`A Y cable's legs are mono, and ${end.label} is a stereo jack.`)
@@ -100,7 +105,7 @@ export function useCableGesture<P extends GesturePort>({
   }
 
   function advance(from: GestureState, port: P): GestureState {
-    const end = gestureEnd(port, isPair(port))
+    const end = gestureEnd(port, isPair(port), boxName?.(port))
     const next = gestureStep(from, { type: 'click', end })
     setState(next.state)
     if (next.state.mode === 'pending') fromPort.current = port
@@ -138,10 +143,10 @@ export function useCableGesture<P extends GesturePort>({
     if (next.effect?.type === 'group') onGroup(next.effect.shape, next.effect.legs, labels)
   }
 
-  /** Clicking the stereo jack of a Y with R not landed takes R up again. */
-  function resume(firstLegId: number, port: P, leftLabel: string) {
+  /** Clicking the stereo jack of a Y with R not landed takes R up again; `left` is where L is. */
+  function resume(firstLegId: number, port: P, left: P | undefined) {
     setState(IDLE)
-    setLanding({ firstLegId, stereo: gestureEnd(port, false), leftLabel })
+    setLanding({ firstLegId, stereo: gestureEnd(port, false, boxName?.(port)), leftLabel: left ? gestureEnd(left, false, boxName?.(left)).label : 'its jack' })
   }
 
   /** Whether a port is part of what the gesture holds. */
@@ -154,7 +159,7 @@ export function useCableGesture<P extends GesturePort>({
   }
 
   function accepts(port: P): boolean {
-    return gestureAccepts(state, gestureEnd(port, isPair(port)))
+    return gestureAccepts(state, gestureEnd(port, isPair(port), boxName?.(port)))
   }
 
   const button = 'rounded border border-amber-500/40 px-1.5 py-0.5 text-[11px] text-amber-200 hover:bg-amber-500/10'

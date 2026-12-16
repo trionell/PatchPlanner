@@ -45,8 +45,9 @@ export interface DrawnRing<Style> {
   style: Style
 }
 
-export function curve(a: Point, b: Point): string {
-  const dx = Math.max(60, Math.abs(b.x - a.x) / 2)
+/** A cable's S-curve. `reach` is the least horizontal pull at each end; a Y's short legs take none. */
+export function curve(a: Point, b: Point, reach = 60): string {
+  const dx = Math.max(reach, Math.abs(b.x - a.x) / 2)
   return `M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`
 }
 
@@ -86,19 +87,21 @@ function drawY<Style>(key: string, legs: CableEnds<Style>[], style: Style, lines
   // Rightward from an out end, leftward from an in end.
   const dir = stereoIsIn ? -1 : 1
   const nearest = dir > 0 ? Math.min(...tips.map((t) => t.x)) : Math.max(...tips.map((t) => t.x))
-  const forkX = dir > 0 ? Math.max(hub.x + 24, nearest - 32) : Math.min(hub.x - 24, nearest + 32)
+  const forkX = dir > 0 ? Math.max(hub.x + 24, nearest - 56) : Math.min(hub.x - 24, nearest + 56)
   const forkY = half ? tips[0].y + 10 : (tips[0].y + tips[1].y) / 2
   const fork = { x: forkX, y: forkY }
-  const join = (p: Point, q: Point) => (dir > 0 ? curve(p, q) : curve(q, p))
+  const join = (p: Point, q: Point, reach?: number) => (dir > 0 ? curve(p, q, reach) : curve(q, p, reach))
   lines.push({ key: `${key}:trunk`, d: join(hub, fork), style })
   tips.forEach((tip, i) => {
-    lines.push({ key: `${key}:${i}`, d: join(fork, tip), style })
+    lines.push({ key: `${key}:${i}`, d: join(fork, tip, 0), style })
     tags.push({ key: `${key}:t${i}`, x: tip.x - 10 * dir, y: tip.y - 5, text: i === 0 ? 'L' : 'R', anchor: dir > 0 ? 'end' : 'start' })
   })
   if (half) {
-    const stub = { x: fork.x + 26 * dir, y: fork.y + 16 }
+    // Down and back from the fork, so the open end stays clear of the node its L
+    // leg lands on: lines are drawn under the nodes.
+    const stub = { x: fork.x - 6 * dir, y: fork.y + 22 }
     lines.push({ key: `${key}:stub`, d: `M ${fork.x} ${fork.y} L ${stub.x} ${stub.y}`, style })
-    rings.push({ key: `${key}:ring`, x: stub.x + 3.5 * dir, y: stub.y + 2, style })
-    tags.push({ key: `${key}:open`, x: stub.x + 11 * dir, y: stub.y + 6, text: 'R not landed', anchor: dir > 0 ? 'start' : 'end' })
+    rings.push({ key: `${key}:ring`, x: stub.x, y: stub.y + 3.5, style })
+    tags.push({ key: `${key}:open`, x: stub.x - 8 * dir, y: stub.y + 7, text: 'R not landed', anchor: dir > 0 ? 'end' : 'start' })
   }
 }
