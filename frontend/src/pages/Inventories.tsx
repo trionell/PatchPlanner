@@ -16,7 +16,9 @@ import { Input } from '../components/ui/Input'
 import { PanelCols, PanelMain, PanelRail, PanelRailRow } from '../components/ui/PanelRail'
 import { MobilePanel } from '../components/ui/MobilePanel'
 import { PatchPanel } from '../components/ui/PatchPanel'
+import { MobileItemEditSheet } from '../components/mobile/MobileItemEditSheet'
 import { Sheet } from '../components/ui/Sheet'
+import { useProfileConnectors } from '../hooks/useProfileConnectors'
 import { Pill, SheetHead, SheetHeadCell } from '../components/ui/SheetTable'
 import { Tab, TabList, TabPanel, Tabs } from '../components/ui/Tabs'
 import { cn } from '../lib/utils'
@@ -433,6 +435,8 @@ function InventoryDetail({ inventory, onBack }: { inventory: Inventory; onBack: 
   const [manageOpen, setManageOpen] = useState(false)
   const [error, setError] = useState('')
   const [categoryFilterOpen, setCategoryFilterOpen] = useState(false)
+  const [phoneItemId, setPhoneItemId] = useState<number | null>(null)
+  const connectors = useProfileConnectors()
 
   const categoriesQuery = useQuery({
     queryKey: ['inventory-categories', inventoryId],
@@ -450,6 +454,7 @@ function InventoryDetail({ inventory, onBack }: { inventory: Inventory; onBack: 
   const categories = useMemo(() => categoriesQuery.data ?? [], [categoriesQuery.data])
   const selectedCategory = categories.find((category) => category.id === selectedCategoryId)
   const items = itemsQuery.data ?? []
+  const phoneItem = items.find((item) => item.id === phoneItemId)
 
   // The same drawer the list opens, so a rename you think of while looking at
   // 308 items does not send you back first.
@@ -476,7 +481,9 @@ function InventoryDetail({ inventory, onBack }: { inventory: Inventory; onBack: 
           filterOpen={categoryFilterOpen}
           onFilterOpenChange={setCategoryFilterOpen}
           onSelectCategory={setSelectedCategoryId}
+          onOpenItem={setPhoneItemId}
         />
+        {phoneItem && <MobileItemEditSheet inventoryId={inventoryId} item={phoneItem} connectors={connectors} onClose={() => setPhoneItemId(null)} />}
         {manageDrawer}
       </>
     )
@@ -618,10 +625,13 @@ function MobileInventoryDetail({
   filterOpen,
   onFilterOpenChange,
   onSelectCategory,
+  onOpenItem,
 }: {
   inventory: Inventory
   categories: InventoryCategory[]
   items: { id: number; name: string; category_name?: string; quantity_available: number; price_ex_vat: number }[]
+  /** A row opens its item's edit sheet (device-jacks); before, rows opened nothing. */
+  onOpenItem: (id: number) => void
   selectedCategory?: InventoryCategory
   onBack: () => void
   onManage: () => void
@@ -700,6 +710,7 @@ function MobileInventoryDetail({
             key={item.id}
             title={item.name}
             subtitle={`${item.category_name ?? ''} · Qty ${item.quantity_available} · ${item.price_ex_vat.toFixed(2)} kr`}
+            onClick={() => onOpenItem(item.id)}
           />
         ))}
         {items.length === 0 && <p className="px-3 py-3 text-sm text-zinc-500">No items in this category yet.</p>}

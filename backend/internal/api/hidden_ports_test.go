@@ -96,9 +96,9 @@ func TestHiddenPorts(t *testing.T) {
 	want("input stagebox both 3", "output device in 0", "output device link 1", "output device out 0", "output device in 0", "output stagebox both 0")
 
 	// A jack with a cable on its from side only, and a link with one, are patched too.
-	channel := decodeJSON[domain.InputChannel](t, post(eventID, "input-channels", map[string]any{"channel_number": 1, "channel_name": "Kick"}, http.StatusCreated))
+	box2 := decodeJSON[domain.Stagebox](t, post(eventID, "stageboxes", map[string]any{"name": "SB 2", "input_count": 4}, http.StatusCreated))
 	multi := decodeJSON[domain.StageMulti](t, post(eventID, "stage-multis", map[string]any{"name": "Multi", "channels": 8, "connector_type": "xlr"}, http.StatusCreated))
-	post(eventID, "input-cables", map[string]any{"from_kind": "stage_multi", "from_id": multi.ID, "from_port": 0, "to_kind": "channel", "to_id": channel.ID, "to_port": 0}, http.StatusCreated)
+	post(eventID, "input-cables", map[string]any{"from_kind": "stage_multi", "from_id": multi.ID, "from_port": 0, "to_kind": "stagebox", "to_id": box2.ID, "to_port": 0}, http.StatusCreated)
 	set("input", "stage_multi", multi.ID, true, ports("both", 0, 1), http.StatusNoContent)
 	set("output", "device", amp.ID, true, ports("link", 0), http.StatusNoContent)
 	di := decodeJSON[domain.InputDevice](t, post(eventID, "input-devices", map[string]any{"name": "DI", "inventory_item_id": item, "input_port_count": 2, "output_port_count": 2, "input_connector_type": "xlr", "output_connector_type": "xlr"}, http.StatusCreated))

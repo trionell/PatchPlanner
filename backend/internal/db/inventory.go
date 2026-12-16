@@ -56,7 +56,7 @@ func UpdateCategoryPickerRole(db *sql.DB, inventoryID, id int64, role string) (d
 	return category, nil
 }
 
-const inventoryItemColumns = `i.id, COALESCE(i.inventory_id, 0), COALESCE(i.category_id, 0), COALESCE(c.name, ''), COALESCE(c.category_type, ''), i.name, COALESCE(i.description, ''), COALESCE(i.quantity_available, 0), COALESCE(i.price_ex_vat, 0), COALESCE(i.xlsx_row, 0), i.discontinued, i.is_manual, COALESCE(i.created_at, '')`
+const inventoryItemColumns = `i.id, COALESCE(i.inventory_id, 0), COALESCE(i.category_id, 0), COALESCE(c.name, ''), COALESCE(c.category_type, ''), i.name, COALESCE(i.description, ''), COALESCE(i.quantity_available, 0), COALESCE(i.price_ex_vat, 0), COALESCE(i.xlsx_row, 0), i.discontinued, i.is_manual, i.profile, COALESCE(i.created_at, '')`
 
 func ListInventoryItems(db *sql.DB, inventoryID int64, categoryID *int64, categoryType, pickerRole string, includeDiscontinued bool) ([]domain.InventoryItem, error) {
 	query := `
@@ -116,7 +116,8 @@ func GetInventoryItem(db *sql.DB, id int64) (domain.InventoryItem, error) {
 func scanInventoryItem(row scanner) (domain.InventoryItem, error) {
 	var item domain.InventoryItem
 	var discontinued, isManual int
-	if err := row.Scan(&item.ID, &item.InventoryID, &item.CategoryID, &item.CategoryName, &item.CategoryType, &item.Name, &item.Description, &item.QuantityAvailable, &item.PriceExVAT, &item.XLSXRow, &discontinued, &isManual, &item.CreatedAt); err != nil {
+	var profile sql.NullString
+	if err := row.Scan(&item.ID, &item.InventoryID, &item.CategoryID, &item.CategoryName, &item.CategoryType, &item.Name, &item.Description, &item.QuantityAvailable, &item.PriceExVAT, &item.XLSXRow, &discontinued, &isManual, &profile, &item.CreatedAt); err != nil {
 		if err == sql.ErrNoRows {
 			return domain.InventoryItem{}, fmt.Errorf("get inventory item: %w", err)
 		}
@@ -124,6 +125,11 @@ func scanInventoryItem(row scanner) (domain.InventoryItem, error) {
 	}
 	item.Discontinued = discontinued == 1
 	item.IsManual = isManual == 1
+	p, err := scanProfile(profile)
+	if err != nil {
+		return domain.InventoryItem{}, err
+	}
+	item.Profile = p
 	return item, nil
 }
 
@@ -449,9 +455,13 @@ func CreateInventoryItem(database *sql.DB, inventoryID int64, req domain.Invento
 	if _, err := GetInventoryCategory(database, inventoryID, req.CategoryID); err != nil {
 		return domain.InventoryItem{}, err
 	}
+	profile, err := profileValue(req.Profile)
+	if err != nil {
+		return domain.InventoryItem{}, err
+	}
 	result, err := database.Exec(
-		`INSERT INTO inventory_items (inventory_id, category_id, name, description, quantity_available, price_ex_vat, discontinued, is_manual) VALUES (?, ?, ?, ?, ?, ?, 0, 1)`,
-		inventoryID, req.CategoryID, req.Name, nullString(req.Description), req.QuantityAvailable, req.PriceExVAT)
+		`INSERT INTO inventory_items (inventory_id, category_id, name, description, quantity_available, price_ex_vat, discontinued, is_manual, profile) VALUES (?, ?, ?, ?, ?, ?, 0, 1, ?)`,
+		inventoryID, req.CategoryID, req.Name, nullString(req.Description), req.QuantityAvailable, req.PriceExVAT, profile)
 	if err != nil {
 		return domain.InventoryItem{}, fmt.Errorf("create inventory item: %w", err)
 	}
@@ -492,9 +502,20 @@ func UpdateInventoryItem(database *sql.DB, inventoryID, itemID int64, req domain
 	if req.PriceExVAT != nil {
 		existing.PriceExVAT = *req.PriceExVAT
 	}
+	if len(req.Profile) > 0 {
+		p, err := decodeProfilePatch(req.Profile)
+		if err != nil {
+			return domain.InventoryItem{}, err
+		}
+		existing.Profile = p
+	}
+	profile, err := profileValue(existing.Profile)
+	if err != nil {
+		return domain.InventoryItem{}, err
+	}
 	if _, err := database.Exec(
-		`UPDATE inventory_items SET category_id = ?, name = ?, description = ?, quantity_available = ?, price_ex_vat = ? WHERE id = ? AND inventory_id = ?`,
-		existing.CategoryID, existing.Name, nullString(existing.Description), existing.QuantityAvailable, existing.PriceExVAT, itemID, inventoryID); err != nil {
+		`UPDATE inventory_items SET category_id = ?, name = ?, description = ?, quantity_available = ?, price_ex_vat = ?, profile = ? WHERE id = ? AND inventory_id = ?`,
+		existing.CategoryID, existing.Name, nullString(existing.Description), existing.QuantityAvailable, existing.PriceExVAT, profile, itemID, inventoryID); err != nil {
 		return domain.InventoryItem{}, fmt.Errorf("update inventory item: %w", err)
 	}
 	return GetInventoryItem(database, itemID)

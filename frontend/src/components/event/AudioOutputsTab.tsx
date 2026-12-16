@@ -5,6 +5,9 @@ import { audioExportPdfUrl } from '../../api/audio'
 import {
   createAudioOutput,
   createOutputCable,
+  createOutputCableGroup,
+  landOutputCableLeg,
+  type CableLeg,
   deleteOutputCable,
   deleteOutputDevice,
   getAudioPatch,
@@ -56,12 +59,21 @@ import {
   type PortRef,
   type Zone,
 } from '../../lib/outputGraph'
+import { outputDeviceProfile, stageboxProfile } from '../../lib/outputGraph'
 import { itemLabel } from '../../lib/utils'
 import type { AudioPatchOutput, Console, HiddenPort, InventoryItem, OutputCable, OutputDevice, OwnedItem, StageMulti, Stagebox } from '../../types'
 import { AudioPatchShell } from './AudioPatchShell'
 import { OutputFlowInspector, type OutputFlowSelection } from './OutputFlowInspector'
 import { NodeShell as SharedNodeShell } from './graph/NodeShell'
-import { PortRow as SharedPortRow, SplitPortRow, type PortWiring } from './graph/PortRow'
+import { unwiredDevices } from '../../lib/jacks'
+import { DeviceJacks } from './graph/DeviceJacks'
+import type { PendingTest } from './graph/PortRow'
+import { drawCables, type CableEnds } from './graph/cableGeometry'
+import { useCableGesture } from './graph/useCableGesture'
+import { joinRefusal } from '../../lib/cableRules'
+import { CableTags } from './graph/CableMarks'
+import { cableStroke, halfLandedY, jackPortsOf, pickableItems, type CableStyle } from './graph/cableEnds'
+import { PortRow as SharedPortRow, SplitPortRow, StereoSlotRows, type PortWiring } from './graph/PortRow'
 import { ZoomControl, ZOOM_MAX, ZOOM_STEP } from './graph/ZoomControl'
 import { stepZoomAdditive } from '../../lib/canvasFit'
 import { ConsoleSection } from './ConsoleSection'
@@ -268,6 +280,7 @@ export function AudioOutputsTab({ eventId, readOnly = false }: { eventId: number
       stageboxes,
       stageMultis,
       cables: outputCables,
+      devices: outputDevices,
     })
     const editingOutput = typeof editingOutputId === 'number' ? outputs.find((o) => o.id === editingOutputId) : undefined
     return (
@@ -446,6 +459,7 @@ export function AudioOutputsTab({ eventId, readOnly = false }: { eventId: number
           />
         )}
         <RigDrawer
+          ownedItems={ownedItems}
           audioItems={allAudioItems}
           inputCables={audioQuery.data?.input_cables ?? []}
           outputCables={outputCables}
@@ -508,6 +522,7 @@ export function AudioOutputsTab({ eventId, readOnly = false }: { eventId: number
         }
         drawers={
           <RigDrawer
+            ownedItems={ownedItems}
             open={rigOpen}
             onClose={() => setRigOpen(false)}
             eventId={eventId}
@@ -704,11 +719,12 @@ function OutputGraphCanvas({
   /** Holds only the nodes, so the plane's extent cannot be measured from its own answer. */
   const nodesRef = useRef<HTMLDivElement>(null)
   const portEls = useRef(new Map<string, HTMLElement>())
-  const [paths, setPaths] = useState<{ id: number; d: string; hasItem: boolean; network: boolean; color: string | undefined }[]>([])
+  const [drawn, setDrawn] = useState<ReturnType<typeof drawCables<CableStyle>>>({ lines: [], tags: [], rings: [] })
   const [positions, setPositions] = useState<Map<string, { x: number; y: number }>>(new Map())
-  const [pendingPort, setPendingPort] = useState<PortRef | null>(null)
   const [dragGhost, setDragGhost] = useState<{ from: PortRef; x: number; y: number } | null>(null)
   const [pickerPair, setPickerPair] = useState<{ from: PortRef; to: PortRef } | null>(null)
+  /** A stereo or Y cable waiting for its catalog item. */
+  const [pickerGroup, setPickerGroup] = useState<{ shape: 'stereo' | 'y'; legs: CableLeg<OutputCable>[]; labels: [string, string] } | null>(null)
   const [infoCable, setInfoCable] = useState<OutputCable | null>(null)
   const [error, setError] = useState<string | null>(null)
   // The panel's real, live width — not a fixed constant — is what makes
@@ -764,7 +780,42 @@ function OutputGraphCanvas({
 
   const { hidden, changeHidden } = usePortHiding(eventId, hiddenPorts, { onChanged, onError: setError })
   // A jack hidden with a cable half made from it, here or by another planner, drops the cable.
-  if (pendingPort && isPortHidden('output', pendingPort, hidden)) setPendingPort(null)
+  const failed = (e: unknown) => setError(e instanceof Error ? e.message : 'Failed to connect')
+  const groupMutation = useMutation({
+    mutationFn: (data: { shape: 'stereo' | 'y'; legs: CableLeg<OutputCable>[]; cable_item_id?: number }) => createOutputCableGroup(eventId, data),
+    onSuccess: onChanged,
+  })
+  const landMutation = useMutation({
+    mutationFn: ({ firstLegId, leg }: { firstLegId: number; leg: CableLeg<OutputCable> }) => landOutputCableLeg(eventId, firstLegId, leg),
+    onSuccess: onChanged,
+  })
+  const gesture = useCableGesture<PortRef>({
+    routing: (a, b) => isCablelessToKind((a.direction === 'in' ? a : b).kind as PortRef['kind']),
+    refusal: (a, b) => joinRefusal('output', a, b),
+    isPair: (port) => port.kind === 'mixer' && outputs.find((output) => output.id === port.id)?.width === 'stereo',
+    boxName: (port) =>
+      port.kind === 'device' || port.kind === 'device_link'
+        ? devices.find((device) => device.id === port.id)?.name
+        : port.kind === 'stagebox'
+          ? stageboxes.find((box) => box.id === port.id)?.name
+          : port.kind === 'stage_multi'
+            ? stageMultis.find((multi) => multi.id === port.id)?.name
+            : undefined,
+    onSingle: (from, to) => attemptConnect(from, to),
+    onGroup: (shape, legs, labels) => {
+      const typed = legs as CableLeg<OutputCable>[]
+      setError(null)
+      // Into a stagebox send or a desk jack is routing: no cable to pick, drawn dashed.
+      if (isCablelessToKind(typed[0].to_kind as PortRef['kind'])) groupMutation.mutate({ shape, legs: typed }, { onError: failed })
+      else setPickerGroup({ shape, legs: typed, labels })
+    },
+    onLand: (firstLegId, leg) => landMutation.mutate({ firstLegId, leg: leg as CableLeg<OutputCable> }, { onError: failed }),
+    onRefuse: setError,
+  })
+  const pendingPort: PendingTest = gesture.isPending
+  // A jack hidden with a cable half made from it, here or by another planner, drops the cable.
+  const held = gesture.pendingFrom
+  if (held && isPortHidden('output', { ...held, port: held.ports[0] }, hidden)) gesture.cancel()
 
   const createCableMutation = useMutation({
     mutationFn: (data: Omit<OutputCable, 'id' | 'event_id'>) => createOutputCable(eventId, data),
@@ -836,6 +887,8 @@ function OutputGraphCanvas({
   // Which output's run passes through a port — the same context derivedCableColor
   // uses for the cables, so a port and the cable attached to it cannot disagree.
   const colorContext: OutputColorContext = { outputs, cables, devices }
+  // A device with nothing wired is the canvas's gap; partial use is normal (D8).
+  const unwired = new Set(unwiredDevices(devices, cables).map((device) => device.id))
 
   const layout = useMemo<NodeLayout[]>(() => {
     const nodes: NodeLayout[] = []
@@ -956,7 +1009,7 @@ function OutputGraphCanvas({
   useLayoutEffect(() => {
     const container = canvasRef.current
     if (!container) {
-      setPaths([])
+      setDrawn({ lines: [], tags: [], rings: [] })
       return
     }
     // canvasRef is the element the zoom transform is applied to, so its
@@ -966,29 +1019,29 @@ function OutputGraphCanvas({
     // draws in, so the path aligns with the (also-scaled) node ports
     // regardless of the current zoom level.
     const containerRect = container.getBoundingClientRect()
-    const next = cables
-      .map((cable) => {
-        const fromEl = portEls.current.get(portKey(cable.from_kind, cable.from_id, cable.from_port, 'out'))
-        const toEl = portEls.current.get(portKey(cable.to_kind, cable.to_id, cable.to_port, 'in'))
-        if (!fromEl || !toEl) return null
-        const fromRect = fromEl.getBoundingClientRect()
-        const toRect = toEl.getBoundingClientRect()
-        const x1 = (fromRect.left + fromRect.width / 2 - containerRect.left) / zoom
-        const y1 = (fromRect.top + fromRect.height / 2 - containerRect.top) / zoom
-        const x2 = (toRect.left + toRect.width / 2 - containerRect.left) / zoom
-        const y2 = (toRect.top + toRect.height / 2 - containerRect.top) / zoom
-        const dx = Math.max(60, Math.abs(x2 - x1) / 2)
-        const d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`
-        return {
-          id: cable.id,
-          d,
+    const centre = (el: HTMLElement) => {
+      const rect = el.getBoundingClientRect()
+      return { x: (rect.left + rect.width / 2 - containerRect.left) / zoom, y: (rect.top + rect.height / 2 - containerRect.top) / zoom }
+    }
+    const ends: CableEnds<CableStyle>[] = []
+    for (const cable of cables) {
+      const fromEl = portEls.current.get(portKey(cable.from_kind, cable.from_id, cable.from_port, 'out'))
+      const toEl = portEls.current.get(portKey(cable.to_kind, cable.to_id, cable.to_port, 'in'))
+      if (!fromEl || !toEl) continue
+      ends.push({
+        id: cable.id,
+        pairId: cable.pair_id,
+        shape: cable.shape,
+        a: centre(fromEl),
+        b: centre(toEl),
+        style: {
           hasItem: cable.cable_item_id != null,
           network: isCablelessToKind(cable.to_kind),
           color: derivedCableColor(cable, { outputs, cables, devices }),
-        }
+        },
       })
-      .filter((p): p is { id: number; d: string; hasItem: boolean; network: boolean; color: string | undefined } => p !== null)
-    setPaths(next)
+    }
+    setDrawn(drawCables(ends))
   }, [cables, layout, zoom, outputs, devices, hidden])
 
   /*
@@ -1290,29 +1343,28 @@ function OutputGraphCanvas({
     // it always starts (or completes) a connection, even if it already
     // carries a cable (fan-out). Every other kind shows the existing
     // cable's info on a plain click instead.
-    if (port.kind !== 'mixer' && isPortConnected(port.kind, port.id, port.port, port.direction, cables)) {
-      setInfoCable(cableAtPort(port.kind, port.id, port.port, port.direction, cables) ?? null)
+    // A Y with R not landed is taken up again from its stereo end — a stereo
+    // jack, or a desk's stereo output, though a desk output otherwise fans out.
+    const half = readOnly ? undefined : halfLandedY(port, cables, gesture.isPair(port))
+    if (half) {
+      const other = half.from_kind === port.kind && half.from_id === port.id ? resolvePortRef(half.to_kind, half.to_id, half.to_port, 'in', portContext) : resolvePortRef(half.from_kind, half.from_id, half.from_port, 'out', portContext)
+      gesture.resume(half.id, port, other)
+      return
+    }
+    // A stereo jack is both of its ports: either carrying a cable makes it taken.
+    const taken = port.kind === 'mixer' ? undefined : jackPortsOf(port).map((p) => cableAtPort(port.kind, port.id, p, port.direction, cables)).find(Boolean)
+    if (taken) {
+      if (gesture.open) {
+        setError(`${port.jack?.label ?? port.label} already has a cable. A jack takes one.`)
+        return
+      }
+      setInfoCable(taken)
       return
     }
     // Viewing an existing cable's info (above) stays available; starting
     // a brand-new connection does not.
     if (readOnly) return
-    if (!pendingPort) {
-      setPendingPort(port)
-      return
-    }
-    if (pendingPort.kind === port.kind && pendingPort.id === port.id && pendingPort.port === port.port && pendingPort.direction === port.direction) {
-      setPendingPort(null)
-      return
-    }
-    if (pendingPort.direction === port.direction) {
-      setPendingPort(port)
-      return
-    }
-    const from = pendingPort.direction === 'out' ? pendingPort : port
-    const to = pendingPort.direction === 'out' ? port : pendingPort
-    setPendingPort(null)
-    attemptConnect(from, to)
+    gesture.click(port)
   }
 
   /** A dot's click: mouse, pen and keyboard all arrive here, once. */
@@ -1329,7 +1381,7 @@ function OutputGraphCanvas({
     // regardless of any movement that follows. A mixer port is exempt
     // (fan-out: dragging from an already-connected channel starts a
     // genuine new connection).
-    if (port.kind !== 'mixer' && isPortConnected(port.kind, port.id, port.port, port.direction, cables)) {
+    if (port.kind !== 'mixer' && jackPortsOf(port).some((p) => isPortConnected(port.kind, port.id, p, port.direction, cables))) {
       handlePortClick(port)
       return
     }
@@ -1359,13 +1411,11 @@ function OutputGraphCanvas({
       const target = findPortAtPoint(upEvent.clientX, upEvent.clientY)
       if (!target || target.direction === port.direction) return
       if (target.kind === port.kind && target.id === port.id && target.port === port.port) return
-      if (target.kind !== 'mixer' && isPortConnected(target.kind, target.id, target.port, target.direction, cables)) {
-        setError(`${target.label} is already connected — disconnect it first.`)
+      if (target.kind !== 'mixer' && jackPortsOf(target).some((p) => isPortConnected(target.kind, target.id, p, target.direction, cables))) {
+        setError(`${target.jack?.label ?? target.label} is already connected — disconnect it first.`)
         return
       }
-      const from = port.direction === 'out' ? port : target
-      const to = port.direction === 'out' ? target : port
-      attemptConnect(from, to)
+      gesture.drop(port, target)
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
@@ -1402,10 +1452,8 @@ function OutputGraphCanvas({
        Both halves of the flex rule (patterns.md §7b) have to hold at every link. */
     <div className={isMobile ? 'flex min-h-0 flex-1 flex-col' : 'flex grow flex-col'}>
       {error && <div className="border-b border-red-500/40 bg-red-500/10 px-3 py-1.5 text-[11px] text-red-300">{error}</div>}
-      {pendingPort && !dragGhost && (
-        <div className="border-b border-amber-500/30 bg-amber-500/[0.05] px-3 py-1.5 text-[11px] text-amber-300">
-          Selected {pendingPort.label} — click a free {pendingPort.direction === 'out' ? 'input' : 'output'} port to connect, or click it again to cancel.
-        </div>
+      {gesture.status && !dragGhost && (
+        <div className="border-b border-amber-500/30 bg-amber-500/[0.05] px-3 py-1.5 text-[11px] text-amber-300">{gesture.status}</div>
       )}
       {/* On a desk the row takes what the window has left. `contain: size` is what makes that
           possible: neither the plane nor a long inspector adds to the row's height, so they
@@ -1445,16 +1493,10 @@ function OutputGraphCanvas({
                   output this run carries, dash pattern is what kind of link it
                   is. Keeping them independent is what lets a network hop wear
                   its output's colour. */}
-              {paths.map((p) => (
-                <path
-                  key={p.id}
-                  d={p.d}
-                  fill="none"
-                  stroke={p.color ?? (p.hasItem || p.network ? '#f59e0b' : '#71717a')}
-                  strokeWidth={2 / zoom}
-                  strokeDasharray={p.network ? `${7 / zoom} ${3 / zoom}` : p.hasItem ? undefined : `${4 / zoom} ${3 / zoom}`}
-                />
+              {drawn.lines.map((line) => (
+                <path key={line.key} d={line.d} fill="none" {...cableStroke(line.style, zoom)} />
               ))}
+              <CableTags tags={drawn.tags} rings={drawn.rings} zoom={zoom} />
               {ghostPath && <path d={ghostPath} fill="none" stroke="#f59e0b" strokeWidth={2 / zoom} strokeDasharray={`${5 / zoom} ${4 / zoom}`} opacity={0.85} />}
             </svg>
             {/*
@@ -1590,6 +1632,7 @@ function OutputGraphCanvas({
                   key={`dev-${device.id}`}
                   x={node.x - origin.x}
                   y={node.y - origin.y}
+                  gap={unwired.has(device.id)}
                   device={device}
                   cables={cables}
                   hidden={hidden}
@@ -1634,6 +1677,18 @@ function OutputGraphCanvas({
         <p className="text-xs text-zinc-500">No devices yet — add one below, then click or drag from a port here to start cabling.</p>
       )}
 
+      {pickerGroup && (
+        <CableItemPicker
+          from={{ label: pickerGroup.labels[0] }}
+          to={{ label: pickerGroup.labels[1] }}
+          cableItems={pickableItems(cableItems, pickerGroup.shape)}
+          onCancel={() => setPickerGroup(null)}
+          onConfirm={(cableItemId) => {
+            groupMutation.mutate({ shape: pickerGroup.shape, legs: pickerGroup.legs, cable_item_id: cableItemId }, { onError: failed })
+            setPickerGroup(null)
+          }}
+        />
+      )}
       {pickerPair && (
         <CableItemPicker
           from={pickerPair.from}
@@ -1726,7 +1781,7 @@ function PortRow({ label, port, cables, pendingPort, onPortClick, onPortPointerD
   label: string
   port: PortRef
   cables: OutputCable[]
-  pendingPort: PortRef | null
+  pendingPort: PendingTest
   onPortClick: (port: PortRef) => void
   onPortPointerDown: (port: PortRef, e: ReactPointerEvent) => void
   registerPort: (key: string) => (el: HTMLElement | null) => void
@@ -1755,7 +1810,7 @@ function PortRow({ label, port, cables, pendingPort, onPortClick, onPortPointerD
 /** Binds this graph's cables, gesture state and colour rule to the shared rows. */
 function wiringFor(
   cables: OutputCable[],
-  pendingPort: PortRef | null,
+  pendingPort: PendingTest,
   colorContext: OutputColorContext,
   onPortClick: (port: PortRef) => void,
   onPortPointerDown: (port: PortRef, e: ReactPointerEvent) => void,
@@ -1763,8 +1818,7 @@ function wiringFor(
 ): PortWiring {
   return {
     isConnected: (port) => isPortConnected(port.kind as PortRef['kind'], port.id, port.port, port.direction, cables),
-    isPending: (port) =>
-      !!pendingPort && pendingPort.kind === port.kind && pendingPort.id === port.id && pendingPort.port === port.port && pendingPort.direction === port.direction,
+    isPending: pendingPort,
     colorOf: (port) => derivedOutputPortColor(port.kind as PortRef['kind'], port.id, port.port, colorContext),
     keyOf: (port) => portKey(port.kind as PortRef['kind'], port.id, port.port, port.direction),
     onPortClick: (port) => onPortClick(port as PortRef),
@@ -1779,7 +1833,7 @@ function ConsoleNode({ x, y, desk, outputs, cables, pendingPort, onPortClick, on
   desk: Console
   outputs: AudioPatchOutput[]
   cables: OutputCable[]
-  pendingPort: PortRef | null
+  pendingPort: PendingTest
   onPortClick: (port: PortRef) => void
   onPortPointerDown: (port: PortRef, e: ReactPointerEvent) => void
   registerPort: (key: string) => (el: HTMLElement | null) => void
@@ -1841,7 +1895,7 @@ function LocalJackNode({ x, y, desk, cables, hidden, pendingPort, onPortClick, o
   desk: Console
   cables: OutputCable[]
   hidden: HiddenPort[]
-  pendingPort: PortRef | null
+  pendingPort: PendingTest
   onPortClick: (port: PortRef) => void
   onPortPointerDown: (port: PortRef, e: ReactPointerEvent) => void
   registerPort: (key: string) => (el: HTMLElement | null) => void
@@ -1877,7 +1931,7 @@ function MixerNode({ x, y, outputs, cables, pendingPort, onPortClick, onPortPoin
   y: number
   outputs: AudioPatchOutput[]
   cables: OutputCable[]
-  pendingPort: PortRef | null
+  pendingPort: PendingTest
   onPortClick: (port: PortRef) => void
   onPortPointerDown: (port: PortRef, e: ReactPointerEvent) => void
   registerPort: (key: string) => (el: HTMLElement | null) => void
@@ -1911,7 +1965,7 @@ function StageboxNode({ x, y, stagebox, cables, hidden, pendingPort, onPortClick
   stagebox: Stagebox
   cables: OutputCable[]
   hidden: HiddenPort[]
-  pendingPort: PortRef | null
+  pendingPort: PendingTest
   onPortClick: (port: PortRef) => void
   onPortPointerDown: (port: PortRef, e: ReactPointerEvent) => void
   registerPort: (key: string) => (el: HTMLElement | null) => void
@@ -1922,13 +1976,31 @@ function StageboxNode({ x, y, stagebox, cables, hidden, pendingPort, onPortClick
   onSelect?: () => void
 }) {
   const { inputs, outputs } = stageboxPorts(stagebox)
-  const group = portGroup({ graph: 'output', kind: 'stagebox', id: stagebox.id }, 'both', stagebox.output_count, cables, hidden)
+  const group = portGroup({ graph: 'output', kind: 'stagebox', id: stagebox.id }, 'both', stagebox.output_count, cables, hidden, stageboxProfile(stagebox), 'out')
   const wiring = wiringFor(cables, pendingPort, colorContext, onPortClick, onPortPointerDown, registerPort)
   return (
     <NodeShell x={x} y={y} title={stagebox.name} badge="SB" onDragStart={onDragStart} dimmed={dimmed} selected={selected} onSelect={onSelect} hidden={hiddenSummary([group])}>
-      {drawnPorts(group).map(({ port, gap }) => (
-        <SplitPortRow key={port} inPort={inputs[port]} outPort={outputs[port]} label={String(port + 1)} gap={gap} wiring={wiring} />
-      ))}
+      {drawnPorts(group).map(({ port, gap }) => {
+        // A stereo jack is drawn once, from its L port: one ringed jack fed by
+        // two desk slots, since the desk side is routing, one channel per port.
+        const jack = outputs[port].jack
+        if (jack?.width === 'stereo' && jack.role === 'R') return null
+        if (jack?.width === 'stereo') {
+          return (
+            <StereoSlotRows
+              key={port}
+              slots={[inputs[port], inputs[port + 1]]}
+              jack={outputs[port]}
+              jackMate={outputs[port + 1]}
+              label={jack.label}
+              deskSide="in"
+              gap={gap}
+              wiring={wiring}
+            />
+          )
+        }
+        return <SplitPortRow key={port} inPort={inputs[port]} outPort={outputs[port]} label={String(port + 1)} gap={gap} wiring={wiring} />
+      })}
     </NodeShell>
   )
 }
@@ -1939,7 +2011,7 @@ function StageMultiNode({ x, y, stageMulti, cables, hidden, pendingPort, onPortC
   stageMulti: StageMulti
   cables: OutputCable[]
   hidden: HiddenPort[]
-  pendingPort: PortRef | null
+  pendingPort: PendingTest
   onPortClick: (port: PortRef) => void
   onPortPointerDown: (port: PortRef, e: ReactPointerEvent) => void
   registerPort: (key: string) => (el: HTMLElement | null) => void
@@ -1961,13 +2033,15 @@ function StageMultiNode({ x, y, stageMulti, cables, hidden, pendingPort, onPortC
   )
 }
 
-function DeviceNode({ x, y, device, cables, hidden, pendingPort, onPortClick, onPortPointerDown, registerPort, onDragStart, onDelete, dimmed , selected, onSelect, colorContext }: {
+function DeviceNode({ x, y, device, cables, hidden, pendingPort, onPortClick, onPortPointerDown, registerPort, onDragStart, onDelete, dimmed , selected, onSelect, colorContext, gap = false }: {
   x: number
   y: number
   device: OutputDevice
+  /** Nothing on this device is wired (device-jacks D8). */
+  gap?: boolean
   cables: OutputCable[]
   hidden: HiddenPort[]
-  pendingPort: PortRef | null
+  pendingPort: PendingTest
   onPortClick: (port: PortRef) => void
   onPortPointerDown: (port: PortRef, e: ReactPointerEvent) => void
   registerPort: (key: string) => (el: HTMLElement | null) => void
@@ -1980,31 +2054,17 @@ function DeviceNode({ x, y, device, cables, hidden, pendingPort, onPortClick, on
 }) {
   const { inputs, outputs, links } = devicePorts(device)
   const groups = deviceGroups('output', device, cables, hidden)
-  const [ins, outs, linkOuts] = groups.map(drawnPorts)
+  const wiring = wiringFor(cables, pendingPort, colorContext, onPortClick, onPortPointerDown, registerPort)
   return (
-    <NodeShell x={x} y={y} title={device.name} onDragStart={onDragStart} onDelete={onDelete} dimmed={dimmed} selected={selected} onSelect={onSelect} hidden={hiddenSummary(groups)}>
-      <div className="grid grid-cols-2 gap-x-2">
-        <div className="space-y-1">
-          {ins.map(({ port, gap }) => (
-            <PortRow key={port} label={inputs[port].label} port={inputs[port]} gap={gap} cables={cables} pendingPort={pendingPort} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} registerPort={registerPort} colorContext={colorContext} align="left" />
-          ))}
-        </div>
-        <div className="space-y-1">
-          {outs.map(({ port, gap }) => (
-            <PortRow key={port} label={outputs[port].label} port={outputs[port]} gap={gap} cables={cables} pendingPort={pendingPort} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} registerPort={registerPort} colorContext={colorContext} align="right" />
-          ))}
-          {linkOuts.map(({ port, gap }) => (
-            <PortRow key={port} label={links[port].label} port={links[port]} gap={gap} cables={cables} pendingPort={pendingPort} onPortClick={onPortClick} onPortPointerDown={onPortPointerDown} registerPort={registerPort} colorContext={colorContext} align="right" />
-          ))}
-        </div>
-      </div>
+    <NodeShell x={x} y={y} title={device.name} onDragStart={onDragStart} onDelete={onDelete} dimmed={dimmed} selected={selected} onSelect={onSelect} hidden={hiddenSummary(groups)} footer={gap ? 'Nothing wired' : undefined} footerAlarm={gap}>
+      <DeviceJacks profile={outputDeviceProfile(device)} inputs={inputs} outputs={outputs} links={links} groups={groups} wiring={wiring} />
     </NodeShell>
   )
 }
 
 function CableItemPicker({ from, to, cableItems, onCancel, onConfirm }: {
-  from: PortRef
-  to: PortRef
+  from: { label: string }
+  to: { label: string }
   cableItems: InventoryItem[]
   onCancel: () => void
   onConfirm: (cableItemId: number | undefined) => void

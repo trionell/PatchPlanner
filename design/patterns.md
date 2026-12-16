@@ -126,6 +126,19 @@ that wrap, confirm at `ml-auto`, delete kept apart from confirm.
   editor: the common case must not pay for the batch. Saving is one action and N
   calls; it does not stop at the first failure, and what failed stays in the
   editor so the confirm retries exactly the remainder.
+- **A grid inside an open editor edits in place** (device-jacks). The connector profile
+  editor's routing matrix is the instance: it lives in the editor's own body, below the
+  runs that size it, with inputs as rows and outputs then links as columns. A cell is a
+  square button (P5), one feeder per output, and a routing preset is a `Select` above
+  it that the matrix keeps in step with — editing a cell makes it *Custom*. It saves
+  with the editor's one confirm. On a phone the matrix becomes a list: one row per
+  output, *Out 2 R is fed by*, with a `Select` of inputs.
+- **A copy says it differs, and never stores that it does.** Placing a catalog item
+  copies its connector profile onto the placed gear, which may then be edited. The card
+  wears a `Pill` *differs from catalog* derived by comparing the two, the edit form
+  lists the differences in a `Note`, and *Reset to catalog* asks through
+  `ConfirmDialog` first. An edit that would strand cables names them and asks before
+  removing them.
 - **A grid edits one column at a time, the way a row opens** (Slice 48, C3). Where the
   rows are sources and the columns are destinations — Desk Routing's tables — clicking a
   column head opens it: its fields sit above the grid as a `GearForm`, its cells become
@@ -227,6 +240,32 @@ forty, and the body scrolls.
   why the output rows could be cabled but not inspected.
 - **Zoom lives in the panel's bar.** It used to sit in a strip between the bar and
   the canvas, which is what broke the one-frame reading.
+- **Stereo meets stereo; a Y or a device does the splitting** (device-jacks). One
+  click on a stereo jack starts or lands both its sides. A stereo jack lands on another
+  stereo jack or on a desk's stereo channel. A mono output never lands on a receiving
+  stereo jack: the refusal names both and says to put a device between them. Clicking a
+  stereo end and then a mono jack makes a Y cable, whose legs land one at a time on any
+  free mono jacks, on any box; R may be left not landed and is taken up again from the
+  stereo jack. A Y's picker lists the items marked *Y cable*, or every cable when none
+  is. A Y into a stagebox send is routing, so it is dashed like any network hop, and
+  its status line says *Routing*, not *Y cable*; a Y is all routing or all cable, never
+  one leg of each. A desk pair has two dots of its own, so its Y has no fork: one line
+  from each dot, tagged L and R.
+- **The desk side of a box is routing, never a jack** (device-jacks). A stagebox, LOCAL
+  and the AUX sockets are jacks on one side and the desk's own routing on the other: the
+  in column on the output graph, the out column on the input graph. Only the desk
+  reaches that side, and the desk reaches nothing else: a desk output is routed to a
+  stagebox or LOCAL and cabled on from the jack, and a channel is fed from a stagebox,
+  LOCAL or AUX. Any other pairing is refused with a sentence naming where to go
+  instead. Cables made before the rule stay drawn until they are replanned. The desk
+  side is one mono slot per port even where the jack is stereo: a stereo jack's row is
+  two numbered slots, tagged L and R, curving in faint dashes into the one ringed jack,
+  so two mono sends or one stereo output feed it alike.
+- **A device draws its inside.** Its rows are its jacks, its routing is faint dashes
+  between them, and a stereo jack sits level with the rows that feed it — the canvas's
+  one exception to a constant pitch ([tokens.md](tokens.md) §3).
+- **A device is a gap only when nothing on it is wired.** Partial use is the norm for a
+  16-in amp feeding two mixes; flagging it would make every rig amber.
 
 ### The filter rail, as the fifth
 

@@ -44,7 +44,7 @@ export function TrueOutputDeviceSection({
     onSuccess: invalidate,
   })
   const updateM = useMutation({
-    mutationFn: ({ id, data }: { id: number; data: Omit<OutputDevice, 'id' | 'event_id'> }) => updateOutputDevice(eventId, id, data),
+    mutationFn: ({ id, data, confirm }: { id: number; data: Omit<OutputDevice, 'id' | 'event_id'>; confirm?: boolean }) => updateOutputDevice(eventId, id, data, confirm),
     onSuccess: invalidate,
   })
   const deleteM = useMutation({ mutationFn: (id: number) => deleteOutputDevice(eventId, id), onSuccess: invalidate })
@@ -65,7 +65,7 @@ export function TrueOutputDeviceSection({
       minInputs={1}
       withOutputs={false}
       onCreate={(data) => createM.mutate(asOutputDevice(data))}
-      onUpdate={(id, data) => updateM.mutate({ id, data: asOutputDevice(data) })}
+      onUpdate={(id, data, confirm) => updateM.mutateAsync({ id, data: asOutputDevice(data), confirm })}
       onDelete={(device) => deleteM.mutate(device.id)}
       error={createM.error ?? updateM.error ?? deleteM.error}
       readOnly={readOnly}

@@ -15,10 +15,10 @@ export const createStagebox = (eventId: number, data: Omit<Stagebox, 'id'>) =>
  * stale copy of the box can never write back a value someone else just changed
  * (D8). Clearing the catalog item takes an explicit null.
  */
-export type StageboxPatch = Partial<Omit<Stagebox, 'id' | 'event_id' | 'inventory_item_id'>> & { inventory_item_id?: number | null }
+export type StageboxPatch = Partial<Omit<Stagebox, 'id' | 'event_id' | 'inventory_item_id' | 'owned_item_id'>> & { inventory_item_id?: number | null; owned_item_id?: number | null }
 
-export const updateStagebox = (eventId: number, sbId: number, data: StageboxPatch) =>
-  request<Stagebox>(`/events/${eventId}/stageboxes/${sbId}`, { method: 'PATCH', body: JSON.stringify(data) })
+export const updateStagebox = (eventId: number, sbId: number, data: StageboxPatch, confirm = false) =>
+  request<Stagebox>(`/events/${eventId}/stageboxes/${sbId}${confirm ? '?confirm=1' : ''}`, { method: 'PATCH', body: JSON.stringify(data) })
 export const deleteStagebox = (eventId: number, sbId: number) =>
   request<void>(`/events/${eventId}/stageboxes/${sbId}`, { method: 'DELETE' })
 
@@ -72,8 +72,9 @@ export const setHiddenPorts = (eventId: number, change: PortChange) =>
 
 export const createInputDevice = (eventId: number, data: Omit<InputDevice, 'id' | 'event_id'>) =>
   request<InputDevice>(`/events/${eventId}/input-devices`, { method: 'POST', body: JSON.stringify(data) })
-export const updateInputDevice = (eventId: number, deviceId: number, data: Omit<InputDevice, 'id' | 'event_id'>) =>
-  request<InputDevice>(`/events/${eventId}/input-devices/${deviceId}`, { method: 'PATCH', body: JSON.stringify(data) })
+/** `confirm` removes the cables an edit strands; without it such an edit answers 409 listing them (device-jacks). */
+export const updateInputDevice = (eventId: number, deviceId: number, data: Omit<InputDevice, 'id' | 'event_id'>, confirm = false) =>
+  request<InputDevice>(`/events/${eventId}/input-devices/${deviceId}${confirm ? '?confirm=1' : ''}`, { method: 'PATCH', body: JSON.stringify(data) })
 export const deleteInputDevice = (eventId: number, deviceId: number) =>
   request<void>(`/events/${eventId}/input-devices/${deviceId}`, { method: 'DELETE' })
 
@@ -93,8 +94,9 @@ export const deleteAudioOutput = (eventId: number, outputId: number) =>
 
 export const createOutputDevice = (eventId: number, data: Omit<OutputDevice, 'id' | 'event_id'>) =>
   request<OutputDevice>(`/events/${eventId}/output-devices`, { method: 'POST', body: JSON.stringify(data) })
-export const updateOutputDevice = (eventId: number, deviceId: number, data: Omit<OutputDevice, 'id' | 'event_id'>) =>
-  request<OutputDevice>(`/events/${eventId}/output-devices/${deviceId}`, { method: 'PATCH', body: JSON.stringify(data) })
+/** `confirm` removes the cables an edit strands; without it such an edit answers 409 listing them (device-jacks). */
+export const updateOutputDevice = (eventId: number, deviceId: number, data: Omit<OutputDevice, 'id' | 'event_id'>, confirm = false) =>
+  request<OutputDevice>(`/events/${eventId}/output-devices/${deviceId}${confirm ? '?confirm=1' : ''}`, { method: 'PATCH', body: JSON.stringify(data) })
 export const deleteOutputDevice = (eventId: number, deviceId: number) =>
   request<void>(`/events/${eventId}/output-devices/${deviceId}`, { method: 'DELETE' })
 
@@ -124,3 +126,30 @@ export const placeOnConsole = (eventId: number, consoleId: number, data: { chann
 
 export const deleteConsole = (eventId: number, consoleId: number) =>
   request<{ cleared_cables: number }>(`/events/${eventId}/consoles/${consoleId}`, { method: 'DELETE' })
+
+/**
+ * A stereo cable or a Y cable (device-jacks): one row per leg, created whole.
+ * legs[0] is L; a Y may be sent with its L leg alone, and lands R later.
+ */
+export interface CableLeg<C extends { from_kind: string; to_kind: string }> {
+  from_kind: C['from_kind']
+  from_id: number
+  from_port: number
+  to_kind: C['to_kind']
+  to_id: number
+  to_port: number
+}
+export interface CableGroup<C extends { from_kind: string; to_kind: string }> {
+  shape: 'stereo' | 'y'
+  legs: CableLeg<C>[]
+  cable_item_id?: number
+}
+
+export const createOutputCableGroup = (eventId: number, data: CableGroup<OutputCable>) =>
+  request<OutputCable[]>(`/events/${eventId}/output-cables/group`, { method: 'POST', body: JSON.stringify(data) })
+export const landOutputCableLeg = (eventId: number, firstLegId: number, leg: CableLeg<OutputCable>) =>
+  request<OutputCable>(`/events/${eventId}/output-cables/${firstLegId}/land`, { method: 'POST', body: JSON.stringify(leg) })
+export const createInputCableGroup = (eventId: number, data: CableGroup<InputCable>) =>
+  request<InputCable[]>(`/events/${eventId}/input-cables/group`, { method: 'POST', body: JSON.stringify(data) })
+export const landInputCableLeg = (eventId: number, firstLegId: number, leg: CableLeg<InputCable>) =>
+  request<InputCable>(`/events/${eventId}/input-cables/${firstLegId}/land`, { method: 'POST', body: JSON.stringify(leg) })

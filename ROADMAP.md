@@ -2,10 +2,11 @@
 
 ## What remains
 
-**Slices 0–43 and 46–52 are delivered.** This file is a per-slice record written
+**Slices 0–43 and 46–53 are delivered.** This file is a per-slice record written
 after delivery; everything below this section is history. One defect is open: D7.
 Slice 46 — the stage plot icon set redrawn by hand — is on
-`redraw-stage-plot-icons` and awaiting the user's decision to merge.
+`redraw-stage-plot-icons` and awaiting the user's decision to merge. Slice 53 —
+device jacks — merged 2026-12-16.
 
 | | |
 |---|---|
@@ -83,6 +84,7 @@ Planned 2026-10-17/18. Built in order, each on its own branch: **47 → 48 → 4
 - **Slice 50 — Channel cascade** (`openspec/changes/archive/2026-12-14-channel-cascade`). **✅ Merged to main 2026-12-14.** Saving a channel or output on a taken number asks inside the open row, then moves the rows between. Desktop sheets reorder by dragging, with no confirm; the phone sheets get a number field; the Flow rail's Out and Desk fields ask too. The other rows always keep their order, so a number stays empty where an X32 · M32 stereo pair needs an odd start, and passing a pair on a full desk is offered each time, never done unasked. The client plans (`lib/cascade.ts`) and the server checks the result. A changed number can no longer create a duplicate on any desk, Generic and outputs included. Needs 47
 - **Slice 51 — Source order** (`openspec/changes/archive/2026-12-14-source-order`). **✅ Merged to main 2026-12-14.** Sources on the Inputs flow graph can be reordered by dragging in the Sources panel, or by the inspector's Order field, which is also the phone's way. The order is stored for the event (migration 057) and the audio PDF follows it. Cables and channel numbers do not change.
 - **Slice 52 — Hidden flow jacks** (`openspec/changes/archive/2026-12-15-hide-flow-channels`). **✅ Merged to main 2026-12-15.** Unpatched jacks of a stagebox, stage multi, device or LOCAL / LOCAL AUX panel can be hidden from the flow inspector, to get height back. Saved per event and per graph for everyone on it, and left out of the audio PDF. A patched jack is always drawn, and a panel always says how many it hides.
+- **Slice 53 — Device jacks** (`openspec/changes/device-jacks`). **Merged to main 2026-12-16; the OpenSpec change is not archived (8.6, the PDF's stagebox slots, is open).** Catalog items, owned items and placed gear carry a connector profile: runs of mono or stereo jacks per side, links, and an explicit routing map filled by three presets (Channel per channel, Thru + link, One in to every out). Placing copies the profile; a copy that differs says so and resets through a confirm, and an edit that strands cables names them first (409, then `?confirm=1`). A stereo jack is one ringed dot, one row and one line; stereo meets stereo, a Y cable lands leg by leg on any mono jacks and may be saved with R not landed, and a stereo or Y cable is billed once. Devices draw their routing inside; DI links are on the input graph and may stay unwired; a device is a gap only when nothing on it is wired. Migration 059. Decisions worth keeping: a mono output never feeds a receiving stereo jack; a Y is all cable or all routing; links are always named in chains (`Sub 1 ch 1 › Link`) and that is the only chain text that changed on the real data; the phone sheets save a stereo row as a half-landed Y, the one-sided routing they always made. Field test 1 added: a box's desk side is routing, never a jack (the desk reaches only a stagebox or LOCAL; a channel is fed only from a stagebox, LOCAL or AUX), drawn as one mono slot per port even behind a stereo jack; cables saved before the rule are kept. Not walked in a browser: Reset to catalog. Left as found: a stagebox edit deletes stranded cables before updating, and a device update is not one transaction with its deletes.
 
 ## Slice 46 — The stage plot icon set, redrawn by hand (spec: `stage-plot-icon-set`, OpenSpec)
 

@@ -2,9 +2,12 @@ import { Fragment, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Search } from 'lucide-react'
 import { createOwnedItem, deleteOwnedItem, listOwnedItems, updateOwnedItem, type OwnedItemDraft } from '../api/owned'
+import { useProfileConnectors } from '../hooks/useProfileConnectors'
 import { useRowEditor } from '../hooks/useRowEditor'
+import { canonicalProfile, profileSummary } from '../lib/jacks'
 import { matchesSearch } from '../lib/patchSearch'
 import type { OwnedItem } from '../types'
+import { ConnectorProfileEditor } from './event/ConnectorProfileEditor'
 import { RowEditor } from './event/RowEditor'
 import { Button } from './ui/Button'
 import { ConfirmDialog } from './ui/ConfirmDialog'
@@ -28,12 +31,13 @@ import { NumCell, Pill, SheetBody, SheetCell, SheetHead, SheetHeadCell, SheetRow
  */
 
 const CATEGORY_TYPES = ['audio', 'lighting', 'rigging', 'video', 'misc'] as const
-const COLUMNS = ['Item', 'Type', 'Owned', 'Planned on', 'Notes']
+const COLUMNS = ['Item', 'Type', 'Owned', 'Planned on', 'Jacks', 'Notes']
 
 const EMPTY: OwnedItemDraft = { name: '', description: '', category_type: 'misc', quantity_owned: 1, notes: '' }
 
 export function OwnedGearManager() {
   const queryClient = useQueryClient()
+  const connectors = useProfileConnectors()
   const itemsQuery = useQuery({ queryKey: ['owned-items'], queryFn: listOwnedItems })
   const [search, setSearch] = useState('')
   const [adding, setAdding] = useState(false)
@@ -63,6 +67,7 @@ export function OwnedGearManager() {
       category_type: item.category_type,
       quantity_owned: item.quantity_owned,
       notes: item.notes ?? '',
+      profile: item.profile,
     }),
     persist: (item, draft) => {
       const unchanged =
@@ -70,7 +75,8 @@ export function OwnedGearManager() {
         draft.description === (item.description ?? '') &&
         draft.category_type === item.category_type &&
         draft.quantity_owned === item.quantity_owned &&
-        draft.notes === (item.notes ?? '')
+        draft.notes === (item.notes ?? '') &&
+        (draft.profile ? canonicalProfile(draft.profile) : '') === (item.profile ? canonicalProfile(item.profile) : '')
       if (unchanged) return
       save.mutate({ id: item.id, draft })
     },
@@ -144,6 +150,7 @@ export function OwnedGearManager() {
                         <Dash />
                       )}
                     </NumCell>
+                    <NumCell className="whitespace-nowrap">{item.profile ? profileSummary(item.profile) : <Dash />}</NumCell>
                     <SheetCell className="max-w-64 truncate text-zinc-500">{item.notes || <Dash />}</SheetCell>
                   </SheetRow>
 
@@ -156,6 +163,17 @@ export function OwnedGearManager() {
                           onCancel={editor.close}
                           onKeyDown={editor.onKeyDown}
                           onDelete={() => setPendingItem(item)}
+                          notice={
+                            // The same block the inventory catalog opens under an
+                            // audio item: owned gear places on an event the same way.
+                            editor.draft.category_type === 'audio' ? (
+                              <ConnectorProfileEditor
+                                value={editor.draft.profile}
+                                onChange={(profile) => editor.setDraft((prev) => (prev ? { ...prev, profile } : prev))}
+                                connectors={connectors}
+                              />
+                            ) : undefined
+                          }
                         >
                           <OwnedFields draft={editor.draft} setDraft={editor.setDraft} />
                         </RowEditor>

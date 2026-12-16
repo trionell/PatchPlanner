@@ -130,3 +130,27 @@ func TestAGapIsRuledOnPaper(t *testing.T) {
 		t.Errorf("a gap adds %d lines, want one on each half", got)
 	}
 }
+
+func TestAStereoJackIsHiddenWhole(t *testing.T) {
+	grid := &domain.ConnectorProfile{
+		Kind:   "stagebox",
+		Inputs: []domain.JackRun{{Count: 8, Connector: "xlr", Width: "mono", Name: "In"}},
+		Outputs: []domain.JackRun{
+			{Count: 4, Connector: "xlr", Width: "mono", Name: "Out"},
+			{Count: 2, Connector: "trs", Width: "stereo", Name: "HP"},
+		},
+	}
+	data := audioGraphData{
+		stageboxes: []domain.Stagebox{{ID: 1, Name: "SB", InputCount: 8, OutputCount: 8, Profile: grid}},
+		// A Slice 52 mark on one side of HP 1, and both sides of HP 2.
+		hidden: marks("output", "stagebox", 1, "both", 4, 6, 7),
+	}
+	box, _ := buildOutputGraph(data).Node("stagebox:1")
+	got := labels(box.Outputs)
+	if len(got) != 5 || got[4] != "HP 1" {
+		t.Errorf("outputs = %v, want Out 1-4 and HP 1 whole, HP 2 hidden", got)
+	}
+	if box.Hidden != 2 {
+		t.Errorf("hidden = %d, want 2, both sides of HP 2", box.Hidden)
+	}
+}

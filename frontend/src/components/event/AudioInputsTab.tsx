@@ -262,6 +262,7 @@ export function AudioInputsTab({ eventId, readOnly = false }: { eventId: number;
       stageboxes,
       stageMultis,
       cables,
+      devices,
     })
     const editingChannel = typeof editingChannelId === 'number' ? channels.find((c) => c.id === editingChannelId) : undefined
     return (
@@ -470,6 +471,7 @@ export function AudioInputsTab({ eventId, readOnly = false }: { eventId: number;
           />
         )}
         <RigDrawer
+          ownedItems={ownedItems}
           audioItems={allAudioItems}
           inputCables={cables}
           outputCables={audioQuery.data?.output_cables ?? []}
@@ -561,6 +563,7 @@ export function AudioInputsTab({ eventId, readOnly = false }: { eventId: number;
         drawers={
           <>
             <RigDrawer
+              ownedItems={ownedItems}
               open={drawer === 'rig'}
               onClose={() => setDrawer(null)}
               eventId={eventId}

@@ -88,10 +88,14 @@ are structural rather than typographic:
 |---|---|---|
 | Port row height | `18px` | A column of ports only reads as a rack if the pitch is constant. |
 | Run heading row | `18px` | One port pitch, so dividing a node into runs does not break the rack's pitch. |
-| Source rail row | `20px` **per port** | Computed, never a class. A stereo source is two slots tall; two competing height utilities in one class string resolve to whichever Tailwind emits last, which is how the stereo rows once shipped at mono height with their dots overlapping. |
+| Source rail row | `20px` **per connector** | Computed, never a class. A stereo source on two jacks is two slots tall, one on one stereo jack is one; two competing height utilities in one class string resolve to whichever Tailwind emits last, which is how the stereo rows once shipped at mono height with their dots overlapping. |
 | Inspector label column | `44px` | Fits every label either inspector uses. A label that does not fit is a label to shorten — widening this moves every control on both rails. |
 | Inspector rail width | `w-60`, `shrink-0` | The canvas gives up space; the rail does not compress. |
 | Port dot | `7px` painted, inside a larger transparent hit area | The paint and the target are different elements on purpose. Putting the border and background on one padded element renders a 15 px dot, which is what the third field test reported as "too big". |
+| Stereo jack ring | `1px` outline at `2px` offset, in the dot's own state colour | An outline, not a border or a size: the dot and every cable end measured from its centre stay where a mono dot's would be. See P5. |
+| Device row pitch | `22px` (an 18 px row and its 4 px gap) | A device's rows are placed, not stacked, so the pitch is stated. **The one exception to a constant pitch:** in a device with a stereo jack, the side with fewer rows follows its routing — each row level with the centre of the rows routed to it, at least one pitch below the row above — and the longer side keeps the rack, so the node is no taller. An all-mono device stays racked, and so does any device with a jack hidden. |
+| Routing dash | `1px` zinc-500 at 75 %, dashed `3 3` | Inside a device, or a stagebox's stereo jack from its desk slots, behind the rows, between the two columns' names, curved as a cable is. Fainter than any cable, so it reads as the box's wiring, not a run. |
+| L/R tag | `10px` mono zinc-500, `4px` after the name | On a mono port that pairs into or splits from a stereo jack. Close to the name, never at the far edge, so it reads as the port's and not the dash's. |
 | Tape bar | `w-[3px]` | Same width in the sheet, the node header and the rail. |
 | Phantom bar | `h-[3px] w-2` | See P5. |
 | Capacity meter | `h-[3px]` | |

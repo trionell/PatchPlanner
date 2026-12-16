@@ -277,6 +277,7 @@ export function OutputSheet({
     stageboxes,
     stageMultis,
     cables,
+    devices,
   })
 
   const chainText = (chain: ChainCellModel) => chain.lines.flatMap((line) => line.segments.map((segment) => segment.label)).join(' ')

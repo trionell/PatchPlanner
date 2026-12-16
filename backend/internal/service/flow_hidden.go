@@ -11,13 +11,10 @@ import (
 // renumbers the cables' ends to match, so layout, routing and drawing work on
 // boxes that simply have fewer jacks. A jack with a cable stays, whatever is
 // stored: the canvas draws it too.
-func hidePorts(graph FlowGraph, hidden []domain.HiddenPort, name string, devices []domain.OutputDevice) FlowGraph {
+func hidePorts(graph FlowGraph, hidden []domain.HiddenPort, name string, outs map[string]int) FlowGraph {
 	// Links sit on a device's box after its outs, so their rows start at the out
-	// count, and a mark past that count must not land on one.
-	outs := map[string]int{}
-	for _, device := range devices {
-		outs["device:"+itoa(device.ID)] = device.OutputPortCount
-	}
+	// count, and a mark past that count must not land on one. outs holds the
+	// out count of each device that has links.
 	marks := map[portKey]bool{}
 	for _, port := range hidden {
 		if port.Graph != name {
@@ -61,11 +58,25 @@ func hidePorts(graph FlowGraph, hidden []domain.HiddenPort, name string, devices
 			}
 			return !outputs[index].Patched
 		}
+		// A stereo jack goes as a whole or not at all, as on the canvas: one
+		// side marked, or one side patched, keeps both.
+		dropJack := func(side FlowSide, ports []FlowPort, index int) bool {
+			jack := ports[index].Jack
+			if jack == "" {
+				return drop(side, index)
+			}
+			for other := range ports {
+				if ports[other].Jack == jack && !drop(side, other) {
+					return false
+				}
+			}
+			return true
+		}
 		keep := func(side FlowSide, ports []FlowPort) ([]FlowPort, int) {
 			var kept []FlowPort
 			dropped, last := 0, -1
 			for index, port := range ports {
-				if drop(side, index) {
+				if dropJack(side, ports, index) {
 					dropped++
 					continue
 				}

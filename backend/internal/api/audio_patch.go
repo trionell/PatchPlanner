@@ -65,6 +65,8 @@ func (h AudioPatchHandler) Register(r chi.Router) {
 	r.Delete("/input-devices/{deviceID}", h.deleteInputDevice)
 	// Input cables (the input signal-flow graph's edges — Slice 12)
 	r.Post("/input-cables", h.createInputCable)
+	r.Post("/input-cables/group", h.createInputCableGroup)
+	r.Post("/input-cables/{cableID}/land", h.landInputCableLeg)
 	r.Patch("/input-cables/{cableID}", h.updateInputCable)
 	r.Delete("/input-cables/{cableID}", h.deleteInputCable)
 	// Outputs
@@ -77,6 +79,8 @@ func (h AudioPatchHandler) Register(r chi.Router) {
 	r.Delete("/output-devices/{deviceID}", h.deleteOutputDevice)
 	// Output cables (the signal-flow graph's edges)
 	r.Post("/output-cables", h.createOutputCable)
+	r.Post("/output-cables/group", h.createOutputCableGroup)
+	r.Post("/output-cables/{cableID}/land", h.landOutputCableLeg)
 	r.Patch("/output-cables/{cableID}", h.updateOutputCable)
 	r.Delete("/output-cables/{cableID}", h.deleteOutputCable)
 	// Jacks hidden on a flow graph (Slice 52)
@@ -277,7 +281,11 @@ func (h AudioPatchHandler) createStagebox(w http.ResponseWriter, r *http.Request
 	if payload.ConnectionType == "" {
 		payload.ConnectionType = "analog"
 	}
-	if !h.validItemRef(w, inventoryID, "inventory_item_id", payload.InventoryItemID) {
+	if msg := profileError(payload.Profile, domain.ProfileKindStagebox); msg != "" {
+		writeError(w, http.StatusBadRequest, msg)
+		return
+	}
+	if !h.validItemRef(w, inventoryID, "inventory_item_id", payload.InventoryItemID) || !h.validOwnedItemRef(w, payload.OwnedItemID) {
 		return
 	}
 	created, err := dbstore.CreateStagebox(h.DB, payload)
@@ -318,16 +326,34 @@ func (h AudioPatchHandler) updateStagebox(w http.ResponseWriter, r *http.Request
 	// value. A whole-row replace let a stale or partial body zero a count (D8);
 	// clearing the catalog item takes an explicit null.
 	payload := existing
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+	// The profile is decoded fresh, never merged into the stored one: a
+	// body without it keeps the stored profile only while the counts hold.
+	payload.Profile = nil
+	hasProfile, err := decodeWithProfileKey(r, &payload)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json body")
 		return
 	}
 	payload.ID, payload.EventID = existing.ID, existing.EventID
+	if !hasProfile && payload.InputCount == existing.InputCount && payload.OutputCount == existing.OutputCount {
+		payload.Profile = existing.Profile
+	}
+	if msg := profileError(payload.Profile, domain.ProfileKindStagebox); msg != "" {
+		writeError(w, http.StatusBadRequest, msg)
+		return
+	}
+	if payload.Profile != nil {
+		payload.InputCount = payload.Profile.PortCount(domain.SideIn)
+		payload.OutputCount = payload.Profile.PortCount(domain.SideOut)
+	}
 	if payload.InputCount < 0 || payload.OutputCount < 0 {
 		writeError(w, http.StatusBadRequest, "input_count and output_count must be 0 or more")
 		return
 	}
-	if !h.validItemRef(w, inventoryID, "inventory_item_id", payload.InventoryItemID) {
+	if !h.validItemRef(w, inventoryID, "inventory_item_id", payload.InventoryItemID) || !h.validOwnedItemRef(w, payload.OwnedItemID) {
+		return
+	}
+	if !h.removeStrandedStageboxCables(w, r, existing, payload) {
 		return
 	}
 	updated, err := dbstore.UpdateStagebox(h.DB, sbID, payload)
@@ -726,11 +752,11 @@ func (h AudioPatchHandler) validInputDeviceItemRefs(w http.ResponseWriter, inven
 	return h.validOwnedItemRef(w, device.OwnedItemID)
 }
 
-// validInputDevicePorts mirrors validOutputDevicePorts, minus the
-// link-port fields input_devices doesn't have.
-func (h AudioPatchHandler) validInputDevicePorts(w http.ResponseWriter, eventID int64, existingID *int64, device domain.InputDevice) bool {
-	if device.InputPortCount < 0 || device.OutputPortCount < 0 {
-		writeError(w, http.StatusBadRequest, "input_port_count and output_port_count must be >= 0")
+// validInputDevicePorts mirrors validOutputDevicePorts. Links arrived on
+// the input graph with device-jacks (a DI's thru).
+func (h AudioPatchHandler) validInputDevicePorts(w http.ResponseWriter, device domain.InputDevice) bool {
+	if device.InputPortCount < 0 || device.OutputPortCount < 0 || device.LinkPortCount < 0 {
+		writeError(w, http.StatusBadRequest, "input_port_count, output_port_count, and link_port_count must be >= 0")
 		return false
 	}
 	if device.InputPortCount == 0 && device.OutputPortCount == 0 {
@@ -745,28 +771,8 @@ func (h AudioPatchHandler) validInputDevicePorts(w http.ResponseWriter, eventID 
 		writeError(w, http.StatusBadRequest, "output_connector_type must be set exactly when output_port_count > 0")
 		return false
 	}
-	if existingID == nil {
-		return true
-	}
-	cables, err := dbstore.ListInputCables(h.DB, eventID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return false
-	}
-	var orphaned []domain.InputCable
-	for _, cable := range cables {
-		if cable.FromKind == "device" && cable.FromID == *existingID && cable.FromPort >= device.OutputPortCount {
-			orphaned = append(orphaned, cable)
-		}
-		if cable.ToKind == "device" && cable.ToID == *existingID && cable.ToPort >= device.InputPortCount {
-			orphaned = append(orphaned, cable)
-		}
-	}
-	if len(orphaned) > 0 {
-		writeJSON(w, http.StatusConflict, map[string]any{
-			"error":  "reducing port count would orphan existing cables",
-			"cables": orphaned,
-		})
+	if (device.LinkPortCount > 0) != (strings.TrimSpace(device.LinkConnectorType) != "") {
+		writeError(w, http.StatusBadRequest, "link_connector_type must be set exactly when link_port_count > 0")
 		return false
 	}
 	return true
@@ -792,7 +798,12 @@ func (h AudioPatchHandler) createInputDevice(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusBadRequest, "name must not be empty")
 		return
 	}
-	if !h.validInputDeviceItemRefs(w, inventoryID, payload) || !h.validInputDevicePorts(w, eventID, nil, payload) {
+	if msg := profileError(payload.Profile, domain.ProfileKindDevice); msg != "" {
+		writeError(w, http.StatusBadRequest, msg)
+		return
+	}
+	applyInputDeviceCounts(&payload)
+	if !h.validInputDeviceItemRefs(w, inventoryID, payload) || !h.validInputDevicePorts(w, payload) {
 		return
 	}
 	created, err := dbstore.CreateInputDevice(h.DB, payload)
@@ -830,7 +841,8 @@ func (h AudioPatchHandler) updateInputDevice(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	var payload domain.InputDevice
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+	hasProfile, err := decodeWithProfileKey(r, &payload)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json body")
 		return
 	}
@@ -839,13 +851,55 @@ func (h AudioPatchHandler) updateInputDevice(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusBadRequest, "name must not be empty")
 		return
 	}
-	if !h.validInputDeviceItemRefs(w, inventoryID, payload) || !h.validInputDevicePorts(w, existing.EventID, &deviceID, payload) {
+	if !hasProfile && payload.InputPortCount == existing.InputPortCount && payload.OutputPortCount == existing.OutputPortCount && payload.LinkPortCount == existing.LinkPortCount {
+		payload.Profile = existing.Profile
+	}
+	if msg := profileError(payload.Profile, domain.ProfileKindDevice); msg != "" {
+		writeError(w, http.StatusBadRequest, msg)
 		return
 	}
+	applyInputDeviceCounts(&payload)
+	if !h.validInputDeviceItemRefs(w, inventoryID, payload) || !h.validInputDevicePorts(w, payload) {
+		return
+	}
+	cables, err := dbstore.ListInputCables(h.DB, eventID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	after := payload.Profile
+	if after == nil {
+		synth := domain.SynthesizeProfile(domain.ProfileKindDevice, payload.InputPortCount, payload.InputConnectorType, payload.OutputPortCount, payload.OutputConnectorType, payload.LinkPortCount, payload.LinkConnectorType)
+		after = &synth
+	}
+	stranded := strandedGroups(cables, func(c domain.InputCable) []cableEnd {
+		var ends []cableEnd
+		if c.FromKind == "device" && c.FromID == deviceID {
+			ends = append(ends, cableEnd{domain.SideOut, c.FromPort})
+		}
+		if c.FromKind == "device_link" && c.FromID == deviceID {
+			ends = append(ends, cableEnd{domain.SideLink, c.FromPort})
+		}
+		if c.ToKind == "device" && c.ToID == deviceID {
+			ends = append(ends, cableEnd{domain.SideIn, c.ToPort})
+		}
+		return ends
+	}, inputCableID, inputCablePair, existing.Profile, after)
+	if len(stranded) > 0 && !confirmed(r) {
+		writeStranded(w, stranded)
+		return
+	}
+	// The update first: if it fails, no confirmed cable has been removed yet.
 	updated, err := dbstore.UpdateInputDevice(h.DB, deviceID, payload)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	for _, c := range stranded {
+		if err := dbstore.DeleteInputCable(h.DB, c.ID); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, updated)
 }
@@ -987,13 +1041,34 @@ func isCablelessInputEdge(fromKind, toKind string) bool {
 // validInputCable writes a 400/409/500 response and returns false unless
 // the cable's endpoints, ports, and cable pick are all valid
 // (data-model.md's InputCable validation rules, research.md R2/R5).
+// validInputCable checks a plain cable: the shared checks, then the rule
+// that a plain cable never touches a stereo jack or a stereo channel.
 func (h AudioPatchHandler) validInputCable(w http.ResponseWriter, eventID int64, cable domain.InputCable) bool {
+	if !h.checkInputCable(w, eventID, cable, nil) {
+		return false
+	}
+	from, err := h.inputEnd(cable.FromKind, cable.FromID, cable.FromPort, true)
+	if err != nil {
+		return refuseStereoSingle(w, cableEndInfo{}, cableEndInfo{}, err)
+	}
+	to, err := h.inputEnd(cable.ToKind, cable.ToID, cable.ToPort, false)
+	return refuseStereoSingle(w, from, to, err)
+}
+
+// checkInputCable is every check a cable row takes, alone or as a leg of a
+// stereo cable or Y: kinds, port bounds, the cableless rule, the item, and
+// one cable per port, counting the group's earlier legs as taken.
+func (h AudioPatchHandler) checkInputCable(w http.ResponseWriter, eventID int64, cable domain.InputCable, pending []domain.InputCable) bool {
 	if !slices.Contains(domain.ValidInputCableFromKinds, cable.FromKind) {
-		writeError(w, http.StatusBadRequest, "from_kind must be one of: source, stagebox, stage_multi, device, console_local, console_aux")
+		writeError(w, http.StatusBadRequest, "from_kind must be one of: source, stagebox, stage_multi, device, device_link, console_local, console_aux")
 		return false
 	}
 	if !slices.Contains(domain.ValidInputCableToKinds, cable.ToKind) {
 		writeError(w, http.StatusBadRequest, "to_kind must be one of: stagebox, stage_multi, device, channel, console_local, console_aux")
+		return false
+	}
+	if msg := inputJoinRefusal(cable.FromKind, cable.ToKind); msg != "" {
+		writeError(w, http.StatusConflict, msg)
 		return false
 	}
 	fromCount, ok := h.inputNodeOutputPortCount(w, eventID, cable.FromKind, cable.FromID)
@@ -1028,6 +1103,7 @@ func (h AudioPatchHandler) validInputCable(w http.ResponseWriter, eventID int64,
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return false
 	}
+	existingCables = append(existingCables, pending...)
 	for _, existing := range existingCables {
 		// A Source's port is a physical origin that may feed more than one
 		// destination at once (double-patching, FR-006) — exempt from the
@@ -1094,6 +1170,17 @@ func (h AudioPatchHandler) inputNodeOutputPortCount(w http.ResponseWriter, event
 			return 0, false
 		}
 		return outputCount, true
+	case "device_link":
+		if !h.itemBelongsToEvent("input_devices", eventID, id) {
+			writeError(w, http.StatusBadRequest, "from_id references a device of another event")
+			return 0, false
+		}
+		count, err := dbstore.InputDeviceLinkPortCount(h.DB, id)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return 0, false
+		}
+		return count, true
 	case "console_local":
 		// On the input graph a local jack's *output* side is the hop into a
 		// channel, so its size is the desk's local input count — the jacks
@@ -1325,7 +1412,12 @@ func (h AudioPatchHandler) createOutputDevice(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusBadRequest, "name must not be empty")
 		return
 	}
-	if !h.validOutputDeviceItemRefs(w, inventoryID, payload) || !h.validOutputDevicePorts(w, eventID, nil, payload) {
+	if msg := profileError(payload.Profile, domain.ProfileKindDevice); msg != "" {
+		writeError(w, http.StatusBadRequest, msg)
+		return
+	}
+	applyOutputDeviceCounts(&payload)
+	if !h.validOutputDeviceItemRefs(w, inventoryID, payload) || !h.validOutputDevicePorts(w, payload) {
 		return
 	}
 	created, err := dbstore.CreateOutputDevice(h.DB, payload)
@@ -1363,7 +1455,8 @@ func (h AudioPatchHandler) updateOutputDevice(w http.ResponseWriter, r *http.Req
 		return
 	}
 	var payload domain.OutputDevice
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+	hasProfile, err := decodeWithProfileKey(r, &payload)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json body")
 		return
 	}
@@ -1372,13 +1465,55 @@ func (h AudioPatchHandler) updateOutputDevice(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusBadRequest, "name must not be empty")
 		return
 	}
-	if !h.validOutputDeviceItemRefs(w, inventoryID, payload) || !h.validOutputDevicePorts(w, existing.EventID, &deviceID, payload) {
+	if !hasProfile && payload.InputPortCount == existing.InputPortCount && payload.OutputPortCount == existing.OutputPortCount && payload.LinkPortCount == existing.LinkPortCount {
+		payload.Profile = existing.Profile
+	}
+	if msg := profileError(payload.Profile, domain.ProfileKindDevice); msg != "" {
+		writeError(w, http.StatusBadRequest, msg)
 		return
 	}
+	applyOutputDeviceCounts(&payload)
+	if !h.validOutputDeviceItemRefs(w, inventoryID, payload) || !h.validOutputDevicePorts(w, payload) {
+		return
+	}
+	cables, err := dbstore.ListOutputCables(h.DB, eventID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	after := payload.Profile
+	if after == nil {
+		synth := domain.SynthesizeProfile(domain.ProfileKindDevice, payload.InputPortCount, payload.InputConnectorType, payload.OutputPortCount, payload.OutputConnectorType, payload.LinkPortCount, payload.LinkConnectorType)
+		after = &synth
+	}
+	stranded := strandedGroups(cables, func(c domain.OutputCable) []cableEnd {
+		var ends []cableEnd
+		if c.FromKind == "device" && c.FromID == deviceID {
+			ends = append(ends, cableEnd{domain.SideOut, c.FromPort})
+		}
+		if c.FromKind == "device_link" && c.FromID == deviceID {
+			ends = append(ends, cableEnd{domain.SideLink, c.FromPort})
+		}
+		if c.ToKind == "device" && c.ToID == deviceID {
+			ends = append(ends, cableEnd{domain.SideIn, c.ToPort})
+		}
+		return ends
+	}, outputCableID, outputCablePair, existing.Profile, after)
+	if len(stranded) > 0 && !confirmed(r) {
+		writeStranded(w, stranded)
+		return
+	}
+	// The update first: if it fails, no confirmed cable has been removed yet.
 	updated, err := dbstore.UpdateOutputDevice(h.DB, deviceID, payload)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	for _, c := range stranded {
+		if err := dbstore.DeleteOutputCable(h.DB, c.ID); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, updated)
 }
@@ -1423,14 +1558,12 @@ func (h AudioPatchHandler) validOutputDeviceItemRefs(w http.ResponseWriter, inve
 	return h.validOwnedItemRef(w, device.OwnedItemID)
 }
 
-// validOutputDevicePorts writes a 400/409/500 response and returns false
-// when a device's port-count/connector-type fields are inconsistent
+// validOutputDevicePorts writes a 400 response and returns false when a
+// device's port-count/connector-type fields are inconsistent
 // (data-model.md: a side's connector type is required exactly when that
-// side's port count is > 0, and at least one side must be > 0), or when
-// an update (existingID != nil) would shrink a side below the number of
-// cables currently attached to it — the caller must delete those cables
-// first (FR-016).
-func (h AudioPatchHandler) validOutputDevicePorts(w http.ResponseWriter, eventID int64, existingID *int64, device domain.OutputDevice) bool {
+// side's port count is > 0, and at least one side must be > 0). An update
+// that would strand cables is handled by strandedOutputDeviceCables.
+func (h AudioPatchHandler) validOutputDevicePorts(w http.ResponseWriter, device domain.OutputDevice) bool {
 	if device.InputPortCount < 0 || device.OutputPortCount < 0 || device.LinkPortCount < 0 {
 		writeError(w, http.StatusBadRequest, "input_port_count, output_port_count, and link_port_count must be >= 0")
 		return false
@@ -1449,33 +1582,6 @@ func (h AudioPatchHandler) validOutputDevicePorts(w http.ResponseWriter, eventID
 	}
 	if (device.LinkPortCount > 0) != (strings.TrimSpace(device.LinkConnectorType) != "") {
 		writeError(w, http.StatusBadRequest, "link_connector_type must be set exactly when link_port_count > 0")
-		return false
-	}
-	if existingID == nil {
-		return true
-	}
-	cables, err := dbstore.ListOutputCables(h.DB, eventID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return false
-	}
-	var orphaned []domain.OutputCable
-	for _, cable := range cables {
-		if cable.FromKind == "device" && cable.FromID == *existingID && cable.FromPort >= device.OutputPortCount {
-			orphaned = append(orphaned, cable)
-		}
-		if cable.FromKind == "device_link" && cable.FromID == *existingID && cable.FromPort >= device.LinkPortCount {
-			orphaned = append(orphaned, cable)
-		}
-		if cable.ToKind == "device" && cable.ToID == *existingID && cable.ToPort >= device.InputPortCount {
-			orphaned = append(orphaned, cable)
-		}
-	}
-	if len(orphaned) > 0 {
-		writeJSON(w, http.StatusConflict, map[string]any{
-			"error":  "reducing port count would orphan existing cables",
-			"cables": orphaned,
-		})
 		return false
 	}
 	return true
@@ -1579,13 +1685,34 @@ func (h AudioPatchHandler) deleteOutputCable(w http.ResponseWriter, r *http.Requ
 // validOutputCable writes a 400/409/500 response and returns false unless
 // the cable's endpoints, ports, and cable pick are all valid
 // (data-model.md's OutputCable validation rules, research.md R2/R7).
+// validOutputCable checks a plain cable: the shared checks, then the rule
+// that a plain cable never touches a stereo jack or a stereo channel.
 func (h AudioPatchHandler) validOutputCable(w http.ResponseWriter, eventID int64, cable domain.OutputCable) bool {
+	if !h.checkOutputCable(w, eventID, cable, nil) {
+		return false
+	}
+	from, err := h.outputEnd(cable.FromKind, cable.FromID, cable.FromPort, true)
+	if err != nil {
+		return refuseStereoSingle(w, cableEndInfo{}, cableEndInfo{}, err)
+	}
+	to, err := h.outputEnd(cable.ToKind, cable.ToID, cable.ToPort, false)
+	return refuseStereoSingle(w, from, to, err)
+}
+
+// checkOutputCable is every check a cable row takes, alone or as a leg of a
+// stereo cable or Y: kinds, port bounds, the cableless rule, the item, and
+// one cable per port, counting the group's earlier legs as taken.
+func (h AudioPatchHandler) checkOutputCable(w http.ResponseWriter, eventID int64, cable domain.OutputCable, pending []domain.OutputCable) bool {
 	if !slices.Contains(domain.ValidPortFromKinds, cable.FromKind) {
 		writeError(w, http.StatusBadRequest, "from_kind must be one of: mixer, stagebox, stage_multi, device, device_link, console_local")
 		return false
 	}
 	if !slices.Contains(domain.ValidPortToKinds, cable.ToKind) {
 		writeError(w, http.StatusBadRequest, "to_kind must be one of: stagebox, stage_multi, device, console_local")
+		return false
+	}
+	if msg := outputJoinRefusal(cable.FromKind, cable.ToKind); msg != "" {
+		writeError(w, http.StatusConflict, msg)
 		return false
 	}
 	fromCount, ok := h.nodeOutputPortCount(w, eventID, cable.FromKind, cable.FromID)
@@ -1620,6 +1747,7 @@ func (h AudioPatchHandler) validOutputCable(w http.ResponseWriter, eventID int64
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return false
 	}
+	existingCables = append(existingCables, pending...)
 	for _, existing := range existingCables {
 		// A mixer port is a logical channel, not a physical jack — it can
 		// fan out to more than one destination at once (its own local-out

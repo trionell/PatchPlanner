@@ -51,12 +51,7 @@ func TestMoveInputSource(t *testing.T) {
 		t.Fatalf("POST channel: status %d body %s", status, raw)
 	}
 	channel := decodeJSON[domain.InputChannel](t, raw)
-	status, raw = doJSON(t, http.MethodPost, fmt.Sprintf("%s/events/%d/input-cables", server.URL, eventID), map[string]any{
-		"from_kind": "source", "from_id": kick, "from_port": 0, "to_kind": "channel", "to_id": channel.ID, "to_port": 0,
-	})
-	if status != http.StatusCreated {
-		t.Fatalf("POST cable: status %d body %s", status, raw)
-	}
+	feedChannel(t, server.URL, eventID, "source", kick, 0, channel.ID, nil)
 	before := patch()
 
 	want("Kick", "Snare", "Bass")

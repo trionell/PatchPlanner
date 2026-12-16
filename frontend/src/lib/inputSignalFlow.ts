@@ -1,4 +1,7 @@
-import { channelPorts, isCablelessEdge, nodeName, type PortRef } from './inputGraph'
+import { channelPorts, inputDeviceProfile, isCablelessEdge, nodeName, type PortRef } from './inputGraph'
+import { feeder } from './jacks'
+import { stageboxProfile } from './outputGraph'
+import { misleadingJackLabel } from './signalFlow'
 import type { Console, InputCable, InputChannel, InputDevice, InputSource, StageMulti, Stagebox } from '../types'
 
 /** One hop in a channel's signal chain, ordered Source → … → Channel. */
@@ -49,19 +52,30 @@ export interface InputFlowContext {
 }
 
 /**
- * A processing node's input-side port paired with a given output-side
- * port index: Stagebox/Stage-Multi are always same-index pass-throughs
- * (data-model.md); a Device pairs same-index when its two sides match in
- * count (e.g. a stereo DI, 2 in/2 out — the shape this feature's own
- * migration creates), otherwise falls back to its sole input (a 1-in
- * fan-out device).
+ * A processing node's input-side port feeding a given output-side port:
+ * Stagebox/Stage-Multi are always same-index pass-throughs (data-model.md);
+ * a Device's is whatever its routing says (device-jacks), and undefined when
+ * nothing feeds that output — the chain ends at the device.
  */
-function upstreamPort(kind: PortRef['kind'], id: number, outputPort: number, context: InputFlowContext): number {
+function upstreamPort(kind: PortRef['kind'], id: number, outputPort: number, context: InputFlowContext): number | undefined {
   if (kind === 'device') {
     const device = context.devices.find((d) => d.id === id)
-    if (device && device.input_port_count !== device.output_port_count) return 0
+    return device ? feeder(inputDeviceProfile(device), 'out', outputPort) : undefined
   }
   return outputPort
+}
+
+/** The jack a hop leaves its box by, where the plain number would mislead: "DI › Out 1 L". */
+function leavingJack(kind: PortRef['kind'], id: number, port: number, context: InputFlowContext): string | undefined {
+  if (kind === 'device') {
+    const device = context.devices.find((d) => d.id === id)
+    return device ? misleadingJackLabel(inputDeviceProfile(device), 'out', port) : undefined
+  }
+  if (kind === 'stagebox') {
+    const stagebox = context.stageboxes.find((sb) => sb.id === id)
+    return stagebox ? misleadingJackLabel(stageboxProfile(stagebox), 'in', port) : undefined
+  }
+  return undefined
 }
 
 /**
@@ -80,7 +94,9 @@ function walkBackwardFromPort(port: PortRef, context: InputFlowContext): { hops:
 
   for (let depth = 0; depth < 32; depth++) {
     const cable = context.cables.find((c) => c.to_kind === cursorKind && c.to_id === cursorId && c.to_port === cursorPort)
-    if (!cable) break
+    // A link is a thru for another box, never a channel's signal path: a chain
+    // does not pass through one (device-jacks).
+    if (!cable || cable.from_kind === 'device_link') break
     const originName = nodeName(cable.from_kind, cable.from_id, context)
     const cableLabel = cable.cable_item_id
       ? context.itemLabelById.get(cable.cable_item_id) ?? `Item #${cable.cable_item_id}`
@@ -90,8 +106,11 @@ function walkBackwardFromPort(port: PortRef, context: InputFlowContext): { hops:
     // A desk's own jack reads as its back panel names it (`FOH aux in 3`); the
     // hop on from it is always desk routing, so "built-in" would say nothing.
     const jack = cable.from_kind === 'console_local' ? 'local in' : cable.from_kind === 'console_aux' ? 'aux in' : undefined
+    const leaving = leavingJack(cable.from_kind, cable.from_id, cable.from_port, context)
     hops.unshift({
-      label: jack ? `${originName} ${jack} ${cable.from_port + 1}` : `${originName}${cableLabel ? ` — ${cableLabel}` : ''}`,
+      label: jack
+        ? `${originName} ${jack} ${cable.from_port + 1}`
+        : `${originName}${leaving ? ` › ${leaving}` : ''}${cableLabel ? ` — ${cableLabel}` : ''}`,
       kind: cable.from_kind === 'source' ? 'source' : cable.from_kind === 'device' ? 'device' : cable.from_kind === 'stage_multi' ? 'multi' : 'stagebox',
       missing: false,
       node: { kind: cable.from_kind, id: cable.from_id, port: cable.from_port },
@@ -101,7 +120,9 @@ function walkBackwardFromPort(port: PortRef, context: InputFlowContext): { hops:
       sourceName = originName
       break
     }
-    cursorPort = upstreamPort(cable.from_kind, cable.from_id, cable.from_port, context)
+    const upstream = upstreamPort(cable.from_kind, cable.from_id, cable.from_port, context)
+    if (upstream === undefined) break
+    cursorPort = upstream
     cursorKind = cable.from_kind
     cursorId = cable.from_id
   }

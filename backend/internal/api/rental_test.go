@@ -125,7 +125,6 @@ func TestRentalSummaryCountsInputCables(t *testing.T) {
 	cable10m := seedRoleItem(t, database, "cable", "Mikrofonkabel", "10m", 8, 8)
 	channelsURL := fmt.Sprintf("%s/events/%d/input-channels", server.URL, eventID)
 	sourcesURL := fmt.Sprintf("%s/events/%d/input-sources", server.URL, eventID)
-	cablesURL := fmt.Sprintf("%s/events/%d/input-cables", server.URL, eventID)
 
 	for channel, cableID := range map[int]int64{1: cable4m, 2: cable4m, 3: cable10m} {
 		status, raw := doJSON(t, http.MethodPost, channelsURL, map[string]any{"channel_number": channel})
@@ -140,13 +139,7 @@ func TestRentalSummaryCountsInputCables(t *testing.T) {
 			t.Fatalf("POST source %d: status %d body %s", channel, status, raw)
 		}
 		sourceID := decodeJSON[domain.InputSource](t, raw).ID
-		status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
-			"from_kind": "source", "from_id": sourceID, "from_port": 0,
-			"to_kind": "channel", "to_id": channelID, "to_port": 0, "cable_item_id": cableID,
-		})
-		if status != http.StatusCreated {
-			t.Fatalf("POST cable ch %d: status %d body %s", channel, status, raw)
-		}
+		feedChannel(t, server.URL, eventID, "source", sourceID, 0, channelID, &cableID)
 	}
 	// A channel without anything feeding it contributes nothing.
 	if status, raw := doJSON(t, http.MethodPost, channelsURL, map[string]any{"channel_number": 4}); status != http.StatusCreated {
@@ -257,13 +250,7 @@ func TestRentalSummaryCountsOutputCables(t *testing.T) {
 		}
 		deviceID := decodeJSON[domain.OutputDevice](t, raw).ID
 
-		status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
-			"from_kind": "mixer", "from_id": outputID, "from_port": 0,
-			"to_kind": "device", "to_id": deviceID, "to_port": 0, "cable_item_id": speakonCable,
-		})
-		if status != http.StatusCreated {
-			t.Fatalf("POST cable %d: status %d body %s", outputNumber, status, raw)
-		}
+		feedFromDesk(t, server.URL, eventID, outputID, "device", deviceID, 0, &speakonCable)
 	}
 	// The same cable picked on an input source's cable merges into the one line.
 	status, raw := doJSON(t, http.MethodPost, fmt.Sprintf("%s/events/%d/input-channels", server.URL, eventID), map[string]any{"channel_number": 1})
@@ -278,13 +265,7 @@ func TestRentalSummaryCountsOutputCables(t *testing.T) {
 		t.Fatalf("POST input source: status %d body %s", status, raw)
 	}
 	inputSourceID := decodeJSON[domain.InputSource](t, raw).ID
-	status, raw = doJSON(t, http.MethodPost, fmt.Sprintf("%s/events/%d/input-cables", server.URL, eventID), map[string]any{
-		"from_kind": "source", "from_id": inputSourceID, "from_port": 0,
-		"to_kind": "channel", "to_id": inputChannelID, "to_port": 0, "cable_item_id": speakonCable,
-	})
-	if status != http.StatusCreated {
-		t.Fatalf("POST input cable: status %d body %s", status, raw)
-	}
+	feedChannel(t, server.URL, eventID, "source", inputSourceID, 0, inputChannelID, &speakonCable)
 
 	status, raw = doJSON(t, http.MethodGet, fmt.Sprintf("%s/events/%d/rentals", server.URL, eventID), nil)
 	if status != http.StatusOK {
@@ -317,8 +298,12 @@ func TestRentalSummaryCountsOutputCables(t *testing.T) {
 		t.Fatalf("POST device 3: status %d body %s", status, raw)
 	}
 	device3ID := decodeJSON[domain.OutputDevice](t, raw).ID
+	send := feedFromDesk(t, server.URL, eventID, output3ID, "device", device3ID, 0, nil)
+	if status, raw = doJSON(t, http.MethodDelete, fmt.Sprintf("%s/%d", cablesURL, send.ID), nil); status != http.StatusNoContent {
+		t.Fatalf("DELETE send cable: %d %s", status, raw)
+	}
 	if status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
-		"from_kind": "mixer", "from_id": output3ID, "from_port": 0,
+		"from_kind": "stagebox", "from_id": send.FromID, "from_port": 0,
 		"to_kind": "device", "to_id": device3ID, "to_port": 0, "cable_item_id": 99999,
 	}); status != http.StatusBadRequest {
 		t.Errorf("dangling output cable_item_id: status %d body %s, want 400", status, raw)

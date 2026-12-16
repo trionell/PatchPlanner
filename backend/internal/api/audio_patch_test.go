@@ -61,7 +61,6 @@ func TestInputChannelIndependentOfSource(t *testing.T) {
 	micID := seedRoleItem(t, database, "", "Shure SM58", "", 4, 150)
 	channelsURL := fmt.Sprintf("%s/events/%d/input-channels", server.URL, eventID)
 	sourcesURL := fmt.Sprintf("%s/events/%d/input-sources", server.URL, eventID)
-	cablesURL := fmt.Sprintf("%s/events/%d/input-cables", server.URL, eventID)
 
 	// Channel created and fully configured with no Source anywhere yet.
 	status, raw := doJSON(t, http.MethodPost, channelsURL, map[string]any{
@@ -80,12 +79,7 @@ func TestInputChannelIndependentOfSource(t *testing.T) {
 		t.Fatalf("POST source: status %d body %s", status, raw)
 	}
 	source := decodeJSON[domain.InputSource](t, raw)
-	status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
-		"from_kind": "source", "from_id": source.ID, "from_port": 0, "to_kind": "channel", "to_id": channel.ID, "to_port": 0,
-	})
-	if status != http.StatusCreated {
-		t.Fatalf("POST cable: status %d body %s", status, raw)
-	}
+	feedChannel(t, server.URL, eventID, "source", source.ID, 0, channel.ID, nil)
 
 	// Updating the channel's name/color must not alter the Source.
 	channel.ChannelName = "Lead Vocal"

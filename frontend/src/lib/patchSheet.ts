@@ -1,7 +1,7 @@
 import { isCablelessEdge, type PortRef as InputPortRef } from './inputGraph'
 import { buildInputChannelFlow, type FlowHop as InputFlowHop, type InputFlowContext } from './inputSignalFlow'
-import { isCablelessToKind } from './outputGraph'
-import { buildOutputChannelFlow, type OutputFlowContext } from './signalFlow'
+import { isCablelessToKind, outputDeviceProfile } from './outputGraph'
+import { buildOutputChannelFlow, misleadingJackLabel, type OutputFlowContext } from './signalFlow'
 import type { AudioPatchOutput, Console, InputChannel, InputSource } from '../types'
 
 /** A node a chain segment addresses — the click target the per-hop picker acts on. */
@@ -97,6 +97,27 @@ function shortLabel(label: string | undefined): string | undefined {
   return label?.split(' — ')[0]
 }
 
+/**
+ * The jack a chain hop leaves its box by, as the walk wrote it after `›`
+ * (device-jacks): "Out 1 L", "HP 1 L", "Link". The sheets put the same
+ * suffix on their own shorter segment labels, so screen, sheet and PDF agree.
+ */
+function leavingSuffix(hopLabel: string): string | undefined {
+  const match = / › (.+?)(?: — |$)/.exec(hopLabel)
+  return match?.[1]
+}
+
+function withSuffix(label: string, suffix: string | undefined): string {
+  return suffix ? `${label} › ${suffix}` : label
+}
+
+/** "Out 1" when two suffixes are the L and R of one stereo jack, else undefined. */
+function stereoJackOf(left: string | undefined, right: string | undefined): string | undefined {
+  if (!left || !right || !left.endsWith(' L') || !right.endsWith(' R')) return undefined
+  const jack = left.slice(0, -2)
+  return right.slice(0, -2) === jack ? jack : undefined
+}
+
 function portLabel(name: string, port: number, portTo?: number): string {
   return portTo != null ? `${name} : ${port + 1}–${portTo + 1}` : `${name} : ${port + 1}`
 }
@@ -148,7 +169,8 @@ function inputSegmentsForHops(hops: InputFlowHop[], context: InputFlowContext): 
     if (hop.node.kind === 'device') {
       // A DI box's port index is noise: they have one or two, and which one
       // carries the signal is visible in Flow, not useful on a sheet line.
-      return [{ label: nodeNameFor(node, context), kind: 'device', missing: false, node, cableId: hop.cableId, detail }]
+      // A stereo or renamed output says which, as the chain does: "DI › Out 1 L".
+      return [{ label: withSuffix(nodeNameFor(node, context), leavingSuffix(hop.label)), kind: 'device', missing: false, node, cableId: hop.cableId, detail }]
     }
     if (hop.node.kind === 'console_local' || hop.node.kind === 'console_aux') {
       // Straight into the desk's own preamp — the run that had to be faked
@@ -160,7 +182,7 @@ function inputSegmentsForHops(hops: InputFlowHop[], context: InputFlowContext): 
     }
     return [
       {
-        label: portLabel(nodeNameFor(node, context), hop.node.port),
+        label: withSuffix(portLabel(nodeNameFor(node, context), hop.node.port), leavingSuffix(hop.label)),
         kind: hop.node.kind === 'stage_multi' ? 'multi' : 'stagebox',
         missing: false,
         node,
@@ -194,14 +216,27 @@ function collapseStereo(a: ChainSegment[], b: ChainSegment[], context: { stagebo
     if (left.node.kind !== 'source' && left.node.id !== right.node.id) return null
     const consecutive = right.node.port === left.node.port + 1
     const node: SegmentNode = { ...left.node, portTo: consecutive ? right.node.port : undefined }
+    // The L and R of one stereo jack read as that jack once: "SB : 5–6 › HP 1".
+    const leftSuffix = leavingSuffix(left.label)
+    const rightSuffix = leavingSuffix(right.label)
+    const sharedJack = stereoJackOf(leftSuffix, rightSuffix)
+    const stereoIn = stereoJackOf(left.label, right.label)
     const label =
       left.kind === 'stagebox' || left.kind === 'multi'
-        ? portLabel(nodeNameFor(node, context), node.port, node.portTo)
-        : left.label !== right.label
-          ? `${left.label} / ${right.label}`
-          : left.kind === 'source'
-            ? `${left.label} ×2`
-            : left.label
+        ? leftSuffix === rightSuffix || sharedJack
+          ? withSuffix(portLabel(nodeNameFor(node, context), node.port, node.portTo), sharedJack ?? leftSuffix)
+          : `${left.label} / ${right.label}`
+        : sharedJack && left.label.replace(/ › .*/, '') === right.label.replace(/ › .*/, '')
+          ? withSuffix(left.label.replace(/ › .*/, ''), sharedJack)
+          : sharedJack && left.kind === 'device' && consecutive && / in \d+ › /.test(left.label)
+            ? withSuffix(left.label.replace(/ in \d+ › .*/, ` in ${node.port + 1}–${right.node.port + 1}`), sharedJack)
+          : stereoIn && !leftSuffix
+            ? stereoIn
+            : left.label !== right.label
+              ? `${left.label} / ${right.label}`
+              : left.kind === 'source'
+                ? `${left.label} ×2`
+                : left.label
     merged.push({ ...left, label, node, cableIdTo: right.cableId })
   }
   return merged
@@ -277,11 +312,16 @@ export function outputChainSegments(
         return [{ label: jackLabel(name, hop.node.port), kind: 'desk', missing: false, node, cableId: hop.cableId, detail }]
       }
       if (hop.node.kind === 'device' || hop.node.kind === 'device_link') {
-        return [{ label: `${nodeNameFor({ ...node, kind: 'device' }, context)} in ${hop.node.port + 1}`, kind: 'device', missing: false, node, cableId: hop.cableId, detail }]
+        // A stereo or renamed input names its jack, "Drum phones In L"; a plain
+        // one keeps "Amp in 1". The jack it leaves by follows after `›`.
+        const device = context.devices.find((d) => d.id === hop.node!.id)
+        const named = device ? misleadingJackLabel(outputDeviceProfile(device), 'in', hop.node.port) : undefined
+        const name = nodeNameFor({ ...node, kind: 'device' }, context)
+        return [{ label: withSuffix(named ? `${name} ${named}` : `${name} in ${hop.node.port + 1}`, leavingSuffix(hop.label)), kind: 'device', missing: false, node, cableId: hop.cableId, detail }]
       }
       return [
         {
-          label: portLabel(nodeNameFor(node, context), hop.node.port),
+          label: withSuffix(portLabel(nodeNameFor(node, context), hop.node.port), leavingSuffix(hop.label)),
           kind: hop.node.kind === 'stage_multi' ? 'multi' : 'stagebox',
           missing: false,
           node,
