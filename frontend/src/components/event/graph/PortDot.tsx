@@ -12,6 +12,8 @@ export interface GraphPort {
   port: number
   direction: 'in' | 'out'
   label: string
+  /** The jack this port belongs to, on a box with a profile (device-jacks). */
+  jack?: { index: number; width: 'mono' | 'stereo'; label: string; role?: 'L' | 'R' }
 }
 
 /**
@@ -40,6 +42,7 @@ export function PortDot({
   onClick,
   onPointerDown,
   registerRef,
+  stereo = false,
 }: {
   port: GraphPort
   connected: boolean
@@ -51,8 +54,15 @@ export function PortDot({
   onClick: () => void
   onPointerDown: (e: ReactPointerEvent) => void
   registerRef: (el: HTMLElement | null) => void
+  /**
+   * A stereo jack: the same 7 px dot with a second 1 px ring 2 px outside it
+   * (P5, device-jacks). An outline, so the dot — and every cable end measured
+   * from it — does not move.
+   */
+  stereo?: boolean
 }) {
   const coloured = color && (connected || selected)
+  const ring = selected ? '#fbbf24' : coloured ? color : connected ? '#f59e0b' : '#71717a'
   return (
     <button
       type="button"
@@ -64,7 +74,10 @@ export function PortDot({
       <span
         ref={registerRef}
         data-port-key={dataKey}
-        style={coloured ? { borderColor: color, backgroundColor: selected ? color : `${color}b3` } : undefined}
+        style={{
+          ...(coloured ? { borderColor: color, backgroundColor: selected ? color : `${color}b3` } : {}),
+          ...(stereo ? { outline: `1px solid ${ring}`, outlineOffset: '2px' } : {}),
+        }}
         className={`block h-[7px] w-[7px] rounded-full border transition-colors ${
           coloured
             ? ''

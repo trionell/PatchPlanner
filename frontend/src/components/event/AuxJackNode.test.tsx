@@ -20,7 +20,7 @@ function render(desk: Console, cables: InputCable[] = []): string {
       desk={desk}
       cables={cables}
       hidden={[]}
-      pendingPort={null}
+      pendingPort={() => false}
       onPortClick={() => {}}
       onPortPointerDown={() => {}}
       registerPort={() => () => {}}

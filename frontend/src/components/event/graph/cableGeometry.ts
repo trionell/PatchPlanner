@@ -1,0 +1,104 @@
+/**
+ * Cable lines from measured port centres (device-jacks D7). Pure, so the
+ * shapes are tested from points rather than from a DOM:
+ *
+ * - a lone cable is one curve;
+ * - a stereo group whose two legs share both dots — stereo jack to stereo jack
+ *   — is one curve, since both rows are one physical cable;
+ * - a stereo group from a desk's two dots into one jack is two curves that join;
+ * - a Y is one curve from its stereo end to a fork, then one leg to each mono
+ *   jack, tagged L and R; a Y with R not landed ends that leg in an open ring
+ *   tagged `R not landed`.
+ */
+
+export interface Point {
+  x: number
+  y: number
+}
+
+export interface CableEnds<Style> {
+  id: number
+  pairId?: number
+  shape?: 'stereo' | 'y'
+  /** The out end and the in end. */
+  a: Point
+  b: Point
+  style: Style
+}
+
+export interface DrawnLine<Style> {
+  key: string
+  d: string
+  style: Style
+}
+export interface DrawnTag {
+  key: string
+  x: number
+  y: number
+  text: string
+  anchor: 'start' | 'end'
+}
+export interface DrawnRing<Style> {
+  key: string
+  x: number
+  y: number
+  style: Style
+}
+
+export function curve(a: Point, b: Point): string {
+  const dx = Math.max(60, Math.abs(b.x - a.x) / 2)
+  return `M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`
+}
+
+const same = (p: Point, q: Point) => Math.abs(p.x - q.x) < 0.5 && Math.abs(p.y - q.y) < 0.5
+
+export function drawCables<Style>(cables: CableEnds<Style>[]): { lines: DrawnLine<Style>[]; tags: DrawnTag[]; rings: DrawnRing<Style>[] } {
+  const lines: DrawnLine<Style>[] = []
+  const tags: DrawnTag[] = []
+  const rings: DrawnRing<Style>[] = []
+  const groups = new Map<string, CableEnds<Style>[]>()
+  for (const cable of cables) {
+    const key = cable.pairId != null && cable.shape ? `g${cable.pairId}` : `c${cable.id}`
+    groups.set(key, [...(groups.get(key) ?? []), cable])
+  }
+  for (const [key, legs] of groups) {
+    const style = legs[0].style
+    if (legs[0].shape === 'y') {
+      drawY(key, legs, style, lines, tags, rings)
+      continue
+    }
+    if (legs.length === 2 && same(legs[0].a, legs[1].a) && same(legs[0].b, legs[1].b)) {
+      lines.push({ key, d: curve(legs[0].a, legs[0].b), style })
+      continue
+    }
+    legs.forEach((leg) => lines.push({ key: `${key}:${leg.id}`, d: curve(leg.a, leg.b), style }))
+  }
+  return { lines, tags, rings }
+}
+
+function drawY<Style>(key: string, legs: CableEnds<Style>[], style: Style, lines: DrawnLine<Style>[], tags: DrawnTag[], rings: DrawnRing<Style>[]) {
+  // The stereo end is the one the legs share; with one leg, the out end unless
+  // the in end is where a Y's stereo side sits (a stereo input channel).
+  const stereoIsIn = legs.length === 2 ? same(legs[0].b, legs[1].b) && !same(legs[0].a, legs[1].a) : false
+  const hub = stereoIsIn ? legs[0].b : legs[0].a
+  const tips = legs.map((leg) => (stereoIsIn ? leg.a : leg.b))
+  const half = legs.length === 1
+  // Rightward from an out end, leftward from an in end.
+  const dir = stereoIsIn ? -1 : 1
+  const nearest = dir > 0 ? Math.min(...tips.map((t) => t.x)) : Math.max(...tips.map((t) => t.x))
+  const forkX = dir > 0 ? Math.max(hub.x + 24, nearest - 32) : Math.min(hub.x - 24, nearest + 32)
+  const forkY = half ? tips[0].y + 10 : (tips[0].y + tips[1].y) / 2
+  const fork = { x: forkX, y: forkY }
+  const join = (p: Point, q: Point) => (dir > 0 ? curve(p, q) : curve(q, p))
+  lines.push({ key: `${key}:trunk`, d: join(hub, fork), style })
+  tips.forEach((tip, i) => {
+    lines.push({ key: `${key}:${i}`, d: join(fork, tip), style })
+    tags.push({ key: `${key}:t${i}`, x: tip.x - 10 * dir, y: tip.y - 5, text: i === 0 ? 'L' : 'R', anchor: dir > 0 ? 'end' : 'start' })
+  })
+  if (half) {
+    const stub = { x: fork.x + 26 * dir, y: fork.y + 16 }
+    lines.push({ key: `${key}:stub`, d: `M ${fork.x} ${fork.y} L ${stub.x} ${stub.y}`, style })
+    rings.push({ key: `${key}:ring`, x: stub.x + 3.5 * dir, y: stub.y + 2, style })
+    tags.push({ key: `${key}:open`, x: stub.x + 11 * dir, y: stub.y + 6, text: 'R not landed', anchor: dir > 0 ? 'start' : 'end' })
+  }
+}

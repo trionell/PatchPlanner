@@ -3,6 +3,9 @@ import { PortDot, type GraphPort } from './PortDot'
 import { PORT_GAP, PORT_GAP_COLUMN, PORT_ROW, PORT_ROW_TEXT } from './tokens'
 
 /** Everything a row needs to draw a port, supplied by whichever canvas owns it. */
+/** Whether a port is part of what the cable gesture holds. */
+export type PendingTest = (port: GraphPort) => boolean
+
 export interface PortWiring {
   isConnected: (port: GraphPort) => boolean
   isPending: (port: GraphPort) => boolean
@@ -13,21 +16,30 @@ export interface PortWiring {
   registerPort: (key: string) => (el: HTMLElement | null) => void
 }
 
-function Dot({ port, wiring }: { port: GraphPort; wiring: PortWiring }) {
+/**
+ * One dot for one jack. A stereo jack's two ports share it: it is registered
+ * under both keys, so a cable to either side ends on this one dot, and a click
+ * on it is a click on the jack — reported as its L port, carrying the jack.
+ */
+function Dot({ port, mate, wiring }: { port: GraphPort; mate?: GraphPort; wiring: PortWiring }) {
   const key = wiring.keyOf(port)
+  const ports = mate ? [port, mate] : [port]
+  const register = (el: HTMLElement | null) => ports.forEach((p) => wiring.registerPort(wiring.keyOf(p))(el))
   return (
     <PortDot
-      port={port}
+      port={mate ? { ...port, label: port.jack?.label ?? port.label } : port}
       dataKey={key}
-      connected={wiring.isConnected(port)}
-      selected={wiring.isPending(port)}
-      color={wiring.colorOf(port)}
+      connected={ports.some((p) => wiring.isConnected(p))}
+      selected={ports.some((p) => wiring.isPending(p))}
+      color={wiring.colorOf(port) ?? (mate ? wiring.colorOf(mate) : undefined)}
       onClick={() => wiring.onPortClick(port)}
       onPointerDown={(event) => wiring.onPortPointerDown(port, event)}
-      registerRef={wiring.registerPort(key)}
+      registerRef={register}
+      stereo={!!mate}
     />
   )
 }
+
 
 /**
  * One port on one side of a box — a mixer output, a channel strip, a device jack.
@@ -51,11 +63,17 @@ export function PortRow({
   selected,
   gap,
   onSelect,
+  mate,
+  tag,
 }: {
   port: GraphPort
   label?: string
   wiring: PortWiring
   align: 'left' | 'right'
+  /** The R port of a stereo jack: the row is the jack, one ringed dot for both. */
+  mate?: GraphPort
+  /** L or R beside the name, where this mono port pairs into or splits from a stereo jack. */
+  tag?: 'L' | 'R'
   dimmed?: boolean
   /** This row's subject is what the inspector is showing. */
   selected?: boolean
@@ -73,7 +91,7 @@ export function PortRow({
       } ${selected ? 'bg-amber-500/10' : ''} ${gap ? PORT_GAP_COLUMN : ''}`}
       style={color ? { color } : undefined}
     >
-      <Dot port={port} wiring={wiring} />
+      <Dot port={port} mate={mate} wiring={wiring} />
       {onSelect ? (
         // `min-w-0 flex-1` so the label still truncates and the button spans the row's
         // free width — the whole label area is the target, not just the glyphs.
@@ -83,6 +101,8 @@ export function PortRow({
       ) : (
         <span className={labelClass}>{label ?? port.label}</span>
       )}
+      {/* 4 px after the name, where the routing dash leaves (device-jacks). */}
+      {tag && <span className="ml-0.5 shrink-0 font-mono text-[10px] text-zinc-500">{tag}</span>}
     </div>
   )
 }
@@ -105,9 +125,14 @@ export function SplitPortRow({
   dimmed,
   over,
   gap,
+  inMate,
+  outMate,
 }: {
   inPort: GraphPort
   outPort: GraphPort
+  /** The R ports of a stereo jack: the row is the jack, with one ringed dot per side. */
+  inMate?: GraphPort
+  outMate?: GraphPort
   /** Shown once, between the two dots — the jack's number, not each side's. */
   label: string
   wiring: PortWiring
@@ -126,13 +151,13 @@ export function SplitPortRow({
       style={color ? { color } : undefined}
     >
       <span className="flex min-w-0 items-center gap-1.5">
-        <Dot port={inPort} wiring={wiring} />
+        <Dot port={inPort} mate={inMate} wiring={wiring} />
         <span className={over ? 'truncate text-red-400' : 'truncate'}>
           {label}
           {over && <span className="ml-1 font-mono text-[10px]">over</span>}
         </span>
       </span>
-      <Dot port={outPort} wiring={wiring} />
+      <Dot port={outPort} mate={outMate} wiring={wiring} />
     </div>
   )
 }

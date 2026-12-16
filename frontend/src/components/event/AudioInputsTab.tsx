@@ -262,6 +262,7 @@ export function AudioInputsTab({ eventId, readOnly = false }: { eventId: number;
       stageboxes,
       stageMultis,
       cables,
+      devices,
     })
     const editingChannel = typeof editingChannelId === 'number' ? channels.find((c) => c.id === editingChannelId) : undefined
     return (

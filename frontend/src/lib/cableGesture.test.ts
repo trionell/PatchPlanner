@@ -75,9 +75,19 @@ describe('cableGesture', () => {
     })
   })
 
-  it('starts a Y from the mono side too, toward a stereo input', () => {
-    const { state } = run({ type: 'click', end: mono('device', 3, 0, 'out') }, { type: 'click', end: jack('device', 4, 0, 'in') })
-    expect(state).toMatchObject({ mode: 'yPendingR', stereo: { id: 4 }, left: { id: 3 } })
+  it('refuses a mono output into a stereo jack, from either click order', () => {
+    const message =
+      "Click is mono and Gtr phones In is a stereo jack. A stereo jack takes a stereo cable from a stereo jack or a desk's stereo output; to feed it from mono, put a device between them."
+    const click = mono('source', 3, 0, 'out', 'Click')
+    const phones = jack('device', 4, 0, 'in', 'Gtr phones In')
+    expect(run({ type: 'click', end: click }, { type: 'click', end: phones })).toEqual({ state: IDLE, effects: [{ type: 'refuse', message }] })
+    expect(run({ type: 'click', end: phones }, { type: 'click', end: click })).toEqual({ state: IDLE, effects: [{ type: 'refuse', message }] })
+  })
+
+  it('starts a Y from a mono source toward a stereo input channel', () => {
+    const channel: GestureEnd = { kind: 'channel', id: 9, direction: 'in', ports: [0, 1], shape: 'pair', label: 'Keys' }
+    const { state } = run({ type: 'click', end: mono('source', 3, 0, 'out') }, { type: 'click', end: channel })
+    expect(state).toMatchObject({ mode: 'yPendingR', stereo: { id: 9 }, left: { id: 3 } })
   })
 
   it('leaves R not landed, or cancels without posting', () => {
