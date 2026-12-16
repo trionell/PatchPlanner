@@ -1,0 +1,15 @@
+DROP INDEX ix_input_cables_pair;
+DROP INDEX ix_output_cables_pair;
+ALTER TABLE input_cables DROP COLUMN shape;
+ALTER TABLE input_cables DROP COLUMN pair_id;
+ALTER TABLE output_cables DROP COLUMN shape;
+ALTER TABLE output_cables DROP COLUMN pair_id;
+ALTER TABLE input_sources DROP COLUMN jacks;
+ALTER TABLE stageboxes DROP COLUMN owned_item_id;
+ALTER TABLE stageboxes DROP COLUMN profile;
+ALTER TABLE input_devices DROP COLUMN link_connector_type;
+ALTER TABLE input_devices DROP COLUMN link_port_count;
+ALTER TABLE input_devices DROP COLUMN profile;
+ALTER TABLE output_devices DROP COLUMN profile;
+ALTER TABLE owned_items DROP COLUMN profile;
+ALTER TABLE inventory_items DROP COLUMN profile;

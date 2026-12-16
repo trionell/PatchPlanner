@@ -7,7 +7,7 @@ import (
 	"github.com/trionell/patchplanner/internal/domain"
 )
 
-const ownedItemColumns = `o.id, o.name, COALESCE(o.description, ''), o.category_type, o.quantity_owned, COALESCE(o.notes, ''), COALESCE(o.created_at, ''),
+const ownedItemColumns = `o.id, o.name, COALESCE(o.description, ''), o.category_type, o.quantity_owned, COALESCE(o.notes, ''), o.profile, COALESCE(o.created_at, ''),
 	(SELECT COUNT(DISTINCT e.event_id) FROM event_owned_equipment e WHERE e.owned_item_id = o.id)`
 
 func ListOwnedItems(db *sql.DB) ([]domain.OwnedItem, error) {
@@ -33,8 +33,12 @@ func GetOwnedItem(db *sql.DB, id int64) (domain.OwnedItem, error) {
 }
 
 func CreateOwnedItem(db *sql.DB, item domain.OwnedItem) (domain.OwnedItem, error) {
-	result, err := db.Exec(`INSERT INTO owned_items (name, description, category_type, quantity_owned, notes) VALUES (?, ?, ?, ?, ?)`,
-		item.Name, nullString(item.Description), item.CategoryType, item.QuantityOwned, nullString(item.Notes))
+	profile, err := profileValue(item.Profile)
+	if err != nil {
+		return domain.OwnedItem{}, err
+	}
+	result, err := db.Exec(`INSERT INTO owned_items (name, description, category_type, quantity_owned, notes, profile) VALUES (?, ?, ?, ?, ?, ?)`,
+		item.Name, nullString(item.Description), item.CategoryType, item.QuantityOwned, nullString(item.Notes), profile)
 	if err != nil {
 		return domain.OwnedItem{}, fmt.Errorf("create owned item: %w", err)
 	}
@@ -43,8 +47,12 @@ func CreateOwnedItem(db *sql.DB, item domain.OwnedItem) (domain.OwnedItem, error
 }
 
 func UpdateOwnedItem(db *sql.DB, id int64, item domain.OwnedItem) (domain.OwnedItem, error) {
-	_, err := db.Exec(`UPDATE owned_items SET name = ?, description = ?, category_type = ?, quantity_owned = ?, notes = ? WHERE id = ?`,
-		item.Name, nullString(item.Description), item.CategoryType, item.QuantityOwned, nullString(item.Notes), id)
+	profile, err := profileValue(item.Profile)
+	if err != nil {
+		return domain.OwnedItem{}, err
+	}
+	_, err = db.Exec(`UPDATE owned_items SET name = ?, description = ?, category_type = ?, quantity_owned = ?, notes = ?, profile = ? WHERE id = ?`,
+		item.Name, nullString(item.Description), item.CategoryType, item.QuantityOwned, nullString(item.Notes), profile, id)
 	if err != nil {
 		return domain.OwnedItem{}, fmt.Errorf("update owned item: %w", err)
 	}
@@ -62,9 +70,15 @@ func DeleteOwnedItem(db *sql.DB, id int64) error {
 
 func scanOwnedItem(row scanner) (domain.OwnedItem, error) {
 	var item domain.OwnedItem
-	if err := row.Scan(&item.ID, &item.Name, &item.Description, &item.CategoryType, &item.QuantityOwned, &item.Notes, &item.CreatedAt, &item.PlannedOnEvents); err != nil {
+	var profile sql.NullString
+	if err := row.Scan(&item.ID, &item.Name, &item.Description, &item.CategoryType, &item.QuantityOwned, &item.Notes, &profile, &item.CreatedAt, &item.PlannedOnEvents); err != nil {
 		return domain.OwnedItem{}, fmt.Errorf("scan owned item: %w", err)
 	}
+	p, err := scanProfile(profile)
+	if err != nil {
+		return domain.OwnedItem{}, err
+	}
+	item.Profile = p
 	return item, nil
 }
 

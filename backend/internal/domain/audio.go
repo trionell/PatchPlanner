@@ -9,6 +9,11 @@ type Stagebox struct {
 	OutputCount     int    `json:"output_count"`
 	ConnectionType  string `json:"connection_type"`
 	InventoryItemID *int64 `json:"inventory_item_id,omitempty"`
+	OwnedItemID     *int64 `json:"owned_item_id,omitempty"`
+	// Profile is the box's jacks (device-jacks); a stagebox has no
+	// routing. Always set when read; InputCount/OutputCount are derived
+	// from it when written.
+	Profile *ConnectorProfile `json:"profile,omitempty"`
 	// PositionX/PositionY are this event's canvas placement in the
 	// output signal-flow graph's Processing zone (Slice 11 follow-up) —
 	// a stagebox is a full pass-through node there: its OutputCount
@@ -110,7 +115,9 @@ var (
 	// console_aux is an X32 · M32's rear aux in sockets (D9): the same
 	// pass-through as a local jack, kept a kind of its own so no count of the
 	// local jacks can take them in.
-	ValidInputCableFromKinds = []string{"source", "stagebox", "stage_multi", "device", "console_local", "console_aux"}
+	// device_link is a DI's thru (device-jacks): an output of its own that
+	// never reaches a channel.
+	ValidInputCableFromKinds = []string{"source", "stagebox", "stage_multi", "device", "device_link", "console_local", "console_aux"}
 	ValidInputCableToKinds   = []string{"stagebox", "stage_multi", "device", "channel", "console_local", "console_aux"}
 	// ValidConsoleRoles is Console.Role (Slice 23) — which desk this is at
 	// a glance, nothing more. Go-validated rather than a reference
@@ -152,6 +159,11 @@ type OutputDevice struct {
 	LinkPortCount       int    `json:"link_port_count"`
 	LinkConnectorType   string `json:"link_connector_type,omitempty"`
 
+	// Profile is the device's jacks and routing (device-jacks). Always set
+	// when read: a row stored without one reads as one synthesised from
+	// the counts above. When written, the counts are derived from it.
+	Profile *ConnectorProfile `json:"profile,omitempty"`
+
 	PositionX float64 `json:"position_x"`
 	PositionY float64 `json:"position_y"`
 }
@@ -181,6 +193,12 @@ type OutputCable struct {
 	ToPort int    `json:"to_port"`
 
 	CableItemID *int64 `json:"cable_item_id,omitempty"`
+
+	// PairID ties the rows of one stereo cable or Y cable together: the id
+	// of the group's first row (device-jacks). Shape is "stereo" or "y".
+	// Both are unset on a plain mono cable.
+	PairID *int64 `json:"pair_id,omitempty"`
+	Shape  string `json:"shape,omitempty"`
 }
 
 // OutputChainHop is the legacy (Slice 10) shape of one step in an output
@@ -294,7 +312,10 @@ type InputSource struct {
 	// ConnectorType is always required, regardless of Kind.
 	ConnectorType string `json:"connector_type"`
 	// Width is "mono" or "stereo" (ValidWidths).
-	Width     string  `json:"width"`
+	Width string `json:"width"`
+	// Jacks is how a stereo source plugs in: 1 for one stereo jack, 2 for
+	// two mono jacks (device-jacks). Meaningless when Width is mono.
+	Jacks     int     `json:"jacks"`
 	PositionX float64 `json:"position_x"`
 	PositionY float64 `json:"position_y"`
 }
@@ -316,6 +337,13 @@ type InputDevice struct {
 	InputConnectorType  string `json:"input_connector_type,omitempty"`
 	OutputPortCount     int    `json:"output_port_count"`
 	OutputConnectorType string `json:"output_connector_type,omitempty"`
+	// LinkPortCount is a DI's thru (device-jacks): an output that may be
+	// cabled onward and never reaches a channel.
+	LinkPortCount     int    `json:"link_port_count"`
+	LinkConnectorType string `json:"link_connector_type,omitempty"`
+
+	// Profile: see OutputDevice.Profile.
+	Profile *ConnectorProfile `json:"profile,omitempty"`
 
 	PositionX float64 `json:"position_x"`
 	PositionY float64 `json:"position_y"`
@@ -348,6 +376,12 @@ type InputCable struct {
 	ToPort int    `json:"to_port"`
 
 	CableItemID *int64 `json:"cable_item_id,omitempty"`
+
+	// PairID ties the rows of one stereo cable or Y cable together: the id
+	// of the group's first row (device-jacks). Shape is "stereo" or "y".
+	// Both are unset on a plain mono cable.
+	PairID *int64 `json:"pair_id,omitempty"`
+	Shape  string `json:"shape,omitempty"`
 }
 
 // AudioPatchOutput is one output channel — a mixer channel definition.

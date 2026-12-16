@@ -1,6 +1,7 @@
-import type { Console, HiddenPort, InputDevice, OutputDevice, PortChange, PortSide, StageMulti, Stagebox } from '../types'
-import { auxJackCount, localJackCount as localInputCount } from './inputGraph'
-import { localJackCount as localOutputCount } from './outputGraph'
+import type { ConnectorProfile, Console, HiddenPort, InputDevice, OutputDevice, PortChange, PortSide, StageMulti, Stagebox } from '../types'
+import { auxJackCount, inputDeviceProfile, localJackCount as localInputCount } from './inputGraph'
+import { jacksOf, type JackSide } from './jacks'
+import { localJackCount as localOutputCount, stageboxProfile } from './outputGraph'
 
 /** What both graphs' cables have in common, which is all that says whether a jack is patched. */
 interface CableEnds {
@@ -24,31 +25,62 @@ export interface PortGroup {
   side: PortSide
   count: number
   patched: Set<number>
-  /** Not drawn: marked, within the count, and no cable on either side. */
+  /** Not drawn: marked, within the count, and no cable on either side — for a stereo jack, on neither port. */
   hidden: Set<number>
+  /**
+   * The ports of each jack, in jack order: one key each (device-jacks). A
+   * stereo jack's two ports hide and show together. A box without stereo
+   * jacks has one port per jack.
+   */
+  jacks: number[][]
 }
 
-export function portGroup({ graph, kind, id }: PortBox, side: PortSide, count: number, cables: CableEnds[], marks: HiddenPort[]): PortGroup {
+/** One key per jack: its ports, and whether it is hidden or patched as a whole. */
+export function jackKeys(group: PortGroup): { ports: number[]; hidden: boolean; patched: boolean }[] {
+  return group.jacks.map((ports) => ({
+    ports,
+    hidden: ports.every((port) => group.hidden.has(port)),
+    patched: ports.some((port) => group.patched.has(port)),
+  }))
+}
+
+function jackPorts(profile: ConnectorProfile | undefined, side: JackSide, count: number): number[][] {
+  const jacks = profile ? jacksOf(profile, side).map((jack) => jack.ports).filter((ports) => ports.every((port) => port < count)) : []
+  const covered = new Set(jacks.flat())
+  // Ports past the profile (a cable kept on a jack a model switch took away)
+  // stay one key each.
+  for (let port = 0; port < count; port++) if (!covered.has(port)) jacks.push([port])
+  return jacks.sort((a, b) => a[0] - b[0])
+}
+
+export function portGroup({ graph, kind, id }: PortBox, side: PortSide, count: number, cables: CableEnds[], marks: HiddenPort[], profile?: ConnectorProfile, profileSide?: JackSide): PortGroup {
   const patched = new Set<number>()
   const fromKind = side === 'link' ? 'device_link' : kind
   for (const cable of cables) {
     if (side !== 'in' && cable.from_kind === fromKind && cable.from_id === id) patched.add(cable.from_port)
     if ((side === 'in' || side === 'both') && cable.to_kind === kind && cable.to_id === id) patched.add(cable.to_port)
   }
-  const hidden = new Set(
+  const marked = new Set(
     marks
       .filter((mark) => mark.graph === graph && mark.kind === kind && mark.ref_id === id && mark.side === side)
       .map((mark) => mark.port)
       .filter((port) => port < count && !patched.has(port)),
   )
-  return { side, count, patched, hidden }
+  const jacks = jackPorts(profile, profileSide ?? (side === 'both' ? 'out' : side), count)
+  // A jack is drawn as one row, so it hides only when every port of it would.
+  const hidden = new Set(jacks.filter((ports) => ports.every((port) => marked.has(port))).flat())
+  return { side, count, patched, hidden, jacks }
 }
 
 export function deviceGroups(graph: PortBox['graph'], device: InputDevice | OutputDevice, cables: CableEnds[], marks: HiddenPort[]): PortGroup[] {
   const box: PortBox = { graph, kind: 'device', id: device.id }
-  const groups = [portGroup(box, 'in', device.input_port_count, cables, marks), portGroup(box, 'out', device.output_port_count, cables, marks)]
-  if (graph === 'output' && 'link_port_count' in device) groups.push(portGroup(box, 'link', device.link_port_count, cables, marks))
-  return groups
+  // Both device rows carry the same fields; the input graph's helper synthesises either.
+  const profile = inputDeviceProfile(device as InputDevice)
+  return [
+    portGroup(box, 'in', device.input_port_count, cables, marks, profile),
+    portGroup(box, 'out', device.output_port_count, cables, marks, profile),
+    portGroup(box, 'link', device.link_port_count ?? 0, cables, marks, profile),
+  ]
 }
 
 /** Every list of jacks a selected box offers to hide; none for a box that offers it not at all. */
@@ -63,7 +95,10 @@ export function boxGroups(
     return device ? deviceGroups(box.graph, device, cables, marks).filter((group) => group.count > 0) : []
   }
   const count = passThroughCount(box, rig, cables)
-  return count > 0 ? [portGroup(box, 'both', count, cables, marks)] : []
+  // A stagebox's keys follow the jacks of the side this graph draws.
+  const stagebox = box.kind === 'stagebox' ? rig.stageboxes.find((candidate) => candidate.id === box.id) : undefined
+  const profile = stagebox ? stageboxProfile(stagebox) : undefined
+  return count > 0 ? [portGroup(box, 'both', count, cables, marks, profile, box.graph === 'input' ? 'in' : 'out')] : []
 }
 
 function passThroughCount({ graph, kind, id }: PortBox, rig: { stageboxes: Stagebox[]; stageMultis: StageMulti[]; consoles: Console[] }, cables: CableEnds[]): number {

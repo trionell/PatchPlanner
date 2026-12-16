@@ -1,13 +1,17 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useReferenceData } from '../../hooks/useReferenceData'
+import { canonicalProfile, profileCounts, profileDifferences, recognizePreset, ROUTING_PRESETS, synthesizeProfile } from '../../lib/jacks'
+import { isStrandingRefusal, strandedCables, strandedJacks, type StrandedCable } from '../../lib/stranded'
 import { itemLabel, toOptionalNumber } from '../../lib/utils'
-import type { InventoryItem, OwnedItem } from '../../types'
+import type { ConnectorProfile, InventoryItem, JackRun, OwnedItem } from '../../types'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { DrawerSection, FieldStack, FormActions, GearCard, GearForm, GearSpecs, GearTop, Spec } from '../ui/GearList'
 import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
+import { Pill } from '../ui/SheetTable'
+import { ConnectorProfileEditor, type ConnectorOption } from './ConnectorProfileEditor'
 
 /** The fields every device list edits, whichever table the row came from. */
 export interface DeviceRow {
@@ -21,11 +25,38 @@ export interface DeviceRow {
   output_connector_type?: string
   link_port_count?: number
   link_connector_type?: string
+  profile?: ConnectorProfile
   position_x: number
   position_y: number
 }
 
-export type DeviceDraftData = Omit<DeviceRow, 'id'>
+/** A device's profile, or the one its counts imply. */
+function rowProfile(device: DeviceRow): ConnectorProfile {
+  return (
+    device.profile ??
+    synthesizeProfile('device', {
+      in: device.input_port_count,
+      inConn: device.input_connector_type,
+      out: device.output_port_count,
+      outConn: device.output_connector_type,
+      link: device.link_port_count ?? 0,
+      linkConn: device.link_connector_type,
+    })
+  )
+}
+
+/** "16 XLR", "7 XLR + 1 TRS st": one side of a profile on the card's spec line. */
+function sideSpec(runs: JackRun[]): string {
+  return runs.map((run) => `${run.count} ${run.connector.toUpperCase().replace('_', ' ')}${run.width === 'stereo' ? ' st' : ''}`).join(' + ')
+}
+
+/** Whether an item may be placed in a device list: a device profile, or none (it then asks for counts). */
+function placesAsDevice(item: { profile?: ConnectorProfile }): boolean {
+  return !item.profile || item.profile.kind === 'device'
+}
+
+
+export type DeviceDraftData = Omit<DeviceRow, 'id'> & { link_port_count: number }
 
 interface DeviceSectionProps<T extends DeviceRow> {
   eventId: number
@@ -47,7 +78,11 @@ interface DeviceSectionProps<T extends DeviceRow> {
   /** Whether an output side is asked for at all — a pure destination has none. */
   withOutputs: boolean
   onCreate: (data: DeviceDraftData) => void
-  onUpdate: (id: number, data: DeviceDraftData) => void
+  /**
+   * Resolves once saved. An edit that would strand cables rejects with a 409
+   * listing them; `confirm` removes them (device-jacks).
+   */
+  onUpdate: (id: number, data: DeviceDraftData, confirm?: boolean) => Promise<unknown>
   /**
    * Called once the user has confirmed. The confirm itself lives here, not in the
    * three callers: they had one identical `window.confirm` each, and this is the
@@ -90,6 +125,11 @@ export function DeviceSection<T extends DeviceRow>({
 }: DeviceSectionProps<T>) {
   const { options } = useReferenceData(eventId)
   const [editingId, setEditingId] = useState<number | null>(null)
+  /** The open card's unsaved jacks: a profile is saved whole, never per keystroke. */
+  const [jackDraft, setJackDraft] = useState<ConnectorProfile | null>(null)
+  /** An edit the server refused because it strands cables, waiting for a yes. */
+  const [stranding, setStranding] = useState<{ device: T; profile: ConnectorProfile; cables: StrandedCable[] } | null>(null)
+  const [resetting, setResetting] = useState<{ device: T; profile: ConnectorProfile } | null>(null)
   const [adding, setAdding] = useState(false)
   /* The device, never a boolean: these rows are near-identical gear and the open
      confirm must keep naming the one it was raised for. */
@@ -98,34 +138,39 @@ export function DeviceSection<T extends DeviceRow>({
     name: '',
     source: 'inventory' as 'inventory' | 'owned',
     itemId: undefined as number | undefined,
-    inputs: String(minInputs),
-    inputConnector: '',
-    outputs: withOutputs ? '1' : '0',
-    outputConnector: '',
-    links: '0',
-    linkConnector: '',
   })
+  /** The new device's jacks as edited in the add form; unset means the picked item's, or a plain box. */
+  const [newJacks, setNewJacks] = useState<ConnectorProfile | undefined>(undefined)
 
-  const resetDraft = () =>
-    setDraft({
-      name: '',
-      source: 'inventory',
-      itemId: undefined,
-      inputs: String(minInputs),
-      inputConnector: '',
-      outputs: withOutputs ? '1' : '0',
-      outputConnector: '',
-      links: '0',
-      linkConnector: '',
-    })
+  const resetDraft = () => {
+    setDraft({ name: '', source: 'inventory', itemId: undefined })
+    setNewJacks(undefined)
+  }
 
+  const placeableItems = audioItems.filter(placesAsDevice)
+  const placeableOwned = ownedItems.filter(placesAsDevice)
+  const pickedProfile = draft.itemId ? (draft.source === 'inventory' ? audioItems : ownedItems).find((item) => item.id === draft.itemId)?.profile : undefined
+
+  // The add form shows the whole editor at once, so a device is placed with
+  // its routing rather than given it on a second visit.
+  const addProfile =
+    newJacks ?? pickedProfile ?? synthesizeProfile('device', { in: minInputs, out: withOutputs ? 1 : 0 })
+  const addCounts = profileCounts(addProfile)
   const canAdd = Boolean(
-    draft.name.trim() &&
-      draft.itemId &&
-      (Number(draft.inputs) === 0 || draft.inputConnector) &&
-      (!withOutputs || (Number(draft.outputs) > 0 && draft.outputConnector)) &&
-      Number(draft.inputs) >= minInputs,
+    draft.name.trim() && draft.itemId && addCounts.input_port_count >= minInputs && (!withOutputs || addCounts.output_port_count > 0),
   )
+
+  /** The profile of the item a device was placed from: what "differs" compares against. */
+  const itemProfile = (device: T): ConnectorProfile | undefined =>
+    device.inventory_item_id
+      ? audioItems.find((item) => item.id === device.inventory_item_id)?.profile
+      : device.owned_item_id
+        ? ownedItems.find((item) => item.id === device.owned_item_id)?.profile
+        : undefined
+  const itemShortName = (device: T): string =>
+    (device.inventory_item_id
+      ? audioItems.find((item) => item.id === device.inventory_item_id)?.name
+      : ownedItems.find((item) => item.id === device.owned_item_id)?.name) ?? 'the catalog'
 
   const itemName = (device: T) => {
     if (device.inventory_item_id) {
@@ -140,9 +185,9 @@ export function DeviceSection<T extends DeviceRow>({
   }
 
   /** A whole-row update, since the API replaces the row's full state. */
-  const saveField = (device: T, patch: Partial<DeviceRow>) => {
+  const saveField = (device: T, patch: Partial<DeviceRow>, confirm = false) => {
     const merged = { ...device, ...patch }
-    onUpdate(device.id, {
+    return onUpdate(device.id, {
       name: merged.name,
       inventory_item_id: merged.inventory_item_id,
       owned_item_id: merged.owned_item_id,
@@ -152,13 +197,31 @@ export function DeviceSection<T extends DeviceRow>({
       output_connector_type: merged.output_connector_type,
       link_port_count: merged.link_port_count,
       link_connector_type: merged.link_connector_type,
+      profile: merged.profile,
       position_x: merged.position_x,
       position_y: merged.position_y,
-    })
+    }, confirm)
   }
 
-  const connectorOptions = (current?: string) => options(connectorVocabulary, current)
-  const linkOptions = (current?: string) => (linkVocabulary ? options(linkVocabulary, current) : [])
+  /** A field edit: its failure shows as the section's error, so the promise has nothing more to say. */
+  const saveQuiet = (device: T, patch: Partial<DeviceRow>) => {
+    saveField(device, patch).catch(() => {})
+  }
+
+  /** Saves a profile; a refusal that lists stranded cables opens the confirm instead of an error. */
+  const saveProfile = (device: T, profile: ConnectorProfile, confirm = false) =>
+    saveField(device, { profile, ...profileCounts(profile) }, confirm)
+      .then(() => setJackDraft(null))
+      .catch((error: unknown) => {
+        const cables = strandedCables(error)
+        if (cables) setStranding({ device, profile, cables })
+      })
+
+  const profileConnectors: ConnectorOption[] = [...options(connectorVocabulary), ...(linkVocabulary ? options(linkVocabulary) : [])]
+    .filter((option, index, all) => all.findIndex((other) => other.value === option.value) === index)
+    .map((option) => ({ value: option.value, label: option.label }))
+  // A 409 is answered by the stranding confirm, not printed as a failure.
+  const shownError = error && !isStrandingRefusal(error) ? error : null
 
   return (
     <>
@@ -178,26 +241,43 @@ export function DeviceSection<T extends DeviceRow>({
 
       {devices.map((device) => {
         const editing = editingId === device.id && !readOnly
+        const profile = rowProfile(device)
+        const source = itemProfile(device)
+        // Derived every time it is drawn, never stored: a copy says when it
+        // stopped matching its item. No item profile, no comparison.
+        const differences = source && device.profile ? profileDifferences(device.profile, source) : []
+        const routing = recognizePreset(profile)
         return (
           <GearCard key={device.id}>
             <GearTop
               name={device.name}
-              item={itemName(device)}
+              item={
+                <>
+                  {itemName(device)}
+                  {differences.length > 0 && <Pill className="ml-1.5 bg-zinc-700 text-zinc-200">differs from catalog</Pill>}
+                </>
+              }
               actions={
                 !readOnly && (
-                  <Button size="xs" variant="ghost" onClick={() => setEditingId(editing ? null : device.id)}>
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => {
+                      setJackDraft(null)
+                      setEditingId(editing ? null : device.id)
+                    }}
+                  >
                     {editing ? 'Done' : 'Edit'}
                   </Button>
                 )
               }
             />
             <GearSpecs>
-              <Spec label="in" value={`${device.input_port_count}${device.input_connector_type ? ` ${device.input_connector_type.toUpperCase()}` : ''}`} />
-              {withOutputs && (
-                <Spec label="out" value={`${device.output_port_count}${device.output_connector_type ? ` ${device.output_connector_type.toUpperCase()}` : ''}`} />
-              )}
-              {linkVocabulary && (device.link_port_count ?? 0) > 0 && (
-                <Spec label="link" value={`${device.link_port_count}${device.link_connector_type ? ` ${device.link_connector_type.toUpperCase()}` : ''}`} />
+              {profile.inputs.length > 0 && <Spec label="in" value={sideSpec(profile.inputs)} />}
+              {profile.outputs.length > 0 && <Spec label="out" value={sideSpec(profile.outputs)} />}
+              {profile.links.length > 0 && <Spec label="link" value={sideSpec(profile.links)} />}
+              {profile.inputs.length > 0 && profile.outputs.length + profile.links.length > 0 && (
+                <Spec label="routing" value={routing === 'custom' ? 'Custom' : (ROUTING_PRESETS.find((p) => p.id === routing)?.label ?? '')} />
               )}
               <Spec label="on" value={tag.replace('on ', '')} />
             </GearSpecs>
@@ -210,7 +290,7 @@ export function DeviceSection<T extends DeviceRow>({
                     defaultValue={device.name}
                     onBlur={(event) => {
                       const name = event.target.value.trim()
-                      if (name && name !== device.name) saveField(device, { name })
+                      if (name && name !== device.name) saveQuiet(device, { name })
                     }}
                   />
                 </FieldStack>
@@ -219,7 +299,7 @@ export function DeviceSection<T extends DeviceRow>({
                     size="sm"
                     value={device.inventory_item_id ?? ''}
                     onChange={(event) =>
-                      saveField(device, {
+                      saveQuiet(device, {
                         inventory_item_id: toOptionalNumber(event.target.value),
                         owned_item_id: event.target.value ? undefined : device.owned_item_id,
                       })
@@ -238,7 +318,7 @@ export function DeviceSection<T extends DeviceRow>({
                     size="sm"
                     value={device.owned_item_id ?? ''}
                     onChange={(event) =>
-                      saveField(device, {
+                      saveQuiet(device, {
                         owned_item_id: toOptionalNumber(event.target.value),
                         inventory_item_id: event.target.value ? undefined : device.inventory_item_id,
                       })
@@ -252,70 +332,45 @@ export function DeviceSection<T extends DeviceRow>({
                     ))}
                   </Select>
                 </FieldStack>
-                <FieldStack label="Inputs" width="count">
-                  <Input
-                    size="sm"
-                    type="number"
-                    min={minInputs}
-                    defaultValue={device.input_port_count}
-                    onBlur={(event) => saveField(device, { input_port_count: Math.max(minInputs, Number(event.target.value) || 0) })}
-                  />
-                </FieldStack>
-                <FieldStack label="In conn" width="short">
-                  <Select size="sm" value={device.input_connector_type ?? ''} onChange={(event) => saveField(device, { input_connector_type: event.target.value || undefined })}>
-                    <option value="">—</option>
-                    {connectorOptions(device.input_connector_type).map((value) => (
-                      <option key={value.value} value={value.value}>
-                        {value.label}
-                      </option>
-                    ))}
-                  </Select>
-                </FieldStack>
-                {withOutputs && (
-                  <>
-                    <FieldStack label="Outputs" width="count">
-                      <Input
-                        size="sm"
-                        type="number"
-                        min={0}
-                        defaultValue={device.output_port_count}
-                        onBlur={(event) => saveField(device, { output_port_count: Math.max(0, Number(event.target.value) || 0) })}
-                      />
-                    </FieldStack>
-                    <FieldStack label="Out conn" width="short">
-                      <Select size="sm" value={device.output_connector_type ?? ''} onChange={(event) => saveField(device, { output_connector_type: event.target.value || undefined })}>
-                        <option value="">—</option>
-                        {connectorOptions(device.output_connector_type).map((value) => (
-                          <option key={value.value} value={value.value}>
-                            {value.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </FieldStack>
-                  </>
+                {source && (
+                  <div className="flex w-full flex-col gap-1 rounded-[5px] border border-zinc-800 bg-zinc-950/60 p-1.5 text-xs text-zinc-400">
+                    {differences.length > 0 ? (
+                      <>
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Differs from {itemShortName(device)}</span>
+                        <ul className="list-disc pl-4">
+                          {differences.map((line) => (
+                            <li key={line}>{line}</li>
+                          ))}
+                        </ul>
+                        <span>
+                          <Button size="xs" variant="outline" onClick={() => setResetting({ device, profile: source })}>
+                            Reset to catalog
+                          </Button>
+                        </span>
+                      </>
+                    ) : (
+                      <span>Matches {itemShortName(device)}. Copied when placed; a later change to the catalog shows here.</span>
+                    )}
+                  </div>
                 )}
-                {linkVocabulary && (
-                  <>
-                    <FieldStack label="Links" width="count">
-                      <Input
-                        size="sm"
-                        type="number"
-                        min={0}
-                        defaultValue={device.link_port_count ?? 0}
-                        onBlur={(event) => saveField(device, { link_port_count: Math.max(0, Number(event.target.value) || 0) })}
-                      />
-                    </FieldStack>
-                    <FieldStack label="Link conn" width="short">
-                      <Select size="sm" value={device.link_connector_type ?? ''} onChange={(event) => saveField(device, { link_connector_type: event.target.value || undefined })}>
-                        <option value="">—</option>
-                        {linkOptions(device.link_connector_type).map((value) => (
-                          <option key={value.value} value={value.value}>
-                            {value.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </FieldStack>
-                  </>
+                <div className="w-full">
+                  <ConnectorProfileEditor
+                    value={jackDraft ?? profile}
+                    onChange={(next) => next && setJackDraft(next)}
+                    connectors={profileConnectors}
+                    kinds={['device']}
+                    removable={false}
+                  />
+                </div>
+                {jackDraft && canonicalProfile(jackDraft) !== canonicalProfile(profile) && (
+                  <FormActions>
+                    <Button size="sm" className="h-8 px-4 text-xs" onClick={() => saveProfile(device, jackDraft)}>
+                      Save jacks
+                    </Button>
+                    <Button size="sm" variant="ghost" className="h-8 px-3 text-xs" onClick={() => setJackDraft(null)}>
+                      Discard
+                    </Button>
+                  </FormActions>
                 )}
                 <FormActions>
                   <Button
@@ -339,68 +394,31 @@ export function DeviceSection<T extends DeviceRow>({
             <Input size="sm" value={draft.name} placeholder={`New ${addNoun.toLowerCase()}`} onChange={(event) => setDraft((d) => ({ ...d, name: event.target.value }))} />
           </FieldStack>
           <FieldStack label="Source" width="short">
-            <Select size="sm" value={draft.source} onChange={(event) => setDraft((d) => ({ ...d, source: event.target.value as 'inventory' | 'owned', itemId: undefined }))}>
+            <Select size="sm" value={draft.source} onChange={(event) => {
+                setDraft((d) => ({ ...d, source: event.target.value as 'inventory' | 'owned', itemId: undefined }))
+                setNewJacks(undefined)
+              }}>
               <option value="inventory">Rental</option>
               <option value="owned">Owned</option>
             </Select>
           </FieldStack>
           <FieldStack label="Item" width="grow">
-            <Select size="sm" value={draft.itemId ?? ''} onChange={(event) => setDraft((d) => ({ ...d, itemId: toOptionalNumber(event.target.value) }))}>
+            <Select size="sm" value={draft.itemId ?? ''} onChange={(event) => {
+                setDraft((d) => ({ ...d, itemId: toOptionalNumber(event.target.value) }))
+                setNewJacks(undefined)
+              }}>
               <option value="">—</option>
-              {(draft.source === 'inventory' ? audioItems : ownedItems).map((item) => (
+              {(draft.source === 'inventory' ? placeableItems : placeableOwned).map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.name}
                 </option>
               ))}
             </Select>
           </FieldStack>
-          <FieldStack label="Inputs" width="count">
-            <Input size="sm" type="number" min={minInputs} value={draft.inputs} onChange={(event) => setDraft((d) => ({ ...d, inputs: event.target.value }))} />
-          </FieldStack>
-          <FieldStack label="In conn" width="short">
-            <Select size="sm" value={draft.inputConnector} onChange={(event) => setDraft((d) => ({ ...d, inputConnector: event.target.value }))}>
-              <option value="">—</option>
-              {connectorOptions(draft.inputConnector).map((value) => (
-                <option key={value.value} value={value.value}>
-                  {value.label}
-                </option>
-              ))}
-            </Select>
-          </FieldStack>
-          {withOutputs && (
-            <>
-              <FieldStack label="Outputs" width="count">
-                <Input size="sm" type="number" min={0} value={draft.outputs} onChange={(event) => setDraft((d) => ({ ...d, outputs: event.target.value }))} />
-              </FieldStack>
-              <FieldStack label="Out conn" width="short">
-                <Select size="sm" value={draft.outputConnector} onChange={(event) => setDraft((d) => ({ ...d, outputConnector: event.target.value }))}>
-                  <option value="">—</option>
-                  {connectorOptions(draft.outputConnector).map((value) => (
-                    <option key={value.value} value={value.value}>
-                      {value.label}
-                    </option>
-                  ))}
-                </Select>
-              </FieldStack>
-            </>
-          )}
-          {linkVocabulary && (
-            <>
-              <FieldStack label="Links" width="count">
-                <Input size="sm" type="number" min={0} value={draft.links} onChange={(event) => setDraft((d) => ({ ...d, links: event.target.value }))} />
-              </FieldStack>
-              <FieldStack label="Link conn" width="short">
-                <Select size="sm" value={draft.linkConnector} onChange={(event) => setDraft((d) => ({ ...d, linkConnector: event.target.value }))}>
-                  <option value="">—</option>
-                  {linkOptions(draft.linkConnector).map((value) => (
-                    <option key={value.value} value={value.value}>
-                      {value.label}
-                    </option>
-                  ))}
-                </Select>
-              </FieldStack>
-            </>
-          )}
+          <div className="w-full">
+            {/* The item knows its jacks: placing copies them, and any change here is this device's own. */}
+            <ConnectorProfileEditor value={addProfile} onChange={(next) => next && setNewJacks(next)} connectors={profileConnectors} kinds={['device']} removable={false} />
+          </div>
           <FormActions>
             <Button
               size="sm"
@@ -409,18 +427,21 @@ export function DeviceSection<T extends DeviceRow>({
               onClick={() => {
                 // New nodes land staggered, never stacked on the canvas origin —
                 // the planner drags them into place afterwards.
-                onCreate({
+                const placed = {
                   name: draft.name.trim(),
                   inventory_item_id: draft.source === 'inventory' ? draft.itemId : undefined,
                   owned_item_id: draft.source === 'owned' ? draft.itemId : undefined,
-                  input_port_count: Number(draft.inputs) || 0,
-                  input_connector_type: Number(draft.inputs) > 0 ? draft.inputConnector : undefined,
-                  output_port_count: withOutputs ? Number(draft.outputs) || 0 : 0,
-                  output_connector_type: withOutputs && Number(draft.outputs) > 0 ? draft.outputConnector : undefined,
-                  link_port_count: linkVocabulary ? Number(draft.links) || 0 : 0,
-                  link_connector_type: linkVocabulary && Number(draft.links) > 0 ? draft.linkConnector : undefined,
                   position_x: 420 + (devices.length % 3) * 220,
                   position_y: 60 + Math.floor(devices.length / 3) * 160,
+                }
+                // A copy: editing the catalog later never reaches this device.
+                onCreate({
+                  ...placed,
+                  ...addCounts,
+                  input_connector_type: addCounts.input_connector_type || undefined,
+                  output_connector_type: addCounts.output_connector_type || undefined,
+                  link_connector_type: addCounts.link_connector_type || undefined,
+                  profile: structuredClone(addProfile),
                 })
                 setAdding(false)
                 resetDraft()
@@ -435,7 +456,7 @@ export function DeviceSection<T extends DeviceRow>({
         </GearForm>
       )}
 
-      {error && <p className="text-xs text-red-400">{error.message}</p>}
+      {shownError && <p className="text-xs text-red-400">{shownError.message}</p>}
     </DrawerSection>
 
     {/* Sibling, after the section — this renders inside a Drawer, and Drawer and
@@ -453,6 +474,42 @@ export function DeviceSection<T extends DeviceRow>({
         <>
           <span className="text-zinc-200">{pendingDevice.name}</span> is removed from this event. Any cable connected to it is
           removed with it.
+        </>
+      )}
+    </ConfirmDialog>
+
+    <ConfirmDialog
+      open={resetting != null}
+      title="Reset to catalog"
+      onCancel={() => setResetting(null)}
+      onConfirm={() => {
+        if (resetting) void saveProfile(resetting.device, structuredClone(resetting.profile))
+        setResetting(null)
+      }}
+    >
+      {resetting && (
+        <>
+          <span className="text-zinc-200">{resetting.device.name}</span> takes {itemShortName(resetting.device)}'s jacks and routing again,
+          and this device's own changes are lost. If any cable sits on a jack that goes away, you are asked before it is removed.
+        </>
+      )}
+    </ConfirmDialog>
+
+    <ConfirmDialog
+      open={stranding != null}
+      title="Remove cables"
+      onCancel={() => setStranding(null)}
+      onConfirm={() => {
+        if (stranding) void saveProfile(stranding.device, stranding.profile, true)
+        setStranding(null)
+      }}
+    >
+      {stranding && (
+        <>
+          {stranding.cables.length === 1 ? 'One cable lands' : `${stranding.cables.length} cables land`} on jacks of{' '}
+          <span className="text-zinc-200">{stranding.device.name}</span> that this change takes away:{' '}
+          {strandedJacks({ kind: 'device', id: stranding.device.id }, rowProfile(stranding.device), stranding.cables).join(', ')}.{' '}
+          {stranding.cables.length === 1 ? 'It is' : 'They are'} removed with the change.
         </>
       )}
     </ConfirmDialog>

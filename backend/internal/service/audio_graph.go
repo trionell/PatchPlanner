@@ -46,6 +46,13 @@ type FlowPort struct {
 	Color string
 	// Gap is whether hidden jacks are missing just above this one.
 	Gap bool
+	// Jack names the stereo jack this port is one side of, empty for a mono
+	// jack. Ports sharing a Jack are drawn as one row (collapseStereoJacks).
+	Jack string
+	// Stereo marks a row that is a whole stereo jack, drawn with a second ring.
+	Stereo bool
+	// OpenLeg marks a stereo jack whose Y cable has its R leg not landed.
+	OpenLeg bool
 }
 
 // FlowNode is one box on a drawn graph.
@@ -107,6 +114,10 @@ type FlowEndpoint struct {
 type FlowEdge struct {
 	From FlowEndpoint
 	To   FlowEndpoint
+	// Pair and Shape carry a stereo cable's or a Y's identity (device-jacks),
+	// so a pair landing on one stereo row at each end is drawn as one line.
+	Pair  int64
+	Shape string
 	// Color is the derived strip colour of the signal on this cable, empty
 	// when none is derivable.
 	Color string
@@ -295,7 +306,14 @@ func buildInputGraph(data audioGraphData) FlowGraph {
 		}
 		for _, port := range sourcePortLabels(source) {
 			key := portKey{"source:" + itoa(source.ID), SideOut, port.index}
+			jack := ""
+			if source.Width == "stereo" && source.Jacks == 1 {
+				// A one-jack stereo source is one row on the rail.
+				jack = "source:" + itoa(source.ID)
+				port.label = source.Name
+			}
 			rail.Outputs = append(rail.Outputs, FlowPort{
+				Jack:    jack,
 				Label:   port.label,
 				Patched: patched[key],
 				Color:   colors[key],
@@ -441,7 +459,7 @@ func buildInputGraph(data audioGraphData) FlowGraph {
 
 	graph.Nodes = append(graph.Nodes, passThroughNodes(data, patched, colors, true)...)
 	graph.Edges = inputEdges(data, colors)
-	return hidePorts(graph, data.hidden, domain.GraphInput, nil)
+	return collapseStereoJacks(hidePorts(graph, data.hidden, domain.GraphInput, inputDeviceOutCounts(data.inDevices)))
 }
 
 // buildOutputGraph assembles the output signal-flow graph. Its node set is the
@@ -548,34 +566,14 @@ func buildOutputGraph(data audioGraphData) FlowGraph {
 			X:     device.PositionX,
 			Y:     device.PositionY,
 		}
-		for i := 0; i < device.InputPortCount; i++ {
-			key := portKey{"device:" + itoa(device.ID), SideIn, i}
-			node.Inputs = append(node.Inputs, FlowPort{
-				Label:   fmt.Sprintf("In %d", i+1),
-				Patched: patched[key],
-				Color:   colors[key],
-			})
-		}
-		for i := 0; i < device.OutputPortCount; i++ {
-			key := portKey{"device:" + itoa(device.ID), SideOut, i}
-			node.Outputs = append(node.Outputs, FlowPort{
-				Label:   fmt.Sprintf("Out %d", i+1),
-				Patched: patched[key],
-				Color:   colors[key],
-			})
-		}
+		key := "device:" + itoa(device.ID)
+		node.Inputs = profilePorts(device.Profile, domain.SideIn, key, SideIn, device.InputPortCount, "In", patched, colors)
+		node.Outputs = profilePorts(device.Profile, domain.SideOut, key, SideOut, device.OutputPortCount, "Out", patched, colors)
 		// Link-out ports daisy-chain one destination device to the next
 		// (sub -> sub -> top). They are their own from_kind and are never
 		// counted toward OutputPortCount, so they follow the ordinary
 		// outputs on the same side of the box.
-		for i := 0; i < device.LinkPortCount; i++ {
-			key := portKey{"device_link:" + itoa(device.ID), SideOut, i}
-			node.Outputs = append(node.Outputs, FlowPort{
-				Label:   fmt.Sprintf("Link %d", i+1),
-				Patched: patched[key],
-				Color:   colors[key],
-			})
-		}
+		node.Outputs = append(node.Outputs, profilePorts(device.Profile, domain.SideLink, "device_link:"+itoa(device.ID), SideOut, device.LinkPortCount, "Link", patched, colors)...)
 		node.Footer = fmt.Sprintf("%d in / %d out", device.InputPortCount, device.OutputPortCount)
 		if device.LinkPortCount > 0 {
 			node.Footer += fmt.Sprintf(" / %d link", device.LinkPortCount)
@@ -584,7 +582,7 @@ func buildOutputGraph(data audioGraphData) FlowGraph {
 	}
 
 	graph.Edges = outputEdges(data, colors)
-	return hidePorts(graph, data.hidden, domain.GraphOutput, data.outDevices)
+	return collapseStereoJacks(hidePorts(graph, data.hidden, domain.GraphOutput, outputDeviceOutCounts(data.outDevices)))
 }
 
 // passThroughNodes builds the boxes signal passes through — stageboxes, stage
@@ -607,9 +605,22 @@ func passThroughNodes(data audioGraphData, patched map[portKey]bool, colors map[
 		if input {
 			count = box.InputCount
 		}
+		jackSide := domain.SideOut
+		if input {
+			jackSide = domain.SideIn
+		}
 		for i := 0; i < count; i++ {
-			node.Inputs = append(node.Inputs, portAt(key, SideIn, i, fmt.Sprintf("In %d", i+1), patched, colors))
-			node.Outputs = append(node.Outputs, portAt(key, SideOut, i, fmt.Sprintf("Out %d", i+1), patched, colors))
+			in := portAt(key, SideIn, i, fmt.Sprintf("In %d", i+1), patched, colors)
+			out := portAt(key, SideOut, i, fmt.Sprintf("Out %d", i+1), patched, colors)
+			// A box's rows keep their plain numbers unless the jack says
+			// otherwise: a stereo jack, or a run named for something else.
+			if label, jack := jackPortLabel(box.Profile, jackSide, i); jack != "" {
+				out.Label, out.Jack, in.Jack = label, key+":"+jack, key+":"+jack
+			} else if label := misleadingJackLabel(box.Profile, jackSide, i); label != "" {
+				out.Label = label
+			}
+			node.Inputs = append(node.Inputs, in)
+			node.Outputs = append(node.Outputs, out)
 		}
 		node.Footer = fmt.Sprintf("%d in / %d out - %d used", box.InputCount, box.OutputCount, countPatched(node.Inputs))
 		nodes = append(nodes, node)
@@ -638,13 +649,13 @@ func passThroughNodes(data audioGraphData, patched map[portKey]bool, colors map[
 		for _, device := range data.inDevices {
 			key := "device:" + itoa(device.ID)
 			node := FlowNode{Key: key, Title: device.Name, Badge: "DEV", X: device.PositionX, Y: device.PositionY}
-			for i := 0; i < device.InputPortCount; i++ {
-				node.Inputs = append(node.Inputs, portAt(key, SideIn, i, fmt.Sprintf("In %d", i+1), patched, colors))
-			}
-			for i := 0; i < device.OutputPortCount; i++ {
-				node.Outputs = append(node.Outputs, portAt(key, SideOut, i, fmt.Sprintf("Out %d", i+1), patched, colors))
-			}
+			node.Inputs = profilePorts(device.Profile, domain.SideIn, key, SideIn, device.InputPortCount, "In", patched, colors)
+			node.Outputs = profilePorts(device.Profile, domain.SideOut, key, SideOut, device.OutputPortCount, "Out", patched, colors)
+			node.Outputs = append(node.Outputs, profilePorts(device.Profile, domain.SideLink, "device_link:"+itoa(device.ID), SideOut, device.LinkPortCount, "Link", patched, colors)...)
 			node.Footer = fmt.Sprintf("%d in / %d out", device.InputPortCount, device.OutputPortCount)
+			if device.LinkPortCount > 0 {
+				node.Footer += fmt.Sprintf(" / %d link", device.LinkPortCount)
+			}
 			nodes = append(nodes, node)
 		}
 	}
@@ -685,6 +696,11 @@ func inputEdges(data audioGraphData, colors map[portKey]string) []FlowEdge {
 	// channel 7 port 1 lands on the rail's Nth row, not on row 1.
 	offset := channelPortOffsets(data.channels)
 
+	linkOffset := map[int64]int{}
+	for _, device := range data.inDevices {
+		linkOffset[device.ID] = device.OutputPortCount
+	}
+
 	var edges []FlowEdge
 	for _, cable := range data.inCables {
 		from := FlowEndpoint{Side: SideOut, Port: cable.FromPort}
@@ -692,6 +708,9 @@ func inputEdges(data audioGraphData, colors map[portKey]string) []FlowEdge {
 		case "source":
 			from.NodeKey = "source:0"
 			from.Port = sourcePortOffset(data.sources, cable.FromID) + cable.FromPort
+		case "device_link":
+			from.NodeKey = "device:" + itoa(cable.FromID)
+			from.Port = linkOffset[cable.FromID] + cable.FromPort
 		default:
 			from.NodeKey = fmt.Sprintf("%s:%d", cable.FromKind, cable.FromID)
 		}
@@ -708,7 +727,7 @@ func inputEdges(data audioGraphData, colors map[portKey]string) []FlowEdge {
 		if from.NodeKey == "" || to.NodeKey == "" {
 			continue
 		}
-		edges = append(edges, FlowEdge{From: from, To: to, Color: colors[portKey{from.NodeKey, SideOut, from.Port}]})
+		edges = append(edges, FlowEdge{From: from, To: to, Color: colors[portKey{from.NodeKey, SideOut, from.Port}], Pair: pairOf(cable.PairID), Shape: cable.Shape})
 	}
 	return edges
 }
@@ -754,7 +773,7 @@ func outputEdges(data audioGraphData, colors map[portKey]string) []FlowEdge {
 		if from.NodeKey == "" || to.NodeKey == "" {
 			continue
 		}
-		edges = append(edges, FlowEdge{From: from, To: to, Color: colors[portKey{from.NodeKey, SideOut, from.Port}]})
+		edges = append(edges, FlowEdge{From: from, To: to, Color: colors[portKey{from.NodeKey, SideOut, from.Port}], Pair: pairOf(cable.PairID), Shape: cable.Shape})
 	}
 	return edges
 }
@@ -895,3 +914,149 @@ func countPatched(ports []FlowPort) int {
 }
 
 func itoa(v int64) string { return fmt.Sprintf("%d", v) }
+
+func pairOf(id *int64) int64 {
+	if id == nil {
+		return 0
+	}
+	return *id
+}
+
+// jackPortLabel is a port's label from its box's profile and the identity of
+// the stereo jack it is one side of ("" for a mono jack).
+func jackPortLabel(p *domain.ConnectorProfile, side string, port int) (string, string) {
+	if p == nil {
+		return "", ""
+	}
+	jack, ok := p.JackForPort(side, port)
+	if !ok {
+		return "", ""
+	}
+	if jack.Width != "stereo" {
+		return jack.Label(), ""
+	}
+	return jack.Label(), side + ":" + itoa(int64(jack.Index))
+}
+
+// profilePorts lays out one side of a device from its profile: one row per
+// port, labelled by its jack, with a stereo jack's two rows tagged so
+// collapseStereoJacks draws them as one.
+func profilePorts(p *domain.ConnectorProfile, side, key string, flowSide FlowSide, count int, fallback string, patched map[portKey]bool, colors map[portKey]string) []FlowPort {
+	ports := make([]FlowPort, 0, count)
+	for i := 0; i < count; i++ {
+		port := portAt(key, flowSide, i, fmt.Sprintf("%s %d", fallback, i+1), patched, colors)
+		if label, jack := jackPortLabel(p, side, i); label != "" {
+			port.Label = label
+			if jack != "" {
+				port.Jack = key + ":" + jack
+			}
+		}
+		ports = append(ports, port)
+	}
+	return ports
+}
+
+func outputDeviceOutCounts(devices []domain.OutputDevice) map[string]int {
+	outs := map[string]int{}
+	for _, device := range devices {
+		outs["device:"+itoa(device.ID)] = device.OutputPortCount
+	}
+	return outs
+}
+
+func inputDeviceOutCounts(devices []domain.InputDevice) map[string]int {
+	outs := map[string]int{}
+	for _, device := range devices {
+		if device.LinkPortCount > 0 {
+			outs["device:"+itoa(device.ID)] = device.OutputPortCount
+		}
+	}
+	return outs
+}
+
+// collapseStereoJacks draws each stereo jack as one row (device-jacks): the
+// adjacent rows sharing a Jack become one Stereo row, every cable end is
+// renumbered to match, and a stereo cable's two sides, now landing on the
+// same rows, become one line. A Y keeps a line per leg, forking from its
+// stereo row; a Y with one leg marks that row OpenLeg.
+func collapseStereoJacks(graph FlowGraph) FlowGraph {
+	moved := map[portKey]int{}
+	for i := range graph.Nodes {
+		node := &graph.Nodes[i]
+		collapse := func(side FlowSide, ports []FlowPort) []FlowPort {
+			var out []FlowPort
+			for index, port := range ports {
+				if port.Jack != "" && len(out) > 0 && out[len(out)-1].Jack == port.Jack {
+					last := &out[len(out)-1]
+					last.Patched = last.Patched || port.Patched
+					if last.Color == "" {
+						last.Color = port.Color
+					}
+					moved[portKey{node.Key, side, index}] = len(out) - 1
+					continue
+				}
+				if port.Jack != "" {
+					port.Stereo = true
+				}
+				moved[portKey{node.Key, side, index}] = len(out)
+				out = append(out, port)
+			}
+			return out
+		}
+		inputs := collapse(SideIn, node.Inputs)
+		outputs := collapse(SideOut, node.Outputs)
+		// A run heading counts rows, so it moves with the rows above it.
+		if node.Run != nil {
+			if start, ok := moved[portKey{node.Key, SideIn, node.Run.Start}]; ok {
+				node.Run.Start = start
+			}
+		}
+		node.Inputs, node.Outputs = inputs, outputs
+	}
+
+	legs := map[int64]int{}
+	for _, edge := range graph.Edges {
+		if edge.Pair != 0 {
+			legs[edge.Pair]++
+		}
+	}
+	seen := map[[2]FlowEndpoint]bool{}
+	var edges []FlowEdge
+	for _, edge := range graph.Edges {
+		for _, end := range []*FlowEndpoint{&edge.From, &edge.To} {
+			if row, ok := moved[portKey{end.NodeKey, end.Side, end.Port}]; ok {
+				end.Port = row
+			}
+		}
+		key := [2]FlowEndpoint{edge.From, edge.To}
+		if edge.Pair != 0 && seen[key] {
+			continue // the stereo cable's other side, already drawn
+		}
+		seen[key] = true
+		if edge.Shape == "y" && legs[edge.Pair] == 1 {
+			for _, end := range []FlowEndpoint{edge.From, edge.To} {
+				if node, ok := nodeIndex(graph, end.NodeKey); ok {
+					ports := graph.Nodes[node].Inputs
+					if end.Side == SideOut {
+						ports = graph.Nodes[node].Outputs
+					}
+					if end.Port < len(ports) && ports[end.Port].Stereo {
+						ports[end.Port].OpenLeg = true
+					}
+				}
+			}
+		}
+		edges = append(edges, edge)
+	}
+	graph.Edges = edges
+	return graph
+}
+
+func nodeIndex(graph FlowGraph, key string) (int, bool) {
+	for i, node := range graph.Nodes {
+		if node.Key == key {
+			return i, true
+		}
+	}
+	return 0, false
+}

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { AudioPatchOutput, Console, OutputCable, OutputDevice, StageMulti } from '../types'
 import {
   consoleLocalPorts,
+  devicePorts,
+  stageboxPorts,
   derivedCableColor,
   derivedOutputPortColor,
   isCablelessToKind,
@@ -174,5 +176,38 @@ describe('isStageMultiVisibleInOutputGraph', () => {
     const multi = stageMulti({ id: 5, show_in_output_graph: false })
     const wired = cable({ from_kind: 'stage_multi', from_id: 6, to_kind: 'device', to_id: 10 })
     expect(isStageMultiVisibleInOutputGraph(multi, [wired])).toBe(false)
+  })
+})
+
+describe('device-jacks: ports come from the profile', () => {
+  it('labels an HP amp’s stereo outputs by jack and side, each port knowing its jack', () => {
+    const hpAmp = {
+      id: 4, event_id: 1, name: 'HP amp', input_port_count: 4, output_port_count: 4, link_port_count: 0, position_x: 0, position_y: 0,
+      profile: {
+        kind: 'device' as const,
+        inputs: [{ count: 4, connector: 'xlr', width: 'mono' as const, name: 'In' }],
+        outputs: [{ count: 2, connector: 'trs', width: 'stereo' as const, name: 'Out' }],
+        links: [],
+        routes: [],
+      },
+    }
+    const { inputs, outputs } = devicePorts(hpAmp)
+    expect(inputs.map((p) => p.label)).toEqual(['In 1', 'In 2', 'In 3', 'In 4'])
+    expect(outputs.map((p) => p.label)).toEqual(['Out 1 L', 'Out 1 R', 'Out 2 L', 'Out 2 R'])
+    expect(outputs[1].jack).toEqual({ side: 'out', index: 0, width: 'stereo', label: 'Out 1', role: 'R' })
+  })
+
+  it('keeps a stagebox’s plain sends as Out N and names its headphone jacks', () => {
+    const stageGrid = {
+      id: 2, event_id: 1, name: 'SB', model: '', input_count: 8, output_count: 8, connection_type: '', position_x: 0, position_y: 0, input_position_x: 0, input_position_y: 0,
+      profile: {
+        kind: 'stagebox' as const,
+        inputs: [{ count: 8, connector: 'xlr', width: 'mono' as const, name: 'In' }],
+        outputs: [{ count: 4, connector: 'xlr', width: 'mono' as const, name: 'Out' }, { count: 2, connector: 'trs', width: 'stereo' as const, name: 'HP' }],
+        links: [],
+        routes: [],
+      },
+    }
+    expect(stageboxPorts(stageGrid).outputs.map((p) => p.label)).toEqual(['Out 1', 'Out 2', 'Out 3', 'Out 4', 'HP 1 L', 'HP 1 R', 'HP 2 L', 'HP 2 R'])
   })
 })

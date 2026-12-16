@@ -19,6 +19,31 @@ function keys(marks: HiddenPort[], readOnly = false, of: PortBox = box): string 
 }
 
 describe('PortKeys', () => {
+  it('has one key for a stereo jack, numbered by jack', () => {
+    const grid = {
+      kind: 'stagebox' as const,
+      inputs: [{ count: 8, connector: 'xlr', width: 'mono' as const, name: 'In' }],
+      outputs: [
+        { count: 4, connector: 'xlr', width: 'mono' as const, name: 'Out' },
+        { count: 2, connector: 'trs', width: 'stereo' as const, name: 'HP' },
+      ],
+      links: [],
+      routes: [],
+    }
+    const sb: PortBox = { graph: 'output', kind: 'stagebox', id: 2 }
+    const marks: HiddenPort[] = [{ graph: 'output', kind: 'stagebox', ref_id: 2, side: 'both', port: 6 }]
+    const html = renderToStaticMarkup(
+      <PortKeys box={sb} groups={[portGroup(sb, 'both', 8, [], marks, grid, 'out')]} marks={marks} colorOf={() => undefined} onChange={() => {}} readOnly={false} />,
+    )
+    expect(occurrences(html, 'role="checkbox"')).toBe(6)
+    // HP 1 is the fifth jack, so its key is 5, not 5–6.
+    expect(html).toContain('aria-label="Jack 5"')
+    expect(html).toContain('aria-label="Jack 6"')
+    expect(html).not.toContain('Jack 7')
+    // One side of a stereo jack marked is not the jack hidden.
+    expect(html).toContain('6 of 6 shown')
+  })
+
   it('has a key a jack, a patched one locked, a hidden one unchecked', () => {
     const html = keys(marksOf(2, 3))
     expect(occurrences(html, 'role="checkbox"')).toBe(12)

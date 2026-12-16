@@ -37,7 +37,7 @@ export function InputDeviceSection({
     onSuccess: invalidate,
   })
   const updateM = useMutation({
-    mutationFn: ({ id, data }: { id: number; data: Omit<InputDevice, 'id' | 'event_id'> }) => updateInputDevice(eventId, id, data),
+    mutationFn: ({ id, data, confirm }: { id: number; data: Omit<InputDevice, 'id' | 'event_id'>; confirm?: boolean }) => updateInputDevice(eventId, id, data, confirm),
     onSuccess: invalidate,
   })
   const deleteM = useMutation({ mutationFn: (id: number) => deleteInputDevice(eventId, id), onSuccess: invalidate })
@@ -55,7 +55,7 @@ export function InputDeviceSection({
       minInputs={1}
       withOutputs
       onCreate={(data: DeviceDraftData) => createM.mutate(data)}
-      onUpdate={(id, data) => updateM.mutate({ id, data })}
+      onUpdate={(id, data, confirm) => updateM.mutateAsync({ id, data, confirm })}
       onDelete={(device) => deleteM.mutate(device.id)}
       error={createM.error ?? updateM.error ?? deleteM.error}
       readOnly={readOnly}

@@ -192,6 +192,12 @@ func decodeOwnedItem(w http.ResponseWriter, r *http.Request) (domain.OwnedItem, 
 	if item.QuantityOwned == 0 {
 		item.QuantityOwned = 1
 	}
+	if item.Profile != nil {
+		if err := item.Profile.Validate(); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return domain.OwnedItem{}, false
+		}
+	}
 	return item, true
 }
 

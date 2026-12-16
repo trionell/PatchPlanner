@@ -270,7 +270,6 @@ func TestRecorder(t *testing.T) {
 
 	// Two patched preamps: a source cabled straight into each channel.
 	sources := fmt.Sprintf("%s/events/%d/input-sources", server.URL, eventID)
-	cables := fmt.Sprintf("%s/events/%d/input-cables", server.URL, eventID)
 	var patched []domain.InputChannel
 	for n := 1; n <= 2; n++ {
 		channel := f.mustAddChannel(map[string]any{"channel_number": n})
@@ -279,9 +278,7 @@ func TestRecorder(t *testing.T) {
 			t.Fatalf("POST source: %d %s", status, raw)
 		}
 		source := decodeJSON[domain.InputSource](t, raw)
-		if status, raw := doJSON(t, http.MethodPost, cables, map[string]any{"from_kind": "source", "from_id": source.ID, "to_kind": "channel", "to_id": channel.ID}); status != http.StatusCreated {
-			t.Fatalf("POST cable: %d %s", status, raw)
-		}
+		feedChannel(t, server.URL, eventID, "source", source.ID, 0, channel.ID, nil)
 		patched = append(patched, channel)
 	}
 	f.mustAddChannel(map[string]any{"channel_number": 3}) // unpatched: not recorded

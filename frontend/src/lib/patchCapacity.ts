@@ -1,3 +1,4 @@
+import { unwiredDevices } from './jacks'
 import type { Console, DeskModel, InputCable, InputChannel, OutputCable, StageMulti, Stagebox } from '../types'
 import { deskLabel, isOver, poolCapacity, poolUsage } from './deskStrips'
 
@@ -166,6 +167,8 @@ export function inputPatchStatus(input: {
   stageboxes: Stagebox[]
   stageMultis: StageMulti[]
   cables: InputCable[]
+  /** The graph's devices: one with nothing wired is a gap (device-jacks D8). */
+  devices?: { id: number; name: string }[]
 }): PatchStatus {
   const capacity = input.desk
     ? (({ label, overCapacity }) => ({ labels: [label], overCapacity }))(deskInputCapacity(input.desk, input.channels))
@@ -181,7 +184,10 @@ export function inputPatchStatus(input: {
     consoleLabels: capacity.labels,
     boxes: boxUsage(input.stageboxes, input.stageMultis, input.cables, 'input'),
     cablesPicked: cablesPicked(input.cables),
-    gaps: input.gaps.map((channel) => `Ch ${channel.channel_number} ${channel.channel_name || ''} has no source`.replace('  ', ' ')),
+    gaps: [
+      ...input.gaps.map((channel) => `Ch ${channel.channel_number} ${channel.channel_name || ''} has no source`.replace('  ', ' ')),
+      ...unwiredDevices(input.devices ?? [], input.cables).map((device) => `${device.name} has nothing wired`),
+    ],
     overCapacity: capacity.overCapacity,
   }
 }
@@ -197,6 +203,8 @@ export function outputPatchStatus(input: {
   stageboxes: Stagebox[]
   stageMultis: StageMulti[]
   cables: OutputCable[]
+  /** The graph's devices: one with nothing wired is a gap (device-jacks D8). */
+  devices?: { id: number; name: string }[]
 }): PatchStatus {
   const capacity = input.desk
     ? input.desk.model.engine === 'generic'
@@ -214,7 +222,10 @@ export function outputPatchStatus(input: {
     consoleLabels: capacity.labels,
     boxes: boxUsage(input.stageboxes, input.stageMultis, input.cables, 'output'),
     cablesPicked: cablesPicked(input.cables),
-    gaps: input.gaps.map((output) => `Out ${output.output_number} ${output.output_name || ''} is not patched`.replace('  ', ' ')),
+    gaps: [
+      ...input.gaps.map((output) => `Out ${output.output_number} ${output.output_name || ''} is not patched`.replace('  ', ' ')),
+      ...unwiredDevices(input.devices ?? [], input.cables).map((device) => `${device.name} has nothing wired`),
+    ],
     overCapacity: capacity.overCapacity,
   }
 }

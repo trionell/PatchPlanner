@@ -2,9 +2,12 @@ import { Fragment, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createItem, deleteItem, listFixtureModes, updateItem, type ItemDraft } from '../../api/inventories'
 import { useRowEditor } from '../../hooks/useRowEditor'
+import { useProfileConnectors } from '../../hooks/useProfileConnectors'
+import { canonicalProfile, profileSummary } from '../../lib/jacks'
 import { matchesSearch } from '../../lib/patchSearch'
 import type { InventoryCategory, InventoryItem } from '../../types'
 import { FixtureModeManager } from '../FixtureModeManager'
+import { ConnectorProfileEditor } from '../event/ConnectorProfileEditor'
 import { RowEditor } from '../event/RowEditor'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { FieldStack } from '../ui/GearList'
@@ -28,7 +31,7 @@ import { useQuery } from '@tanstack/react-query'
  * modes is visible without opening anything — which used to cost one click each.
  */
 
-const COLUMNS = ['Item', 'Description', 'Category', 'Qty', 'Price', 'Modes']
+const COLUMNS = ['Item', 'Description', 'Category', 'Qty', 'Price', 'Modes', 'Jacks']
 
 const EMPTY: ItemDraft = { category_id: 0, name: '', description: '', quantity_available: 0, price_ex_vat: 0 }
 
@@ -54,6 +57,7 @@ export function InventorySheet({
   readOnly = false,
 }: InventorySheetProps) {
   const queryClient = useQueryClient()
+  const connectors = useProfileConnectors()
 
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: ['inventory-categories', inventoryId] })
@@ -90,16 +94,21 @@ export function InventorySheet({
       description: item.description ?? '',
       quantity_available: item.quantity_available,
       price_ex_vat: item.price_ex_vat,
+      profile: item.profile ?? null,
     }),
     persist: (item, draft) => {
+      const sameProfile = (draft.profile ? canonicalProfile(draft.profile) : '') === (item.profile ? canonicalProfile(item.profile) : '')
       const unchanged =
         draft.category_id === item.category_id &&
         draft.name === item.name &&
         draft.description === (item.description ?? '') &&
         draft.quantity_available === item.quantity_available &&
-        draft.price_ex_vat === item.price_ex_vat
+        draft.price_ex_vat === item.price_ex_vat &&
+        sameProfile
       if (unchanged) return
-      save.mutate({ id: item.id, draft })
+      // The profile is sent only when it changed: absent, the server keeps it.
+      const { profile, ...fields } = draft
+      save.mutate({ id: item.id, draft: sameProfile ? fields : { ...fields, profile: profile ?? null } })
     },
   })
 
@@ -141,6 +150,7 @@ export function InventorySheet({
                   <NumCell>{item.quantity_available}</NumCell>
                   <NumCell>{item.price_ex_vat.toFixed(2)}</NumCell>
                   <ModesCell inventoryId={inventoryId} item={item} />
+                  <NumCell className="whitespace-nowrap">{item.profile ? profileSummary(item.profile) : <Dash />}</NumCell>
                 </SheetRow>
 
                 {open && editor.draft && (
@@ -157,6 +167,13 @@ export function InventorySheet({
                           // item — never in a dialog opened from its own row.
                           item.category_type === 'lighting' ? (
                             <FixtureModeManager inventoryId={inventoryId} itemId={item.id} />
+                          ) : item.category_type === 'audio' ? (
+                            // A profile is part of the item's draft and saves with it.
+                            <ConnectorProfileEditor
+                              value={editor.draft.profile ?? undefined}
+                              onChange={(profile) => editor.setDraft((prev) => (prev ? { ...prev, profile: profile ?? null } : prev))}
+                              connectors={connectors}
+                            />
                           ) : undefined
                         }
                       >

@@ -20,7 +20,6 @@ func TestOutputDeviceLifecycle(t *testing.T) {
 	eventID := seedEvent(t, server.URL)
 	ampItem := seedItem(t, database, "Lab.Gruppen FP2400", 1, 400)
 	devicesURL := fmt.Sprintf("%s/events/%d/output-devices", server.URL, eventID)
-	cablesURL := fmt.Sprintf("%s/events/%d/output-cables", server.URL, eventID)
 
 	// Mutual exclusivity: neither inventory_item_id nor owned_item_id set.
 	if status, raw := doJSON(t, http.MethodPost, devicesURL, map[string]any{"name": "Amp rack", "input_port_count": 1, "input_connector_type": "xlr"}); status != http.StatusBadRequest {
@@ -79,13 +78,7 @@ func TestOutputDeviceLifecycle(t *testing.T) {
 		}
 		outputID := decodeJSON[domain.AudioPatchOutput](t, raw).ID
 
-		status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
-			"from_kind": "mixer", "from_id": outputID, "from_port": 0,
-			"to_kind": "device", "to_id": device.ID, "to_port": outputNumber - 1,
-		})
-		if status != http.StatusCreated {
-			t.Fatalf("POST cable for output %d: status %d body %s", outputNumber, status, raw)
-		}
+		feedFromDesk(t, server.URL, eventID, outputID, "device", device.ID, outputNumber-1, nil)
 	}
 
 	// SC-002: counted exactly once regardless of reference count.
@@ -125,7 +118,10 @@ func TestOutputDeviceLifecycle(t *testing.T) {
 			t.Errorf("cable still references the deleted device: %+v", cable)
 		}
 	}
-	if len(afterPatch.OutputCables) != 0 {
-		t.Errorf("cables remain after their only device was deleted: %+v", afterPatch.OutputCables)
+	// Only the desk's routes to the sends remain; every cable into the device went with it.
+	for _, cable := range afterPatch.OutputCables {
+		if cable.FromKind != "mixer" {
+			t.Errorf("cable remains after its only device was deleted: %+v", cable)
+		}
 	}
 }

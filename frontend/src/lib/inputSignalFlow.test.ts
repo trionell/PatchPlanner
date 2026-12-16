@@ -16,7 +16,7 @@ function source(overrides: Partial<InputSource>): InputSource {
   return { id: 1, event_id: 1, name: 'Shure SM58', kind: 'mic', connector_type: 'xlr', phantom_power: true, width: 'mono', position_x: 0, position_y: 0, ...overrides }
 }
 function device(overrides: Partial<InputDevice>): InputDevice {
-  return { id: 1, event_id: 1, name: 'DI', input_port_count: 1, output_port_count: 1, position_x: 0, position_y: 0, ...overrides }
+  return { id: 1, event_id: 1, name: 'DI', input_port_count: 1, output_port_count: 1, link_port_count: 0, position_x: 0, position_y: 0, ...overrides }
 }
 function cable(overrides: Partial<InputCable>): InputCable {
   return { id: 1, event_id: 1, from_kind: 'source', from_id: 1, from_port: 0, to_kind: 'channel', to_id: 1, to_port: 0, ...overrides }
@@ -153,5 +153,73 @@ describe('buildInputChannelFlows', () => {
       inputContext([], [], []),
     )
     expect(flows.map((flow) => flow.channelNumber)).toEqual([3, 12])
+  })
+})
+
+describe('device-jacks: input chains follow routing', () => {
+  // A stereo-in DI: a laptop's one stereo jack split onto two mono XLR outs.
+  const splitDi = device({
+    id: 30,
+    name: 'Laptop DI',
+    input_port_count: 2,
+    output_port_count: 2,
+    profile: {
+      kind: 'device',
+      inputs: [{ count: 1, connector: 'trs', width: 'stereo', name: 'In' }],
+      outputs: [{ count: 2, connector: 'xlr', width: 'mono', name: 'Out' }],
+      links: [],
+      routes: [{ to: 'out', port: 0, from: 0 }, { to: 'out', port: 1, from: 1 }],
+    },
+  })
+  const laptop = source({ id: 9, name: 'Laptop', width: 'stereo', jacks: 1 })
+
+  it('walks back from Out 2 through the R side of the stereo input', () => {
+    const cables = [
+      cable({ id: 1, from_kind: 'source', from_id: 9, from_port: 0, to_kind: 'device', to_id: 30, to_port: 0, pair_id: 1, shape: 'stereo' }),
+      cable({ id: 2, from_kind: 'source', from_id: 9, from_port: 1, to_kind: 'device', to_id: 30, to_port: 1, pair_id: 1, shape: 'stereo' }),
+      cable({ id: 3, from_kind: 'device', from_id: 30, from_port: 1, to_kind: 'channel', to_id: 1, to_port: 0 }),
+    ]
+    const flow = buildInputChannelFlow(channel({}), inputContext([laptop], [splitDi], cables))
+    expect(flow.paths[0].sourceName).toBe('Laptop')
+    expect(flow.paths[0].hops.map((h) => h.label)).toEqual(['Laptop', 'Laptop DI'])
+  })
+
+  it('ends at a device whose output nothing feeds', () => {
+    const unrouted = { ...splitDi, profile: { ...splitDi.profile!, routes: [] } }
+    const cables = [
+      cable({ id: 1, from_kind: 'source', from_id: 9, from_port: 0, to_kind: 'device', to_id: 30, to_port: 0 }),
+      cable({ id: 3, from_kind: 'device', from_id: 30, from_port: 0, to_kind: 'channel', to_id: 1, to_port: 0 }),
+    ]
+    const flow = buildInputChannelFlow(channel({}), inputContext([laptop], [unrouted], cables))
+    expect(flow.paths[0].hops.map((h) => h.label)).toEqual(['Laptop DI'])
+    expect(flow.paths[0].sourceName).toBeUndefined()
+  })
+
+  it('never walks a channel back through a DI’s link', () => {
+    const bassDi = device({
+      id: 31,
+      name: 'Bass DI',
+      link_port_count: 1,
+      profile: {
+        kind: 'device',
+        inputs: [{ count: 1, connector: 'jack', width: 'mono', name: 'In' }],
+        outputs: [{ count: 1, connector: 'xlr', width: 'mono', name: 'Out' }],
+        links: [{ count: 1, connector: 'jack', width: 'mono', name: 'Link' }],
+        routes: [{ to: 'out', port: 0, from: 0 }, { to: 'link', port: 0, from: 0 }],
+      },
+    })
+    const amp = device({ id: 32, name: 'Bass amp' })
+    const bass = source({ id: 8, name: 'Bass' })
+    const cables = [
+      cable({ id: 1, from_kind: 'source', from_id: 8, to_kind: 'device', to_id: 31, to_port: 0 }),
+      cable({ id: 2, from_kind: 'device', from_id: 31, from_port: 0, to_kind: 'channel', to_id: 1, to_port: 0 }),
+      cable({ id: 3, from_kind: 'device_link', from_id: 31, from_port: 0, to_kind: 'device', to_id: 32, to_port: 0 }),
+      cable({ id: 4, from_kind: 'device', from_id: 32, from_port: 0, to_kind: 'channel', to_id: 2, to_port: 0 }),
+    ]
+    const context = inputContext([bass], [bassDi, amp], cables)
+    expect(buildInputChannelFlow(channel({}), context).paths[0].hops.map((h) => h.label)).toEqual(['Bass', 'Bass DI'])
+    const ampChannel = buildInputChannelFlow(channel({ id: 2, channel_number: 2 }), context)
+    expect(ampChannel.paths[0].hops.map((h) => h.label)).toEqual(['Bass amp'])
+    expect(ampChannel.paths[0].sourceName).toBeUndefined()
   })
 })
