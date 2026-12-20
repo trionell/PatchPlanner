@@ -8,7 +8,7 @@ const stageboxes: Stagebox[] = [
   { id: 1, event_id: 1, name: 'SB1', model: '', input_count: 32, output_count: 16, connection_type: 'dante', position_x: 0, position_y: 0, input_position_x: 0, input_position_y: 0 },
 ]
 const stageMultis: StageMulti[] = [
-  { id: 5, event_id: 1, name: 'Multi A', length_m: 30, channels: 16, connector_type: 'harting', position_x: 0, position_y: 0, input_position_x: 0, input_position_y: 0, show_in_output_graph: true },
+  { id: 5, event_id: 1, name: 'Multi A', length_m: 30, channels: 16, connector_type: 'harting', position_x: 0, position_y: 0, input_position_x: 0, input_position_y: 0, returns: 16 },
 ]
 const itemLabelById = new Map([[7, 'NL4 10 m — Högtalarkabel']])
 
@@ -143,7 +143,7 @@ describe('landsOn', () => {
     expect(patched).toBe(true)
     expect(landings).toEqual([
       { sideLabel: 'FOH L', label: 'SB1 : 1' },
-      { sideLabel: 'FOH R', label: 'Multi A : 4' },
+      { sideLabel: 'FOH R', label: 'Multi A Ret 4' },
     ])
   })
 

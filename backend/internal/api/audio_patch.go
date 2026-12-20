@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -407,6 +408,10 @@ func (h AudioPatchHandler) createStageMulti(w http.ResponseWriter, r *http.Reque
 	if payload.Channels == 0 {
 		payload.Channels = 24
 	}
+	if payload.Returns < 0 {
+		writeError(w, http.StatusBadRequest, "returns must be 0 or more")
+		return
+	}
 	if !h.validItemRef(w, inventoryID, "inventory_item_id", payload.InventoryItemID) {
 		return
 	}
@@ -449,8 +454,26 @@ func (h AudioPatchHandler) updateStageMulti(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "invalid json body")
 		return
 	}
+	if payload.Returns < 0 {
+		writeError(w, http.StatusBadRequest, "returns must be 0 or more")
+		return
+	}
 	if !h.validItemRef(w, inventoryID, "inventory_item_id", payload.InventoryItemID) {
 		return
+	}
+	// A multi with no returns leaves the output side, so lowering the count
+	// under a patched return would strand that cable with no node to draw it
+	// on. Refuse rather than delete it: the planner unpatches it first.
+	if payload.Returns < existing.Returns {
+		highest, err := dbstore.StageMultiHighestPatchedReturn(h.DB, smID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if highest >= payload.Returns {
+			writeError(w, http.StatusConflict, fmt.Sprintf("Ret %d on %s is patched. Unpatch it before lowering the returns to %d.", highest+1, existing.Name, payload.Returns))
+			return
+		}
 	}
 	updated, err := dbstore.UpdateStageMulti(h.DB, smID, payload)
 	if err != nil {
@@ -1824,7 +1847,7 @@ func (h AudioPatchHandler) nodeOutputPortCount(w http.ResponseWriter, eventID in
 			writeError(w, http.StatusBadRequest, "from_id references a stage multi of another event")
 			return 0, false
 		}
-		count, err := dbstore.StageMultiChannelCount(h.DB, id)
+		count, err := dbstore.StageMultiReturnCount(h.DB, id)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return 0, false
@@ -1877,7 +1900,7 @@ func (h AudioPatchHandler) nodeInputPortCount(w http.ResponseWriter, eventID int
 			writeError(w, http.StatusBadRequest, "to_id references a stage multi of another event")
 			return 0, false
 		}
-		count, err := dbstore.StageMultiChannelCount(h.DB, id)
+		count, err := dbstore.StageMultiReturnCount(h.DB, id)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return 0, false

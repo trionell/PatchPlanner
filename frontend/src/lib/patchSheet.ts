@@ -319,9 +319,11 @@ export function outputChainSegments(
         const name = nodeNameFor({ ...node, kind: 'device' }, context)
         return [{ label: withSuffix(named ? `${name} ${named}` : `${name} in ${hop.node.port + 1}`, leavingSuffix(hop.label)), kind: 'device', missing: false, node, cableId: hop.cableId, detail }]
       }
+      // On the output side a multi's port is one of its returns.
+      const at = hop.node.kind === 'stage_multi' ? `${nodeNameFor(node, context)} Ret ${hop.node.port + 1}` : portLabel(nodeNameFor(node, context), hop.node.port)
       return [
         {
-          label: withSuffix(portLabel(nodeNameFor(node, context), hop.node.port), leavingSuffix(hop.label)),
+          label: withSuffix(at, leavingSuffix(hop.label)),
           kind: hop.node.kind === 'stage_multi' ? 'multi' : 'stagebox',
           missing: false,
           node,

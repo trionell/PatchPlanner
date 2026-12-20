@@ -106,7 +106,11 @@ function passThroughCount({ graph, kind, id }: PortBox, rig: { stageboxes: Stage
     const box = rig.stageboxes.find((candidate) => candidate.id === id)
     return (graph === 'input' ? box?.input_count : box?.output_count) ?? 0
   }
-  if (kind === 'stage_multi') return rig.stageMultis.find((candidate) => candidate.id === id)?.channels ?? 0
+  if (kind === 'stage_multi') {
+    // Its channels on the input graph, its returns on the output graph.
+    const multi = rig.stageMultis.find((candidate) => candidate.id === id)
+    return (graph === 'input' ? multi?.channels : multi?.returns) ?? 0
+  }
   const desk = rig.consoles.find((candidate) => candidate.id === id)
   if (!desk) return 0
   if (kind === 'console_aux') return auxJackCount(desk, cables)

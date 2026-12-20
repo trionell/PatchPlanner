@@ -627,7 +627,13 @@ func passThroughNodes(data audioGraphData, patched map[portKey]bool, colors map[
 	}
 
 	for _, multi := range data.stageMultis {
-		if !input && !multi.ShowInOutputGraph && !stageMultiHasOutputCable(data, multi.ID) {
+		// On the output graph a multi is its returns, and one without any is
+		// not drawn there at all.
+		pairs, noun := multi.Channels, "pair"
+		if !input {
+			pairs, noun = multi.Returns, "return"
+		}
+		if !input && pairs == 0 {
 			continue
 		}
 		key := "stage_multi:" + itoa(multi.ID)
@@ -637,11 +643,11 @@ func passThroughNodes(data audioGraphData, patched map[portKey]bool, colors map[
 		} else {
 			node.X, node.Y = multi.PositionX, multi.PositionY
 		}
-		for i := 0; i < multi.Channels; i++ {
+		for i := 0; i < pairs; i++ {
 			node.Inputs = append(node.Inputs, portAt(key, SideIn, i, itoa(int64(i+1)), patched, colors))
 			node.Outputs = append(node.Outputs, portAt(key, SideOut, i, itoa(int64(i+1)), patched, colors))
 		}
-		node.Footer = fmt.Sprintf("%s - %d used", plural(multi.Channels, "pair", "pairs"), countPatched(node.Inputs))
+		node.Footer = fmt.Sprintf("%s - %d used", plural(pairs, noun, noun+"s"), countPatched(node.Inputs))
 		nodes = append(nodes, node)
 	}
 
@@ -661,18 +667,6 @@ func passThroughNodes(data audioGraphData, patched map[portKey]bool, colors map[
 	}
 
 	return nodes
-}
-
-// stageMultiHasOutputCable reports whether an output cable runs to or from this
-// stage multi — the connector-adapter use that forces it to stay visible on
-// the output graph regardless of its ShowInOutputGraph flag.
-func stageMultiHasOutputCable(data audioGraphData, multiID int64) bool {
-	for _, cable := range data.outCables {
-		if (cable.FromKind == "stage_multi" && cable.FromID == multiID) || (cable.ToKind == "stage_multi" && cable.ToID == multiID) {
-			return true
-		}
-	}
-	return false
 }
 
 func portAt(node string, side FlowSide, index int, label string, patched map[portKey]bool, colors map[portKey]string) FlowPort {

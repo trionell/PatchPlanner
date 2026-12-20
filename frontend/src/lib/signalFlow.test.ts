@@ -6,7 +6,7 @@ const stageboxes: Stagebox[] = [
   { id: 1, event_id: 1, name: 'SB Stage L', model: '', input_count: 16, output_count: 8, connection_type: 'analog', position_x: 0, position_y: 0, input_position_x: 0, input_position_y: 0 },
 ]
 const stageMultis: StageMulti[] = [
-  { id: 5, event_id: 1, name: 'Multi A', length_m: 30, channels: 12, connector_type: 'harting', position_x: 0, position_y: 0, input_position_x: 0, input_position_y: 0, show_in_output_graph: true },
+  { id: 5, event_id: 1, name: 'Multi A', length_m: 30, channels: 12, connector_type: 'harting', position_x: 0, position_y: 0, input_position_x: 0, input_position_y: 0, returns: 12 },
 ]
 
 function output(overrides: Partial<AudioPatchOutput>): AudioPatchOutput {
@@ -67,7 +67,7 @@ describe('buildOutputChannelFlow', () => {
     expect(flow.hasGap).toBe(false)
   })
 
-  it('renders a stage-multi hand-off in the middle with no gap for its (always cable-less) input side', () => {
+  it('renders a stage-multi return in the middle with no gap for its (always cable-less) input side', () => {
     const speaker = device({ id: 10, name: 'Speaker', input_port_count: 1 })
     const cables = [
       cable({ id: 1, from_kind: 'mixer', from_id: 1, from_port: 0, to_kind: 'stage_multi', to_id: 5, to_port: 0 }),
@@ -75,7 +75,7 @@ describe('buildOutputChannelFlow', () => {
     ]
     const flow = buildOutputChannelFlow(output({}), outputContext([speaker], cables))
     expect(flow.paths[0].hops).toMatchObject([
-      { label: 'Multi A ch 1', kind: 'multi', missing: false, node: { kind: 'stage_multi', port: 0 } },
+      { label: 'Multi A Ret 1', kind: 'multi', missing: false, node: { kind: 'stage_multi', port: 0 } },
       { label: 'Speaker ch 1', kind: 'device', missing: false },
     ])
     expect(flow.hasGap).toBe(false)

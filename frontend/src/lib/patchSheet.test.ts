@@ -8,7 +8,7 @@ const stageboxes: Stagebox[] = [
   { id: 1, event_id: 1, name: 'SB1', model: '', input_count: 32, output_count: 16, connection_type: 'dante', position_x: 0, position_y: 0, input_position_x: 0, input_position_y: 0 },
 ]
 const stageMultis: StageMulti[] = [
-  { id: 5, event_id: 1, name: 'Multi A', length_m: 30, channels: 16, connector_type: 'harting', position_x: 0, position_y: 0, input_position_x: 0, input_position_y: 0, show_in_output_graph: true },
+  { id: 5, event_id: 1, name: 'Multi A', length_m: 30, channels: 16, connector_type: 'harting', position_x: 0, position_y: 0, input_position_x: 0, input_position_y: 0, returns: 16 },
 ]
 const itemLabelById = new Map([
   [7, 'XLR 10 m — Mikrofonkabel'],
@@ -174,6 +174,15 @@ describe('outputChainSegments', () => {
     ]
     const model = outputChainSegments(output(), outputContext({ cables }))
     expect(labels(model.lines[0].segments)).toEqual(['Mixer : 3', 'SB1 : 3', 'PLM 12K44 in 3'])
+  })
+
+  it('names a stage multi hop by its return (stage-multi-returns)', () => {
+    const cables = [
+      outCable({ id: 1, to_kind: 'stage_multi', to_id: 5, to_port: 2 }),
+      outCable({ id: 2, from_kind: 'stage_multi', from_id: 5, from_port: 2, to_kind: 'device', to_id: 10, to_port: 0 }),
+    ]
+    const model = outputChainSegments(output(), outputContext({ cables }))
+    expect(labels(model.lines[0].segments)).toEqual(['Mixer : 3', 'Multi A Ret 3', 'PLM 12K44 in 1'])
   })
 
   it('names the desk when the event has one', () => {

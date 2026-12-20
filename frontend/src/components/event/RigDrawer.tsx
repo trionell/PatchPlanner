@@ -59,7 +59,6 @@ export function RigDrawer({
   itemCount,
   readOnly = false,
 }: RigDrawerProps) {
-  const cables = [...inputCables, ...outputCables]
   return (
     <Drawer
       open={open}
@@ -76,7 +75,8 @@ export function RigDrawer({
         stageMultis={stageMultis}
         stageboxCount={stageboxes.length}
         audioItems={audioItems}
-        cables={cables}
+        inputCables={inputCables}
+        outputCables={outputCables}
         readOnly={readOnly}
       />
       {deviceSections}

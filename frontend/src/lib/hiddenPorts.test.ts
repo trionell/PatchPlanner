@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { HiddenPort, OutputDevice, PortChange, PortSide } from '../types'
-import { applyPortChange, deviceGroups, jackKeys, drawnPorts, hiddenSummary, isPortHidden, portGroup, portSpans } from './hiddenPorts'
+import type { HiddenPort, OutputDevice, PortChange, PortSide, StageMulti } from '../types'
+import { applyPortChange, boxGroups, deviceGroups, jackKeys, drawnPorts, hiddenSummary, isPortHidden, portGroup, portSpans } from './hiddenPorts'
 
 const mark = (port: number, side: PortSide = 'both', kind: HiddenPort['kind'] = 'stagebox', graph: HiddenPort['graph'] = 'input'): HiddenPort => ({ graph, kind, ref_id: 1, side, port })
 const cable = (from_kind: string, from_id: number, from_port: number, to_kind: string, to_id: number, to_port: number) => ({ from_kind, from_id, from_port, to_kind, to_id, to_port })
@@ -102,5 +102,14 @@ describe('isPortHidden', () => {
 describe('portSpans', () => {
   it('reads as the numbers on the panel', () => {
     expect(portSpans(new Set([7, 4, 5, 6, 0]))).toBe('1, 5-8')
+  })
+})
+
+describe('boxGroups for a stage multi (stage-multi-returns)', () => {
+  const loom: StageMulti = { id: 1, event_id: 1, name: 'Loom', length_m: 30, channels: 24, returns: 8, connector_type: 'xlr', position_x: 0, position_y: 0, input_position_x: 0, input_position_y: 0 }
+  const rig = { stageboxes: [], stageMultis: [loom], devices: [], consoles: [] }
+  it('offers its channels on the input graph and its returns on the output graph', () => {
+    expect(boxGroups({ graph: 'input', kind: 'stage_multi', id: 1 }, rig, [], []).map((group) => group.count)).toEqual([24])
+    expect(boxGroups({ graph: 'output', kind: 'stage_multi', id: 1 }, rig, [], []).map((group) => group.count)).toEqual([8])
   })
 })

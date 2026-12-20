@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDMXRange, nextCopyName, parseChannels, parseCount, parseInOut, toOptionalNumber } from './utils'
+import { formatDMXRange, nextCopyName, parseChannels, parseCount, parseInOut, parseMultiPairs, toOptionalNumber } from './utils'
 
 describe('toOptionalNumber', () => {
   it('parses numeric strings', () => {
@@ -87,5 +87,17 @@ describe('nextCopyName (device-duplicate)', () => {
   })
   it('counts a long serial number exactly', () => {
     expect(nextCopyName('SN 123456789012345678901', [])).toBe('SN 123456789012345678902')
+  })
+})
+
+describe('parseMultiPairs', () => {
+  it('reads N/M as channels and returns', () => {
+    expect(parseMultiPairs('Peavey 24/8 30m vinda. Multidon.')).toEqual({ channels: 24, returns: 8 })
+  })
+  it('leaves returns unstated for a bare channel count', () => {
+    expect(parseMultiPairs('12 ch')).toEqual({ channels: 12 })
+  })
+  it('is null without a count', () => {
+    expect(parseMultiPairs('10m')).toBeNull()
   })
 })

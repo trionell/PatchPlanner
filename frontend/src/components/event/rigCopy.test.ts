@@ -63,11 +63,11 @@ describe('duplicateStageMulti (device-duplicate)', () => {
   it('keeps the multi as it is, placed on both canvases', () => {
     const multi: StageMulti = {
       id: 3, event_id: 1, name: 'Multi A', length_m: 30, channels: 24, connector_type: 'xlr', inventory_item_id: 12,
-      show_in_output_graph: true, position_x: 0, position_y: 0, input_position_x: 0, input_position_y: 0,
+      returns: 8, position_x: 0, position_y: 0, input_position_x: 0, input_position_y: 0,
     }
     expect(duplicateStageMulti(multi, 'Multi A 2', 3)).toEqual({
       event_id: 1, name: 'Multi A 2', length_m: 30, channels: 24, connector_type: 'xlr', inventory_item_id: 12,
-      show_in_output_graph: true, position_x: 420, position_y: 220, input_position_x: 420, input_position_y: 220,
+      returns: 8, position_x: 420, position_y: 220, input_position_x: 420, input_position_y: 220,
     })
   })
 })
