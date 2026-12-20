@@ -27,7 +27,15 @@ const SPEED = 8
  * patches, a box selects or patches a run, and a block is dragged or stepped along
  * one axis. Nothing here decides what an act means; lib/matrixSession does.
  */
-export function MatrixGrid({ m, search, itemLabel, onPickFor }: { m: Matrix; search: string; itemLabel: (id: number) => string; onPickFor: (groups: string[]) => void }) {
+export function MatrixGrid({ m, search, itemLabel, onPickFor, onColumn, openColumn }: {
+  m: Matrix
+  search: string
+  itemLabel: (id: number) => string
+  onPickFor: (groups: string[]) => void
+  /** A click on a column's head, where it opens something (Desk Routing's mix). */
+  onColumn?: (line: Line) => void
+  openColumn?: string
+}) {
   const { patch, table, session, folded, opened, shown, readOnly } = m
   const searching = search.trim() !== ''
   const view = useMemo(() => ({ folded, opened, search }), [folded, opened, search])
@@ -292,7 +300,7 @@ export function MatrixGrid({ m, search, itemLabel, onPickFor }: { m: Matrix; sea
 
   return (
     <div className="flex min-h-[320px] grow flex-col [contain:size]">
-      <MatrixTabs m={m} />
+      {!m.tablesHeld && <MatrixTabs m={m} />}
       <div className="relative flex min-h-0 flex-1">
         <div
           ref={scroller}
@@ -310,7 +318,7 @@ export function MatrixGrid({ m, search, itemLabel, onPickFor }: { m: Matrix; sea
                 <span>{table.corner.col} →</span>
                 <span>{table.corner.row} ↓</span>
               </div>
-              <ColumnHeads patch={patch} axis={cols} lit={hover?.to} held={heldLines} shown={shown} searching={searching} onFold={m.toggleFold} onHidden={m.toggleHidden} />
+              <ColumnHeads patch={patch} axis={cols} lit={hover?.to} held={heldLines} shown={shown} searching={searching} onFold={m.toggleFold} onHidden={m.toggleHidden} onLine={onColumn} open={openColumn} />
             </div>
             <div className="flex">
               <RowHeads patch={patch} table={table} axis={rows} lit={hover?.from} held={heldLines} shown={shown} searching={searching} onFold={m.toggleFold} onHidden={m.toggleHidden} />
@@ -347,7 +355,7 @@ export function MatrixGrid({ m, search, itemLabel, onPickFor }: { m: Matrix; sea
                   <>
                     <div className="pointer-events-none absolute border border-dashed border-amber-500 bg-amber-500/15" style={{ ...place(box.x, box.y), width: box.w * LINE, height: box.h * LINE }} />
                     {box.run.map((leg) => (
-                      <div key={leg.to} className="pointer-events-none absolute flex h-5 w-5 items-center justify-center" style={place(cols.at.get(leg.to) as number, rows.at.get(leg.from) as number)}>
+                      <div key={`${leg.from} ${leg.to}`} className="pointer-events-none absolute flex h-5 w-5 items-center justify-center" style={place(cols.at.get(leg.to) as number, rows.at.get(leg.from) as number)}>
                         <Mark free />
                       </div>
                     ))}

@@ -32,11 +32,14 @@ import {
 
 /** A cable row of either graph. The matrix treats both alike. */
 export type PatchCable = Omit<InputCable, 'from_kind' | 'to_kind'> & {
-  from_kind: InputCable['from_kind'] | OutputCable['from_kind']
-  to_kind: InputCable['to_kind'] | OutputCable['to_kind']
+  from_kind: InputCable['from_kind'] | OutputCable['from_kind'] | 'channel' | 'mix'
+  to_kind: InputCable['to_kind'] | OutputCable['to_kind'] | 'mix'
 }
 
-export type TableId = 'cab' | 'desk'
+/** The audio tabs' 'cab' and 'desk'; Desk Routing's tables by name. */
+export type TableId = string
+/** Desk Routing is a third graph: routes inside one desk (desk-routing-matrix D2). */
+export type MatrixGraph = FlowGraphName | 'routing'
 export type LineDir = 'out' | 'in'
 
 /** One row or one column: a mono port, a stereo jack, or one side of a desk pair. */
@@ -66,10 +69,14 @@ export interface Line {
   color?: string
   /** May feed several. */
   many: boolean
+  /** May be fed by several: a mix's sources (desk-routing-matrix D3). */
+  gathers?: boolean
+  /** Drawn red in its head: a mix past its pool. */
+  warn?: boolean
   hidden: boolean
 }
 
-export type BoxKind = 'sources' | 'multi' | 'device' | 'stagebox' | 'local' | 'aux' | 'desk' | 'mixer'
+export type BoxKind = 'sources' | 'multi' | 'device' | 'stagebox' | 'local' | 'aux' | 'desk' | 'mixer' | 'strips' | 'mixes'
 
 export interface Box {
   key: string
@@ -96,7 +103,11 @@ export interface MatrixTable {
 }
 
 export interface MatrixModel {
-  graph: FlowGraphName
+  graph: MatrixGraph
+  /** Why two lines can never join, where Flow's rules are not the ones that say. */
+  refuse?: (from: Line, to: Line) => string | undefined
+  /** Why the patch a save would leave cannot be saved, given the one it leaves; checked before it is sent. */
+  check?: (next: { points: { from: string; to: string }[] }, before: { points: { from: string; to: string }[] }) => string | undefined
   tables: MatrixTable[]
   boxes: Map<string, Box>
   lines: Map<string, Line>
@@ -249,7 +260,7 @@ const deskName = (desk: Console) => desk.name || 'Console'
 /** "LOCAL" alone says which desk while there is only one. */
 const panelName = (what: string, desk: Console, desks: Console[]) => (desks.length > 1 ? `${deskName(desk)} ${what}` : what)
 
-function finish(graph: FlowGraphName, tables: MatrixTable[]): MatrixModel {
+export function finish(graph: MatrixGraph, tables: MatrixTable[]): MatrixModel {
   const boxes = new Map<string, Box>()
   const lines = new Map<string, Line>()
   const lineAt = new Map<string, Line>()
@@ -431,6 +442,7 @@ export function isEmptyMatrix(model: MatrixModel): boolean {
 }
 
 /** Whether a cable between these kinds is routing or a built-in tail, with no item to pick. */
-export function isCableless(graph: FlowGraphName, fromKind: string, toKind: string): boolean {
+export function isCableless(graph: MatrixGraph, fromKind: string, toKind: string): boolean {
+  if (graph === 'routing') return true
   return graph === 'input' ? isCablelessEdge(fromKind as InputCable['from_kind'], toKind as InputCable['to_kind']) : isCablelessToKind(toKind as OutputCable['to_kind'])
 }
