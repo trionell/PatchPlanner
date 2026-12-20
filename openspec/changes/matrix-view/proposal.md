@@ -26,7 +26,10 @@ desk can make: two channels listening to one physical input.
 
 ### Modified Capabilities
 
-None. The one-cable-per-port rule this relaxes was written in Slice 12's spec, which is history.
+- `destructive-confirmation`: removing a lone cable or route in the matrix is not confirmed, because Put
+  back restores it. The approved mockup's §05 decides this.
+
+The one-cable-per-port rule this relaxes was written in Slice 12's spec, which is history.
 
 ## Impact
 

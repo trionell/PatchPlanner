@@ -53,10 +53,9 @@ func DeskLocalUse(db *sql.DB, consoleID int64) (domain.LocalUse, error) {
 	var err error
 	use.Inputs, err = jackUse(db, `
 		SELECT p.port, COALESCE((
-			SELECT COALESCE(NULLIF(c.channel_name, ''), 'Ch ' || c.channel_number)
+			SELECT group_concat(COALESCE(NULLIF(c.channel_name, ''), 'Ch ' || c.channel_number), ', ')
 			FROM input_cables k JOIN input_channels c ON c.id = k.to_id
-			WHERE k.from_kind = 'console_local' AND k.from_id = ?1 AND k.from_port = p.port AND k.to_kind = 'channel'
-			LIMIT 1), 'unpatched')
+			WHERE k.from_kind = 'console_local' AND k.from_id = ?1 AND k.from_port = p.port AND k.to_kind = 'channel'), 'unpatched')
 		FROM (SELECT to_port AS port FROM input_cables WHERE to_kind = 'console_local' AND to_id = ?1
 		      UNION SELECT from_port FROM input_cables WHERE from_kind = 'console_local' AND from_id = ?1) p
 		ORDER BY p.port`, consoleID)
@@ -77,10 +76,9 @@ func DeskLocalUse(db *sql.DB, consoleID int64) (domain.LocalUse, error) {
 	}
 	use.Aux, err = jackUse(db, `
 		SELECT p.port, COALESCE((
-			SELECT COALESCE(NULLIF(c.channel_name, ''), 'Ch ' || c.channel_number)
+			SELECT group_concat(COALESCE(NULLIF(c.channel_name, ''), 'Ch ' || c.channel_number), ', ')
 			FROM input_cables k JOIN input_channels c ON c.id = k.to_id
-			WHERE k.from_kind = 'console_aux' AND k.from_id = ?1 AND k.from_port = p.port AND k.to_kind = 'channel'
-			LIMIT 1), 'unpatched')
+			WHERE k.from_kind = 'console_aux' AND k.from_id = ?1 AND k.from_port = p.port AND k.to_kind = 'channel'), 'unpatched')
 		FROM (SELECT to_port AS port FROM input_cables WHERE to_kind = 'console_aux' AND to_id = ?1
 		      UNION SELECT from_port FROM input_cables WHERE from_kind = 'console_aux' AND from_id = ?1) p
 		ORDER BY p.port`, consoleID)

@@ -31,7 +31,7 @@ PDF; an undo history; desk-to-desk cables.
 
 It answers with the graph's cables after the change. `seen` is every cable of that graph as the client
 had it. If it differs from the table, the answer is 409 with `"stale": true` and nothing is written. The
-read, the checks and the writes run in one transaction.
+comparison runs again inside the transaction that writes.
 
 The server builds the final set and checks it, so order inside a batch does not matter. Every touched
 cable or group goes through the checks a single create uses: kinds, join rules, port ranges, stereo and
@@ -75,7 +75,9 @@ route of each jack and deletes the others, because the old index cannot hold the
 
 `useMatrix` holds table, folds, selection, held move, question, message and the save. `MatrixGrid` (desk)
 and `MatrixHand` (phone) draw it and own only their pointers, scroll and zoom. `MatrixView` picks the face:
-`useIsMobile()` or a viewport under 500 px high.
+`useIsMobile()` or a viewport under 500 px high. The height test belongs to `MatrixView` alone;
+`useIsMobile()` does not change. A tablet gets `MatrixGrid`, where a finger scrolls and a tap patches.
+The phone's zoom steps are fit, 16, 22, 32 and 44 px; 32 is the working size.
 
 ## Risks / Trade-offs
 
@@ -84,6 +86,8 @@ and `MatrixHand` (phone) draw it and own only their pointers, scroll and zoom. `
 - [`seen` makes any other edit refuse a save] → intended by the spec; the message says so, and the grid
   shows the new patch at once.
 - [Questions may come often in stage cabling] → accepted by the user on 2026-12-20, to be revisited.
+- [Nothing refers to a cable's id] → moved rows keep their ids and nothing in the schema references them,
+  so delete and insert loses no link.
 - [Touch behaviour differs on real phones] → field test before merging.
 
 ## Migration Plan

@@ -130,7 +130,8 @@ An action that changes only the points acted on SHALL save at once. An action th
 first ask one question that lists, as Removed, Moved, Changed and Rental order, every other cable it removes,
 every cable taken along, every channel or device input that gets another source or loses it, and every
 picked item that leaves the rental order. Adding a channel to a jack, and giving a channel its first
-source, SHALL NOT ask. Back SHALL return to where the planner was.
+source, SHALL NOT ask. Picking an item for cables that already have another SHALL state the loss in the
+picker. Back SHALL return to where the planner was.
 
 #### Scenario: A taken channel
 
@@ -146,6 +147,11 @@ source, SHALL NOT ask. Back SHALL return to where the planner was.
 
 - **WHEN** a planner unpatches a cable with XLR 10 m picked
 - **THEN** the question says the rental order loses 1 × XLR 10 m
+
+#### Scenario: Picking over an item
+
+- **WHEN** a planner picks XLR 5 m for a block where three cables have XLR 10 m
+- **THEN** the picker says the rental order loses 3 × XLR 10 m before it is confirmed
 
 #### Scenario: Nothing else changes
 
@@ -163,10 +169,15 @@ the line SHALL say so.
 - **WHEN** another planner changes a cable while a block is held, and the block is dropped
 - **THEN** nothing is moved and the matrix says the patch changed
 
+#### Scenario: A held block survives someone else's change
+
+- **WHEN** another planner changes the patch while a block is held and the block's cables still exist where they were
+- **THEN** the block stays held over the new patch, and dropping it again moves it
+
 ### Requirement: Put back undoes the last change
 
 After a change the matrix SHALL offer Put back, without a question, until the next change by anyone. It
-SHALL restore every cable the change touched with its catalog item.
+SHALL restore every cable the change touched with its catalog item, or be refused whole when the patch has changed since.
 
 #### Scenario: After a replacement
 
@@ -199,7 +210,7 @@ On a phone, and on any screen under 500 px high, Matrix SHALL fill the screen, w
 the planner came from. It SHALL have the same tables, lines, folding, questions and Put back as the desk. One finger SHALL
 scroll both ways and two SHALL zoom around the point between them, without scrolling or zooming the page.
 Buttons SHALL step the zoom, show the whole table and return from it. Heads SHALL stay in view at every zoom and
-their text SHALL NOT shrink with the squares. Zoom and place SHALL be remembered per table on that device. Wider than high, the bars SHALL stand beside the grid.
+their text SHALL NOT shrink with the squares. A table SHALL open at working size the first time, and then where it was left on that device. Wider than high, the bars SHALL stand beside the grid.
 
 #### Scenario: Pinch
 
@@ -216,6 +227,7 @@ their text SHALL NOT shrink with the squares. Zoom and place SHALL be remembered
 A tap on a square SHALL light its row and column and name both ends, at every zoom, and SHALL NOT change the
 patch. A button of at least 44 px SHALL patch or unpatch the aimed point, and arrows SHALL move the aim one
 line. After a save the button SHALL be gone until the planner aims again. A scroll SHALL NOT patch, aim or fold.
+A tap on a line's name SHALL aim at the square it is patched at, and at the next one when there are several.
 
 #### Scenario: Patching
 
