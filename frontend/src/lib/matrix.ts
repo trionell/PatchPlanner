@@ -334,8 +334,10 @@ export function sideEffects(before: Patch, after: Patch, acted: ReadonlySet<stri
   const added = after.points.filter((point) => !had.has(point.id))
   const gone = before.points.filter((point) => !next.has(point.id))
 
-  /* A square still joined after, by whichever point, is not news: a route moved onto its twin merges. */
-  const unasked = gone.filter((point) => !acted.has(point.id) && !after.points.some((other) => other.from === point.from && other.to === point.to))
+  /* A square joined again is not news. Into a mix, a route moved onto its twin merges; a cable
+     moved onto another's square still took that cable's place, and is told. */
+  const twin = (point: Point) => (lineOf(before, point.to).gathers ? after.points : added).some((other) => other.from === point.from && other.to === point.to)
+  const unasked = gone.filter((point) => !acted.has(point.id) && !twin(point))
   const removed = [...new Set(unasked.map((point) => point.group))].map((group) => cableName(before, unasked.filter((point) => point.group === group)))
 
   const items = new Map<number, number>()

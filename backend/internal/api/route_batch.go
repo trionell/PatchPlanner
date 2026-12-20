@@ -129,9 +129,15 @@ func (h AudioPatchHandler) applyRouteBatch(w http.ResponseWriter, r *http.Reques
 		seen[key] = true
 		sources[route.DstID]++
 	}
+	// Only a matrix the batch gives more sources is refused: one a model switch left over
+	// the limit must stay editable, and be emptied a route at a time.
+	before := map[int64]int{}
+	for _, route := range mixRoutes(all) {
+		before[route.DstID]++
+	}
 	if limit := model.MatrixSourceLimit(); limit > 0 {
 		for id, n := range sources {
-			if mix := mixByID[id]; mix.Kind == domain.MixMatrix && n > limit {
+			if mix := mixByID[id]; mix.Kind == domain.MixMatrix && n > limit && n > before[id] {
 				writeError(w, http.StatusConflict, fmt.Sprintf("An %s matrix takes %d sources; %s would have %d.", model.Label, limit, mix.Name, n))
 				return
 			}

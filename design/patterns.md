@@ -975,8 +975,8 @@ downloads are the one thing a phone does as well as a desk.
 
 - **It fills the screen** (`fixed inset-0`, under `Dialog` and `Sheet`), because the
   panel's header, switcher, bar and the bottom menu would leave about four rows. `‹`
-  returns to Sheet or Flow, whichever was before. Desk Routing's `‹` returns to its mix list
-  on a phone and to Flow on a short screen at the desk, which has no list.
+  returns to Sheet or Flow, whichever was before. Desk Routing's `‹` returns to its mix list,
+  which a short screen at the desk is given as a phone is, Recorder and + Mix with it.
 - **A tap aims, at every zoom, and a button changes the patch.** If a tap patched at one
   zoom and aimed at another, the zoom would have to be known before the grid could be
   touched. After a save the button leaves its place until the next aim, so a double tap

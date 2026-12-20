@@ -189,13 +189,13 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
     />
   )
 
-  /* The Matrix in a hand fills the screen (patterns.md §7i). A phone leaves it for the list;
-     a short screen at the desk has no list, so it leaves for Flow. */
+  /* The Matrix in a hand fills the screen (patterns.md §7i) and leaves for the list. A short
+     screen at the desk is a hand too, so it has the list, and with it the Recorder and + Mix. */
   if (isMobile || (hand && view !== 'flow')) {
-    if (mixes.length > 0 && (view === 'matrix' || !isMobile)) {
+    if (mixes.length > 0 && view === 'matrix') {
       return (
         <div className="flex min-h-0 flex-1 flex-col print:hidden">
-          {matrix(isMobile ? leaveMatrix : () => setView('flow'))}
+          {matrix(leaveMatrix)}
           {confirm}
         </div>
       )

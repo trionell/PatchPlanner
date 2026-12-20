@@ -122,8 +122,8 @@ describe('Desk Routing as a matrix', () => {
     const routes = many.slice(0, 12).map((c, i) => route(i + 1, c.id, 20))
     const { matrix, patch } = desk(LV1, [mix(20, 'matrix', 1, 'Mtx 1')], routes, many)
     const step = pressSquare(patch, tableOf(matrix, 'matrices'), IDLE_SESSION, ch(13), to(20))
-    expect(matrix.check?.(step.save!.next)).toBe('An LV1 64 matrix takes 12 sources; Mtx 1 would have 13. Nothing was saved.')
-    expect(matrix.check?.(patch)).toBeUndefined()
+    expect(matrix.check?.(step.save!.next, patch)).toBe('An LV1 64 matrix takes 12 sources; Mtx 1 would have 13. Nothing was saved.')
+    expect(matrix.check?.(patch, patch)).toBeUndefined()
   })
 
   it('hides LV1 matrix channels not in use, and only there', () => {
@@ -133,5 +133,31 @@ describe('Desk Routing as a matrix', () => {
     expect(shown.groups[0].hidden).toBe(7)
     expect(shown.at.has(ch(3))).toBe(true)
     expect(buildAxis(patch, tableOf(matrix, 'subgroups').rows, 'out', view).groups[0].hidden).toBe(0)
+  })
+
+  it('lets a matrix already past twelve be emptied, and other mixes be saved', () => {
+    const many = Array.from({ length: 14 }, (_, i) => channel(i + 1))
+    const routes = many.slice(0, 13).map((c, i) => route(i + 1, c.id, 20))
+    const { matrix, patch } = desk(LV1, [mix(20, 'matrix', 1, 'Mtx 1'), mix(21, 'matrix', 2, 'Mtx 2')], routes, many)
+    const table = tableOf(matrix, 'matrices')
+    const off = pressSquare(patch, table, IDLE_SESSION, ch(1), to(20))
+    expect(matrix.check?.(off.save!.next, patch)).toBeUndefined()
+    const other = pressSquare(patch, table, IDLE_SESSION, ch(14), to(21))
+    expect(matrix.check?.(other.save!.next, patch)).toBeUndefined()
+    const more = pressSquare(patch, table, IDLE_SESSION, ch(14), to(20))
+    expect(matrix.check?.(more.save!.next, patch)).toMatch(/would have 14/)
+  })
+
+  it('takes a stereo mix’s R side where its L side goes', () => {
+    const r = (id: number, port: number, dst: number): DeskRoute => ({ ...route(id, 30, dst, 'mix'), src_port: port })
+    const mixes = [{ ...mix(30, 'subgroup', 1, 'Drums'), width: 'stereo' as const }, mix(1, 'main', 1, 'LR'), mix(2, 'main', 2, 'Mono')]
+    const { matrix, rows, patch } = desk(LV1, mixes, [r(1, 0, 1), r(2, 1, 1)])
+    const table = tableOf(matrix, 'mains')
+    const gone = pressSquare(patch, table, IDLE_SESSION, from(30), to(1))
+    expect(routeBatch(1, cableChanges(rows, writePatch(gone.save!.next, patch, rows))).remove.sort()).toEqual([1, 2])
+    const held = hold({ groups: patch.points.map((point) => point.group), unasked: [] })
+    const moved = dropBlock(patch, table, stepBlock(patch, held, 'to', 1, false))
+    const batch = routeBatch(1, cableChanges(rows, writePatch(moved.save!.next, patch, rows)))
+    expect(batch.set.map((x) => [x.id, x.src_port, x.dst_id])).toEqual([[1, 0, 2], [2, 1, 2]])
   })
 })
