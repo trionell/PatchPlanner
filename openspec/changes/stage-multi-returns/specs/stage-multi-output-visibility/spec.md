@@ -13,8 +13,10 @@ side, give it returns.
 
 ### Requirement: A stage multi carrying an output cable is always shown
 
-**Reason**: An output cable can only land on a return, and a multi with returns is
-always shown, so a cable's edge can no longer be left without an endpoint.
+**Reason**: An output cable can only land on a return, a multi with returns is always
+shown, and the return count cannot be lowered under a patched return
+(`stage-multi-returns`). A cable's edge therefore can no longer be left without an
+endpoint.
 
 **Migration**: The upgrade gives every multi with an output cable a return count equal
 to its channel count, so every existing cable keeps a valid port.

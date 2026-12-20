@@ -85,6 +85,26 @@ rejected when its port does not name one of the multi's returns.
   returns
 - **THEN** the request fails with a validation error
 
+### Requirement: Returns cannot be lowered under a patched return
+
+Lowering a stage multi's return count SHALL be refused while an output cable uses a
+return at or above the new count. The refusal SHALL name the highest patched return,
+and nothing SHALL be saved or deleted. Raising the count, or lowering it above every
+patched return, SHALL be saved as usual.
+
+#### Scenario: Lowering past a patched return is refused
+
+- **WHEN** a multi has 8 returns and `Ret 8` is patched
+- **AND** a planner sets its returns to 7
+- **THEN** the update is refused with a message naming `Ret 8`, and the multi keeps 8
+  returns and its cable
+
+#### Scenario: Raising the count is saved
+
+- **WHEN** a multi has 8 returns and `Ret 8` is patched
+- **AND** a planner sets its returns to 10
+- **THEN** the multi is saved with 10 returns
+
 ### Requirement: Returns never appear on the input side
 
 The input flow graph, the input Matrix and the input-flow PDF SHALL show a stage

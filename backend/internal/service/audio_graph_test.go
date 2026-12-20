@@ -57,7 +57,7 @@ func seedAudioEvent(t *testing.T) (*sql.DB, int64, int64) {
 	}
 
 	multi, err := db.CreateStageMulti(database, domain.StageMulti{
-		EventID: event.ID, Name: "Stage multi A", LengthM: 30, Channels: 16,
+		EventID: event.ID, Name: "Stage multi A", LengthM: 30, Channels: 16, Returns: 4,
 		ConnectorType:  "XLR-3",
 		InputPositionX: 950, InputPositionY: 60,
 		PositionX: 500, PositionY: 60,
@@ -394,9 +394,9 @@ func TestBuildRigDerivesEveryFigure(t *testing.T) {
 	if !ok {
 		t.Fatal("no stage multi row")
 	}
-	// Its outs are its returns, and the fixture's multi has none.
-	if multi.InInstalled != 16 || multi.OutInstalled != 0 {
-		t.Errorf("multi = %d / %d pairs, want 16 / 0", multi.InInstalled, multi.OutInstalled)
+	// Its outs are its returns, not its channels.
+	if multi.InInstalled != 16 || multi.OutInstalled != 4 {
+		t.Errorf("multi = %d / %d pairs, want 16 / 4", multi.InInstalled, multi.OutInstalled)
 	}
 
 	if rig.TotalInInstalled == 0 || rig.TotalOutInstalled == 0 {

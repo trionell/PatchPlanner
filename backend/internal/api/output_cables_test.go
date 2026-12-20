@@ -680,4 +680,14 @@ func TestStageMultiReturnsBoundOutputCables(t *testing.T) {
 			t.Errorf("output cable from return index %d: status %d body %s, want %d", port, status, raw, want)
 		}
 	}
+
+	// Ret 8 is patched now, so the count can't drop under it; above it is fine.
+	multi.Returns = 7
+	if status, raw = doJSON(t, http.MethodPatch, fmt.Sprintf("%s/%d", multisURL, multi.ID), multi); status != http.StatusConflict {
+		t.Errorf("PATCH returns under a patched return: status %d body %s, want 409", status, raw)
+	}
+	multi.Returns = 10
+	if status, raw = doJSON(t, http.MethodPatch, fmt.Sprintf("%s/%d", multisURL, multi.ID), multi); status != http.StatusOK {
+		t.Errorf("PATCH returns up: status %d body %s, want 200", status, raw)
+	}
 }

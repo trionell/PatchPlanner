@@ -89,9 +89,11 @@ returns > 0, and keeps `%g m %d-pair loom` otherwise.
   channels] → That matches what they had drawn. The planner can lower it, and
   validation then rejects a lower count only through cables that would dangle
   (next risk).
-- [Lowering returns below a patched return leaves a cable on a missing port] →
-  Same behaviour as lowering a stagebox's output count today, so this change
-  handles it no differently. Noted, not fixed here.
+- [Lowering returns below a patched return would strand a cable on a multi that,
+  at 0 returns, is no longer drawn at all] → The update endpoint refuses (409,
+  naming the highest patched return) rather than deleting the cable. Found by the
+  review. Lowering `channels` keeps its old, unguarded behaviour, as a stagebox's
+  counts do.
 
 ## Migration Plan
 
