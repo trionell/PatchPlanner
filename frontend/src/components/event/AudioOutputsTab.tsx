@@ -63,6 +63,7 @@ import { outputDeviceProfile, stageboxProfile } from '../../lib/outputGraph'
 import { itemLabel } from '../../lib/utils'
 import type { AudioPatchOutput, Console, HiddenPort, InventoryItem, OutputCable, OutputDevice, OwnedItem, StageMulti, Stagebox } from '../../types'
 import { AudioPatchShell } from './AudioPatchShell'
+import { MatrixView } from './matrix/MatrixView'
 import { OutputFlowInspector, type OutputFlowSelection } from './OutputFlowInspector'
 import { NodeShell as SharedNodeShell } from './graph/NodeShell'
 import { unwiredDevices } from '../../lib/jacks'
@@ -582,6 +583,19 @@ export function AudioOutputsTab({ eventId, readOnly = false }: { eventId: number
             onOpenRig={readOnly ? undefined : () => setRigOpen(true)}
             readOnly={readOnly}
           />
+        ) : view === 'matrix' ? (
+          audioQuery.data && (
+            <MatrixView
+              eventId={eventId}
+              graph="output"
+              data={audioQuery.data}
+              cableItems={cableItems}
+              itemLabelById={itemLabelById}
+              search={search}
+              readOnly={readOnly}
+              onOpenRig={readOnly ? undefined : () => setRigOpen(true)}
+            />
+          )
         ) : (
           <OutputGraphCanvas
                 ready={audioQuery.isSuccess}

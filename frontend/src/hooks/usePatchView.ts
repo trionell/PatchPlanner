@@ -1,13 +1,15 @@
 import { useCallback, useState } from 'react'
 
-export type PatchView = 'sheet' | 'flow'
+export type PatchView = 'sheet' | 'flow' | 'matrix'
 export type PatchTab = 'inputs' | 'outputs'
 
 const storageKey = (eventId: number, tab: PatchTab | 'routing') => `patchplanner.patchView.${eventId}.${tab}`
 
 function read(eventId: number, tab: PatchTab | 'routing'): PatchView {
   try {
-    return window.localStorage.getItem(storageKey(eventId, tab)) === 'flow' ? 'flow' : 'sheet'
+    const stored = window.localStorage.getItem(storageKey(eventId, tab))
+    // Desk Routing has a grid of its own and no Matrix.
+    return stored === 'flow' || (stored === 'matrix' && tab !== 'routing') ? stored : 'sheet'
   } catch {
     // Private-mode Safari throws on access; the default is not worth a crash.
     return 'sheet'

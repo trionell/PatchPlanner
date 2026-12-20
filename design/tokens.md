@@ -96,6 +96,9 @@ are structural rather than typographic:
 | Device row pitch | `22px` (an 18 px row and its 4 px gap) | A device's rows are placed, not stacked, so the pitch is stated. **The one exception to a constant pitch:** in a device with a stereo jack, the side with fewer rows follows its routing — each row level with the centre of the rows routed to it, at least one pitch below the row above — and the longer side keeps the rack, so the node is no taller. An all-mono device stays racked, and so does any device with a jack hidden. |
 | Routing dash | `1px` zinc-500 at 75 %, dashed `3 3` | Inside a device, or a stagebox's stereo jack from its desk slots, behind the rows, between the two columns' names, curved as a cable is. Fainter than any cable, so it reads as the box's wiring, not a run. |
 | L/R tag | `10px` mono zinc-500, `4px` after the name | On a mono port that pairs into or splits from a stereo jack. Close to the name, never at the far edge, so it reads as the port's and not the dash's. |
+| Matrix line | `20px`, both axes | One cable or route is one square, so the two axes share a pitch: the source rail's, and the size at which a block of twenty stays on a laptop screen. |
+| Matrix heads | rows `200px` wide · columns `116px` tall, `20px` of it the box's band | Column names stand upright. A folded box is one line. |
+| Matrix mark | `10px` square in a 20 px line | Desk Routing's mark. An `L` or `R` in 10 px mono stands 1 px after it, and a sending head that feeds several says `×2` in 10 px mono. |
 | Tape bar | `w-[3px]` | Same width in the sheet, the node header and the rail. |
 | Phantom bar | `h-[3px] w-2` | See P5. |
 | Capacity meter | `h-[3px]` | |
@@ -141,6 +144,10 @@ tool look like a terminal emulator.
 | `emerald-500` | Complete. | Status pill only. |
 | `sky-400` (`#38bdf8`) | The legend's sample stroke — stands for "a colour", not for any channel's colour. | `InspectorRail` |
 | `zinc-600` (`#71717a`) | A patched run reaching nothing. | Legend, dead cables |
+| hollow `zinc-500`, 2 px edge | A patched square in the Matrix that reaches nothing. A square cannot be dashed. | Matrix |
+| `zinc-400` tape | A jack that feeds channels of different colours. Each square keeps its own channel's colour. | Matrix heads |
+| `amber-500/15` ground, 1 px `amber-500` edge | A held block, and where it will land. Where it was is drawn at 28 % opacity. | Matrix |
+| 1 px `red-400` edge and a cross | What a save will remove. The cross carries it, not the hue (P4). | Matrix |
 | `#3f3f46` | An unassigned tape. Still reads as a tape. | `TAPE_NEUTRAL` |
 
 ### Vocabulary colours

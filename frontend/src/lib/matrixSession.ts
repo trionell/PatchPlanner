@@ -345,3 +345,18 @@ export const directionWord = (end: 'from' | 'to', by: number) => (end === 'from'
 export function blockKey(patch: Patch, block: Block): string {
   return block.groups.map((group) => `${group}:${(patch.units.get(group) ?? []).map((point) => `${point.from}-${point.to}`).join()}`).join(' ')
 }
+
+/**
+ * A session over a patch that changed under it, by anybody. A question was about
+ * the old patch, so it goes; a block stays held while its cables are where they were.
+ */
+export function reconcile(session: Session, was: Patch, now: Patch): Session {
+  if (was === now) return session
+  const half = session.half && now.model.lines.has(session.half.from) && now.model.lines.has(session.half.to) ? session.half : null
+  if (session.block && blockKey(was, session.block) !== blockKey(now, session.block)) {
+    return { ...IDLE_SESSION, note: 'The patch changed while the block was held, so it was let go.' }
+  }
+  return { ...session, half, ask: null }
+}
+
+export const STALE = 'The patch changed while this was open, so nothing was saved. Check it and try again.'
