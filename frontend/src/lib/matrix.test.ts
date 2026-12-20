@@ -236,6 +236,17 @@ describe('a click', () => {
     expect(pressSquare(patch, cab, { ...IDLE_SESSION, block: { groups: [], unasked: [] } }, src(5), into(7))).toEqual({ session: IDLE_SESSION })
   })
 
+  it('answers its own question when the same square is clicked again, and drops it for another', () => {
+    const { patch, desk: table } = rig(seed())
+    const asked = pressSquare(patch, table, IDLE_SESSION, jack(7), ch(1))
+    expect(asked.save).toBeUndefined()
+    expect(asked.session.ask?.verb).toBe('Replace')
+    const again = pressSquare(patch, table, asked.session, jack(7), ch(1))
+    expect(again.save).toBe(asked.session.ask?.save)
+    expect(again.session.ask).toBeNull()
+    expect(pressSquare(patch, table, asked.session, jack(8), ch(1))).toEqual({ session: IDLE_SESSION })
+  })
+
   it('makes a Y from a stereo jack, L then R', () => {
     const { patch, cab } = rig(seed())
     const first = pressSquare(patch, cab, IDLE_SESSION, src(9), 'console_local:1<2')
