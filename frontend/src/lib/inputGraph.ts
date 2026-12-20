@@ -294,10 +294,9 @@ export function isCablelessEdge(fromKind: PortRef['kind'], toKind: PortRef['kind
 
 /**
  * Two ports are compatible ends of a cable: opposite directions, and the
- * graph's kind rules. A Source port may already carry a cable and still
- * accept another (fan-out to more than one Channel, FR-006) — every
- * other kind stays one-cable-per-port, checked by the caller via
- * isPortConnected.
+ * graph's kind rules. A port that `feedsSeveral` may already carry a cable
+ * and still accept another — every other port stays one-cable-per-port,
+ * checked by the caller via isPortConnected.
  */
 export function portsConnectable(a: PortRef, b: PortRef): boolean {
   if (a.direction === b.direction) return false
@@ -306,6 +305,15 @@ export function portsConnectable(a: PortRef, b: PortRef): boolean {
   const validFromKinds: PortRef['kind'][] = ['source', 'stagebox', 'stage_multi', 'device', 'device_link', 'console_local', 'console_aux']
   const validToKinds: PortRef['kind'][] = ['stagebox', 'stage_multi', 'device', 'channel', 'console_local', 'console_aux']
   return validFromKinds.includes(outPort.kind) && validToKinds.includes(inPort.kind)
+}
+
+/**
+ * Whether a port may feed several at once: a source (double-patching, FR-006),
+ * and the desk's side of a stagebox, LOCAL or AUX jack, which a desk may route to
+ * as many channels as it likes (matrix-view).
+ */
+export function feedsSeveral(port: Pick<PortRef, 'kind' | 'direction'>): boolean {
+  return port.kind === 'source' || (port.direction === 'out' && (port.kind === 'stagebox' || port.kind === 'console_local' || port.kind === 'console_aux'))
 }
 
 interface ColorContext {
