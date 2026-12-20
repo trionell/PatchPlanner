@@ -325,7 +325,8 @@ describe('a box', () => {
   it('says why a run cannot be patched while searching', () => {
     const empty = rig([])
     const a = axes(empty, 'spare')
-    const hit = boxOver(empty.patch, empty.desk, a.cols, a.rows, { x: 0, y: 1 }, { x: 0, y: 2 }, true)
+    // The one channel left is too narrow for its box's name, so the name has column 0.
+    const hit = boxOver(empty.patch, empty.desk, a.cols, a.rows, { x: 1, y: 1 }, { x: 1, y: 2 }, true)
     expect(hit?.run).toEqual([])
     expect(hit?.text).toContain('Clear the search')
   })
@@ -396,7 +397,7 @@ describe('the axes', () => {
     const folded = { ...view, folded: new Set(['stagebox:5', 'desk:1']) }
     expect(buildAxis(patch, table.rows, 'out', folded).foldedAt.get('stagebox:5')).toBe(0)
     expect(buildAxis(patch, table.cols, 'in', folded).size).toBe(1)
-    expect(buildAxis(patch, table.cols, 'in', { ...folded, search: 'bass' }).items.map((i) => i.line?.name)).toEqual(['ch 5 Bass'])
+    expect(buildAxis(patch, table.cols, 'in', { ...folded, search: 'bass' }).items.map((i) => (i.head ? 'head' : i.line?.name))).toEqual(['head', 'ch 5 Bass'])
   })
 
   it('fits the table and steps the zoom', () => {

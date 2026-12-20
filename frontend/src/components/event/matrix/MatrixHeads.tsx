@@ -40,18 +40,18 @@ export const ColumnHeads = memo(function ColumnHeads({ patch, axis, lit, held, s
         const width = (group.end - group.start) * LINE
         const count = `${patchedCount(patch, group.box, 'in')}/${group.total}`
         if (group.small) return null
-        if (group.folded || group.end - group.start === 1 && group.hidden === group.total) {
-          const all = !group.folded
+        if (group.folded || group.named || group.end - group.start === 1 && group.hidden === group.total) {
+          const all = !group.folded && !group.named
           return (
             <button
               key={group.box.key}
               type="button"
-              aria-expanded={false}
+              aria-expanded={group.named}
               onClick={() => (all ? onHidden(group.box.key) : onFold(group.box.key))}
               className={cn('absolute top-0 flex w-5 items-center gap-[5px] overflow-hidden whitespace-nowrap border-r border-zinc-700 bg-zinc-900 pb-[3px] pt-[5px] text-left text-[11px] leading-5 text-zinc-300 hover:text-zinc-100', upright)}
               style={{ left, height: COL_HEAD }}
             >
-              <i className="text-[8px] not-italic text-zinc-500">▸</i>
+              <i className="text-[8px] not-italic text-zinc-500">{group.named ? '▾' : '▸'}</i>
               {group.box.name} <em className="font-mono text-[10px] not-italic tabular-nums text-zinc-500">{all ? `${group.hidden} hidden` : count}</em>
             </button>
           )
@@ -75,7 +75,7 @@ export const ColumnHeads = memo(function ColumnHeads({ patch, axis, lit, held, s
       })}
       {axis.items.map((item) =>
         item.line ? (
-          <ColumnHead key={item.line.id} patch={patch} line={item.line} left={item.pos * LINE} small={item.group.small} first={!!item.first} lit={lit === item.line.id || open === item.line.id} held={held.has(item.line.id)} onLine={onLine} />
+          <ColumnHead key={item.line.id} patch={patch} line={item.line} left={item.pos * LINE} small={item.group.small || item.group.named} first={!!item.first} lit={lit === item.line.id || open === item.line.id} held={held.has(item.line.id)} onLine={onLine} />
         ) : null,
       )}
     </div>

@@ -460,7 +460,9 @@ holds what each act means, so the desk, the phone (§7i) and both tabs cannot di
 - **The line under the grid** reads the pointed square, holds a block's controls, and asks. It
   is the only place the Matrix speaks.
 - **A box folds to one line** that keeps its count; a number in a square is how many are
-  patched behind it. A box with fewer than four jacks has no head and does not fold.
+  patched behind it. A box with fewer than four jacks has no head and does not fold. An open
+  column box narrower than its name (a table with one monitor mix) gives the name a column of
+  its own, upright as a folded box's is, rather than clipping it in the band.
 - **Hidden jacks are the ones Flow hides**, with Flow's hairline where the numbers jump. The
   count in the box's head draws them for this viewer, for now. A held block draws those of its
   own boxes. A jack that is patched stays drawn.

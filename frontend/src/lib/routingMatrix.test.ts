@@ -160,4 +160,18 @@ describe('Desk Routing as a matrix', () => {
     const batch = routeBatch(1, cableChanges(rows, writePatch(moved.save!.next, patch, rows)))
     expect(batch.set.map((x) => [x.id, x.src_port, x.dst_id])).toEqual([[1, 0, 2], [2, 1, 2]])
   })
+
+  it('gives a column box too narrow for its name a column of its own', () => {
+    const view = { folded: new Set<string>(), opened: new Set<string>(), search: '' }
+    const cols = (n: number) => {
+      const { matrix, patch } = desk(M32, Array.from({ length: n }, (_, i) => mix(10 + i, 'monitor', i + 1, `Mon ${i + 1}`)), [])
+      return buildAxis(patch, tableOf(matrix, 'monitors').cols, 'in', view)
+    }
+    // One mix is 20 px, and "Monitors" needs four lines.
+    const one = cols(1)
+    expect(one.groups[0].named).toBe(true)
+    expect(one.items.map((item) => (item.head ? 'head' : item.line?.id))).toEqual(['head', to(10)])
+    expect(cols(4).groups[0].named).toBe(false)
+    expect(cols(4).size).toBe(4)
+  })
 })
