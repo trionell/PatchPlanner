@@ -44,13 +44,13 @@ export const HandColumnHeads = memo(function HandColumnHeads({ patch, axis, lit,
             data-dir="in"
             aria-expanded={!group.folded}
             aria-label={group.box.name}
-            className={cn('absolute top-0 overflow-clip whitespace-nowrap border-l border-zinc-700 bg-zinc-900 text-left text-[11px] font-medium leading-5 text-zinc-300', isShut(group) ? 'h-full' : 'h-5 px-1')}
-            style={{ ...across(group.start), width: span(group) }}
+            className={cn('absolute top-0 overflow-clip whitespace-nowrap border-l border-zinc-700 bg-zinc-900 text-left text-[11px] font-medium leading-5 text-zinc-300', isShut(group) || group.named ? 'h-full' : 'h-5 px-1')}
+            style={{ ...across(group.start), width: group.named ? 'var(--s)' : span(group) }}
           >
-            {isShut(group) ? (
+            {isShut(group) || group.named ? (
               small ? null : (
                 <span className="flex h-full w-full items-center gap-1 pb-1 pt-1 [writing-mode:vertical-rl] rotate-180">
-                  <Fold folded />
+                  <Fold folded={!group.named} />
                   {group.box.name}
                 </span>
               )
@@ -70,7 +70,7 @@ export const HandColumnHeads = memo(function HandColumnHeads({ patch, axis, lit,
         const on = lit === line.id
         if (small) {
           return (
-            <span key={line.id} className={cn('absolute bottom-0 flex w-[var(--s)] items-center justify-center overflow-visible', item.group.small ? 'top-0' : 'top-5', on && 'bg-zinc-800')} style={across(item.pos)}>
+            <span key={line.id} className={cn('absolute bottom-0 flex w-[var(--s)] items-center justify-center overflow-visible', item.group.small || item.group.named ? 'top-0' : 'top-5', on && 'bg-zinc-800')} style={across(item.pos)}>
               <b className={cn(NUM, 'text-[10px]', on ? 'text-zinc-100' : 'text-zinc-500')}>{numberAt(line, small, step)}</b>
             </span>
           )
@@ -81,7 +81,7 @@ export const HandColumnHeads = memo(function HandColumnHeads({ patch, axis, lit,
             data-col={line.id}
             className={cn(
               'absolute bottom-0 flex w-[var(--s)] items-center gap-[5px] overflow-hidden whitespace-nowrap border-r pb-[3px] pt-[5px] text-[11px] leading-none [writing-mode:vertical-rl] rotate-180',
-              item.group.small ? 'top-0' : 'top-5',
+              item.group.small || item.group.named ? 'top-0' : 'top-5',
               item.first ? 'border-zinc-700' : 'border-zinc-800/60',
               on ? 'bg-zinc-800 text-zinc-100' : head.derived ? 'text-zinc-500' : 'text-zinc-300',
             )}

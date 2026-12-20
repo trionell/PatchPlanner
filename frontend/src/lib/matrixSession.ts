@@ -207,6 +207,12 @@ export function boxOver(patch: Patch, table: MatrixTable, cols: Axis, rows: Axis
     return { ...rect, block: { groups: [...groups], unasked }, run: [], text: `Selects ${plural(groups.size, table.noun)}` }
   }
   if (searching) return { ...rect, block: null, run: [], text: 'Clear the search to patch a run: it hides lines between these.' }
+  /* A mix takes many sources and a source feeds many mixes, so a box fills, less what can never join (D4). */
+  if (across.every((item) => item.line?.gathers) && down.every((item) => item.line?.many)) {
+    const run = down.flatMap((row) => across.flatMap((col) => (refusal(patch, row.line as Line, col.line as Line) ? [] : [{ from: (row.line as Line).id, to: (col.line as Line).id }])))
+    const text = run.length === 0 ? 'Nothing here can be routed.' : `${rangeName(patch, run.map((leg) => leg.from))} → ${rangeName(patch, run.map((leg) => leg.to))}: patches ${run.length}`
+    return { ...rect, block: null, run, text }
+  }
   const run = Array.from({ length: Math.min(across.length, down.length) }, (_, i) => ({ from: (down[i].line as Line).id, to: (across[i].line as Line).id }))
   const text = `${rangeName(patch, run.map((leg) => leg.from))} → ${rangeName(patch, run.map((leg) => leg.to))}: patches ${run.length} one to one`
   return { ...rect, block: null, run, text }

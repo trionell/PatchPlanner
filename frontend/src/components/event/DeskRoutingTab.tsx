@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, LayoutGrid, Plus, Search, Table2 } from 'lucide-react'
+import { Check, Grid3x3, LayoutGrid, Plus, Search } from 'lucide-react'
 import { createDeskMix, deleteDeskMix, fillRecorder, getAudioPatch, setRecorderRoutes, updateDeskMix } from '../../api/audioPatch'
 import { useDeskModels } from '../../hooks/useDeskModels'
 import { useEventTab } from '../../hooks/useEventTab'
+import { useHandForm } from '../../hooks/useHandForm'
 import { useIsMobile } from '../../hooks/useIsMobile'
 import { usePatchView } from '../../hooks/usePatchView'
 import { useRoutingTable } from '../../hooks/useRoutingTable'
@@ -26,6 +27,7 @@ import { deskLabel, orderChannels, stripLabel } from '../../lib/deskStrips'
 import { cn } from '../../lib/utils'
 import type { DeskMix, DeskModel, DeskRoute, MixKind } from '../../types'
 import { MobilePicker } from '../mobile/MobilePicker'
+import { MobileSegmented } from '../mobile/MobileSegmented'
 import { CondensedListRow } from '../mobile/CondensedListRow'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
@@ -36,7 +38,7 @@ import { Sheet } from '../ui/Sheet'
 import { DeskSelector } from './DeskSelector'
 import { DeskRoutingCanvas } from './routing/DeskRoutingCanvas'
 import { RecorderTable } from './routing/RecorderTable'
-import { RoutingGrid, type MixSave } from './routing/RoutingGrid'
+import { RoutingMatrix, type MixSave } from './routing/RoutingMatrix'
 import { StatusStrip } from './StatusStrip'
 
 /** The kinds + Mix offers, by engine: LV1 16 has no groups and no Mon. */
@@ -59,7 +61,8 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
   const { modelOf } = useDeskModels()
   const isMobile = useIsMobile()
   const { openTab } = useEventTab()
-  const [view, setView] = usePatchView(eventId, 'routing')
+  const [view, setView, leaveMatrix] = usePatchView(eventId, 'routing')
+  const { hand } = useHandForm()
   const [table, setTable] = useRoutingTable(eventId)
   const [search, setSearch] = useState('')
   const [adding, setAdding] = useState(false)
@@ -94,7 +97,7 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
     onError,
   })
   const save = useMutation({
-    mutationFn: ({ mix, fields, sources }: MixSave) => updateDeskMix(eventId, mix.id, { ...fields, sources }),
+    mutationFn: ({ mix, fields, sources }: MixSave) => updateDeskMix(eventId, mix.id, sources ? { ...fields, sources } : fields),
     onSuccess: async () => {
       setError(undefined)
       await invalidate()
@@ -163,7 +166,40 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
     </ConfirmDialog>
   )
 
-  if (isMobile) {
+  const matrix = (onBack: () => void) => (
+    <RoutingMatrix
+      key={desk.id}
+      eventId={eventId}
+      desk={desk}
+      model={model}
+      channels={channels}
+      mixes={mixes}
+      routes={deskRoutes}
+      table={table}
+      onTable={selectTable}
+      search={search}
+      readOnly={readOnly}
+      pending={save.isPending}
+      error={error}
+      onSaveMix={(next) => save.mutate(next)}
+      onDelete={(mix) => setPendingDelete(mix)}
+      title="Desk Routing"
+      actions={!readOnly && kind && kind !== 'main' ? [{ label: `Add ${KIND_NOUN[kind]}`, icon: <Plus className="h-4 w-4" />, onClick: () => create.mutate(kind) }] : []}
+      onBack={onBack}
+    />
+  )
+
+  /* The Matrix in a hand fills the screen (patterns.md §7i) and leaves for the list. A short
+     screen at the desk is a hand too, so it has the list, and with it the Recorder and + Mix. */
+  if (isMobile || (hand && view !== 'flow')) {
+    if (mixes.length > 0 && view === 'matrix') {
+      return (
+        <div className="flex min-h-0 flex-1 flex-col print:hidden">
+          {matrix(leaveMatrix)}
+          {confirm}
+        </div>
+      )
+    }
     const tableOptions = ROUTING_TABLES.map((candidate) => ({ id: candidate, label: tableLabel(candidate, model), hint: candidate === 'recorder' ? undefined : poolFill(model, mixes, TABLE_KIND[candidate]) }))
     const rows = kind ? mixesOfKind(mixes, kind) : []
     return (
@@ -179,7 +215,20 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
           search={search}
           onSearch={setSearch}
           searchPlaceholder="Find a mix…"
-          actions={<MobilePicker label="Table" title="Table" options={tableOptions} value={table} onChange={(id) => selectTable(id as RoutingTable)} />}
+          actions={
+            <>
+              <MobileSegmented
+                label="View"
+                onChange={setView}
+                options={[
+                  { value: 'sheet', label: 'Sheet' },
+                  { value: 'matrix', label: 'Matrix' },
+                ]}
+                value={view === 'matrix' ? 'matrix' : 'sheet'}
+              />
+              <MobilePicker label="Table" title="Table" options={tableOptions} value={table} onChange={(id) => selectTable(id as RoutingTable)} />
+            </>
+          }
           primaryAction={
             !readOnly && kind && kind !== 'main' ? (
               <button aria-label={`Add ${KIND_NOUN[kind]}`} className="flex h-11 w-11 items-center justify-center rounded-md bg-amber-500 text-zinc-950" onClick={() => create.mutate(kind)} type="button">
@@ -233,14 +282,16 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
   }
 
   return (
-    <div className="print:hidden">
+    <div className="flex grow flex-col print:hidden">
       <PatchPanel
+        // The Matrix fills the window, as on the audio tabs; the recorder ends at its last row.
+        className={view !== 'flow' && table !== 'recorder' ? 'flex grow flex-col' : undefined}
         bar={
           <>
             <span className="mr-1 shrink-0 text-sm font-semibold text-zinc-100">Desk routing</span>
             <div className="inline-flex shrink-0 rounded-md border border-zinc-700 bg-zinc-900 p-0.5">
-              <Button size="sm" variant={view === 'sheet' ? 'default' : 'ghost'} onClick={() => setView('sheet')} className="h-6 px-2 text-xs">
-                <Table2 className="mr-1.5 h-3.5 w-3.5" />Sheet
+              <Button size="sm" variant={view !== 'flow' ? 'default' : 'ghost'} onClick={() => setView('matrix')} className="h-6 px-2 text-xs">
+                <Grid3x3 className="mr-1.5 h-3.5 w-3.5" />Matrix
               </Button>
               <Button size="sm" variant={view === 'flow' ? 'default' : 'ghost'} onClick={() => setView('flow')} className="h-6 px-2 text-xs">
                 <LayoutGrid className="mr-1.5 h-3.5 w-3.5" />Flow
@@ -253,7 +304,7 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
               <Input size="sm" className="pl-7" placeholder="Find a channel or mix…" value={search} onChange={(event) => setSearch(event.target.value)} />
             </div>
             <span className="flex-1" />
-            {!readOnly && view === 'sheet' && (
+            {!readOnly && view !== 'flow' && (
               <span className="relative">
                 <Button size="xs" onClick={() => setAdding((open) => !open)}>
                   <Plus className="mr-1.5 h-3.5 w-3.5" />Mix
@@ -284,7 +335,7 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
             search={search}
             onOpenTable={(next) => {
               selectTable(next)
-              setView('sheet')
+              setView('matrix')
             }}
           />
         ) : (
@@ -331,21 +382,7 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
                 )}
               </div>
             ) : (
-              <RoutingGrid
-                key={`${desk.id}:${table}`}
-                eventId={eventId}
-                model={model}
-                kind={kind!}
-                channels={channels}
-                mixes={mixes}
-                routes={deskRoutes}
-                search={search}
-                readOnly={readOnly}
-                pending={save.isPending}
-                error={error}
-                onSave={(next) => save.mutate(next)}
-                onDelete={(mix) => setPendingDelete(mix)}
-              />
+              matrix(() => setView('flow'))
             )}
             {strip}
           </>

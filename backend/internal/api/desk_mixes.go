@@ -25,6 +25,7 @@ func (h AudioPatchHandler) RegisterDeskMixes(r chi.Router) {
 	r.Put("/consoles/{consoleID}/recorder", h.setRecorder)
 	r.Put("/consoles/{consoleID}/recorder/routes", h.setRecorderRoutes)
 	r.Post("/consoles/{consoleID}/recorder/fill", h.fillRecorder)
+	r.Post("/consoles/{consoleID}/routes/batch", h.applyRouteBatch)
 }
 
 func deskModelOf(console domain.Console) domain.DeskModel {

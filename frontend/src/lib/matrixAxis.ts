@@ -11,6 +11,8 @@ export interface AxisGroup {
   /** No head: too few lines, each of which names the box itself. */
   small: boolean
   folded: boolean
+  /** An open column box too narrow for its name: a column of its own holds it, upright. */
+  named: boolean
   start: number
   end: number
   /** Every line of the box, and how many of them are not drawn. */
@@ -78,8 +80,10 @@ export function buildAxis(patch: Patch, boxes: Box[], dir: LineDir, view: AxisVi
     if (searching) lines = lines.filter((line) => matches(patch, line, query))
     if (lines.length === 0 && (searching || small)) continue
     const folded = view.folded.has(box.key) && query === '' && !small
-    const group: AxisGroup = { box, small, folded, start: axis.size, end: 0, total: all.length, hidden: all.length - lines.length }
-    if (!small && (dir === 'out' || folded || lines.length === 0)) {
+    /* Counted at the desk's 20 px a line: the name, its caret and some air. A row box always has a line for it. */
+    const named = dir === 'in' && !small && !folded && lines.length > 0 && lines.length * 20 < box.name.length * 6.2 + 24
+    const group: AxisGroup = { box, small, folded, named, start: axis.size, end: 0, total: all.length, hidden: all.length - lines.length }
+    if (!small && (dir === 'out' || folded || named || lines.length === 0)) {
       axis.items.push({ group, pos: axis.size, head: true })
       axis.size += 1
     }
@@ -140,9 +144,9 @@ export function boxAtTap(axis: Axis, dir: LineDir, cell: number, at: number, inB
   let best: { length: number; distance: number; group: AxisGroup } | undefined
   for (const group of axis.groups) {
     if (group.small) continue
-    const oneLine = group.folded || (dir === 'out' && !small)
+    const oneLine = group.folded || group.named || (dir === 'out' && !small)
     /* An open column's name is the low band at the top; under it are the lines' own names. */
-    if (dir === 'in' && !small && !group.folded && !inBand) continue
+    if (dir === 'in' && !small && !group.folded && !group.named && !inBand) continue
     const length = oneLine ? cell : (group.end - group.start) * cell
     const distance = Math.abs(at - group.start * cell - length / 2)
     const reach = Math.max(length, Math.min(44, small ? 44 : 2 * length)) / 2
@@ -183,7 +187,7 @@ export interface HeldName {
 export function nameScroll(now: Axis, dir: LineDir, cell: number, held: HeldName): number | undefined {
   const group = now.groups.find((candidate) => candidate.box.key === held.key)
   if (!group) return undefined
-  const length = group.folded || (dir === 'out' && !isSmall(cell)) ? cell : (group.end - group.start) * cell
+  const length = group.folded || group.named || (dir === 'out' && !isSmall(cell)) ? cell : (group.end - group.start) * cell
   const under = held.tap === undefined || (held.tap >= held.start && held.tap < held.start + length)
   const start = !under && group.folded ? (held.tap as number) - length / 2 : held.start
   return Math.max(0, group.start * cell - start)
