@@ -191,7 +191,8 @@ were standing in.
 
 **What genuinely has no phone form says so.** Direct manipulation of a spatial
 artifact is the one thing the phone cannot take over: placing a box on a scale
-drawing, dragging a cable between two ports. That stays desk work, stated in one
+drawing, dragging a cable between two ports. That stays desk work — what the drag achieves
+need not be: the Matrix patches on a phone — stated in one
 sentence beside the read view — which everyone gets. A surface that silently
 renders fewer facts on a phone has decided something for the user without saying
 so.

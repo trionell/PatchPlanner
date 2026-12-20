@@ -160,3 +160,31 @@ export function scrollTo(scroll: number, view: number, from: number, to: number,
   if (from - pad < next && to - from < view) next = from - pad
   return next
 }
+
+/** How far the first line in view moved, in lines: what to scroll by so that it stays where it was. */
+export function stillShift(old: Axis, now: Axis, scroll: number): number {
+  if (old === now) return 0
+  const still = linesOf(old).find((line) => (old.at.get(line.id) as number) >= scroll - 0.05 && now.at.has(line.id))
+  return still ? (now.at.get(still.id) as number) - (old.at.get(still.id) as number) : 0
+}
+
+/** Where a box's name was when a finger landed on it, in pixels from the axis's first visible one. */
+export interface HeldName {
+  key: string
+  start: number
+  /** The finger, if it was one. */
+  tap?: number
+}
+
+/**
+ * The scroll that keeps a box's name where it was after it folded or opened. A
+ * folded box is one line; if that would no longer be under the finger, it goes there.
+ */
+export function nameScroll(now: Axis, dir: LineDir, cell: number, held: HeldName): number | undefined {
+  const group = now.groups.find((candidate) => candidate.box.key === held.key)
+  if (!group) return undefined
+  const length = group.folded || (dir === 'out' && !isSmall(cell)) ? cell : (group.end - group.start) * cell
+  const under = held.tap === undefined || (held.tap >= held.start && held.tap < held.start + length)
+  const start = !under && group.folded ? (held.tap as number) - length / 2 : held.start
+  return Math.max(0, group.start * cell - start)
+}

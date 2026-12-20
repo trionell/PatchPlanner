@@ -7,11 +7,12 @@ import { listOwnedItems } from '../../api/owned'
 import { ApiError } from '../../api/client'
 import { useDeskModels } from '../../hooks/useDeskModels'
 import { useEventTab } from '../../hooks/useEventTab'
+import { useHandForm } from '../../hooks/useHandForm'
 import { useIsMobile } from '../../hooks/useIsMobile'
 import { useSelectedDesk } from '../../hooks/useSelectedDesk'
 import { deskLabel, isOver, orderChannels, poolCapacity, poolOf, poolUsage, stripLabel } from '../../lib/deskStrips'
 import type { SelectedDesk } from '../../lib/patchCapacity'
-import { usePatchView } from '../../hooks/usePatchView'
+import { usePatchView, type PatchView } from '../../hooks/usePatchView'
 import { buildMobileChannelList } from '../../lib/mobileChannelList'
 import { inputPatchStatus } from '../../lib/patchCapacity'
 import { itemLabel } from '../../lib/utils'
@@ -25,7 +26,7 @@ import { Button } from '../ui/Button'
 import { MobilePicker } from '../mobile/MobilePicker'
 import type { SheetRefusal } from './RefusalNotice'
 import { MobileChannelEditSheet } from '../mobile/MobileChannelEditSheet'
-import { Boxes, Download, FileDown } from 'lucide-react'
+import { Boxes, Download, FileDown, Plus } from 'lucide-react'
 import { MobileEntityList } from '../mobile/MobileEntityList'
 import { MobileSegmented } from '../mobile/MobileSegmented'
 import { AudioPatchShell } from './AudioPatchShell'
@@ -41,6 +42,7 @@ import { PatchStatusRail } from './PatchStatusRail'
 import { RigDrawer } from './RigDrawer'
 import { useInfoNote } from '../../hooks/useInfoNote'
 import { InfoPanel, InfoToggle } from '../ui/InfoNote'
+import type { PanelAction } from '../ui/MobilePanel'
 
 export function AudioInputsTab({ eventId, readOnly = false }: { eventId: number; readOnly?: boolean }) {
   const queryClient = useQueryClient()
@@ -66,7 +68,7 @@ export function AudioInputsTab({ eventId, readOnly = false }: { eventId: number;
   const isMobile = useIsMobile()
   const { openTab: openEventTab } = useEventTab()
   const [editingChannelId, setEditingChannelId] = useState<number | 'new' | null>(null)
-  const [view, setView] = usePatchView(eventId, 'inputs')
+  const [view, setView, leaveMatrix] = usePatchView(eventId, 'inputs')
   const [search, setSearch] = useState('')
   // Which node the graph's inspector is open on. Held here rather than in the
   // canvas so it survives the view toggle in both directions, and so the sheet
@@ -201,7 +203,42 @@ export function AudioInputsTab({ eventId, readOnly = false }: { eventId: number;
   }
   const addChannel = () => addToDesk('channel')
 
-  if (isMobile) {
+  /* The phone's overflow, and the rows of the Matrix's. */
+  const overflow: PanelAction[] = [
+    ...(readOnly
+      ? []
+      : [
+          {
+            label: 'Open Rig',
+            hint: String(consoles.length + stageboxes.length + stageMultis.length + devices.length),
+            icon: <Boxes className="h-4 w-4" />,
+            onClick: () => setDrawer('rig'),
+          },
+        ]),
+    { label: 'Export PDF', icon: <FileDown className="h-4 w-4" />, onClick: () => window.location.assign(audioExportPdfUrl(eventId)) },
+    ...(selectedDesk ? [{ label: 'Export to console', icon: <Download className="h-4 w-4" />, onClick: () => setExportOpen(true) }] : []),
+  ]
+
+  /* A phone turned on its side may be wider than the phone branch's limit. The Matrix
+     stays in that branch both ways up, so turning it keeps what is aimed at or held. */
+  const { hand } = useHandForm()
+  const matrix = audioQuery.data && (
+    <MatrixView
+      eventId={eventId}
+      graph="input"
+      data={audioQuery.data}
+      cableItems={cableItems}
+      itemLabelById={itemLabelById}
+      search={search}
+      readOnly={readOnly}
+      onOpenRig={readOnly ? undefined : () => setDrawer('rig')}
+      title="Audio inputs"
+      actions={[...(readOnly || !selectedConsole ? [] : [{ label: 'Add channel', icon: <Plus className="h-4 w-4" />, onClick: () => setEditingChannelId('new') }]), ...overflow]}
+      onBack={leaveMatrix}
+    />
+  )
+
+  if (isMobile || (hand && view === 'matrix')) {
     const listed = buildMobileChannelList(orderChannels(listedChannels), { sources, devices, stageboxes, stageMultis, cables, itemLabelById, consoles })
     const byId = new Map(listedChannels.map((channel) => [channel.id, channel]))
     /* The number reads as the desk prints it, aux and over included (B2); grey on No desk. */
@@ -271,6 +308,7 @@ export function AudioInputsTab({ eventId, readOnly = false }: { eventId: number;
       {/* A column, because it is a flex item of the shell's column and the panel
           inside it fills what this gives it (Wave 6c). */}
       <div className="flex min-h-0 flex-1 flex-col print:hidden">
+        {view === 'matrix' ? matrix : (
         <MobileEntityList
           title={title}
           sections={view === 'sheet' ? sections : undefined}
@@ -311,20 +349,7 @@ export function AudioInputsTab({ eventId, readOnly = false }: { eventId: number;
             finished (contracts/phone-surfaces.md §1), and because a title plus five 44px
             targets is 350px of a 317px bar.
           */
-          overflow={[
-            ...(readOnly
-              ? []
-              : [
-                  {
-                    label: 'Open Rig',
-                    hint: String(consoles.length + stageboxes.length + stageMultis.length + devices.length),
-                    icon: <Boxes className="h-4 w-4" />,
-                    onClick: () => setDrawer('rig'),
-                  },
-                ]),
-            { label: 'Export PDF', icon: <FileDown className="h-4 w-4" />, onClick: () => window.location.assign(audioExportPdfUrl(eventId)) },
-            ...(selectedDesk ? [{ label: 'Export to console', icon: <Download className="h-4 w-4" />, onClick: () => setExportOpen(true) }] : []),
-          ]}
+          overflow={overflow}
           /*
             Two views, one frame (patterns.md §7b, Slice 36 R10). Both controls change
             *what you are looking at*, so both stay visible rather than going behind the
@@ -339,8 +364,10 @@ export function AudioInputsTab({ eventId, readOnly = false }: { eventId: number;
                 options={[
                   { value: 'sheet', label: 'Sheet' },
                   { value: 'flow', label: 'Flow' },
+                  { value: 'matrix', label: 'Matrix' },
                 ]}
-                value={view}
+                // Typed wide: in this branch the matrix is not showing, which is not a limit on what can be chosen.
+                value={view as PatchView}
               />
               {view === 'flow' && (
                 /* Fit is the opening state and the reset target — at 100 % on a 341 px
@@ -409,8 +436,9 @@ export function AudioInputsTab({ eventId, readOnly = false }: { eventId: number;
                 are drawn rather than tapped.
               */}
               <InfoPanel className="flex-none border-b border-zinc-800/60 bg-zinc-950/35 px-3 py-2.5" note={patchingIsADeskJob}>
-                <span className="font-medium text-zinc-300">Patching is a desk job</span> — open this event on a
-                computer. Tap any box to read or edit what it is.
+                <span className="font-medium text-zinc-300">Dragging cables is a desk job</span> — patch in{' '}
+                <button type="button" className="-my-3 py-3 font-medium text-amber-400" onClick={() => setView('matrix')}>Matrix</button> instead. Tap any box to
+                read or edit what it is.
               </InfoPanel>
               <InputGraphCanvas
                 ready={audioQuery.isSuccess}
@@ -439,6 +467,7 @@ export function AudioInputsTab({ eventId, readOnly = false }: { eventId: number;
             </div>
           ) : undefined}
         </MobileEntityList>
+        )}
         {editingChannelId != null && (
           <MobileChannelEditSheet
             eventId={eventId}
@@ -624,18 +653,7 @@ export function AudioInputsTab({ eventId, readOnly = false }: { eventId: number;
             readOnly={readOnly}
           />
         ) : view === 'matrix' ? (
-          audioQuery.data && (
-            <MatrixView
-              eventId={eventId}
-              graph="input"
-              data={audioQuery.data}
-              cableItems={cableItems}
-              itemLabelById={itemLabelById}
-              search={search}
-              readOnly={readOnly}
-              onOpenRig={readOnly ? undefined : () => setDrawer('rig')}
-            />
-          )
+          matrix
         ) : (
           <InputGraphCanvas
                 ready={audioQuery.isSuccess}

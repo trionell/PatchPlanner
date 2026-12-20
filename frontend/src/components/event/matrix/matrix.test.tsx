@@ -25,7 +25,7 @@ function render(data: AudioPatchResponse, readOnly = false) {
   client.setQueryData(['desk-models'], [GENERIC])
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
-      <MatrixView eventId={1} graph="input" data={data} cableItems={[]} itemLabelById={new Map()} search="" readOnly={readOnly} onOpenRig={readOnly ? undefined : () => {}} />
+      <MatrixView eventId={1} graph="input" data={data} cableItems={[]} itemLabelById={new Map()} search="" readOnly={readOnly} onOpenRig={readOnly ? undefined : () => {}} title="Audio inputs" actions={[]} onBack={() => {}} />
     </QueryClientProvider>,
   )
 }
@@ -69,5 +69,27 @@ describe('MatrixQuestion', () => {
 
   it('gives a thumb 44 px answers', () => {
     expect(ask(true).match(/h-11/g)?.length).toBeGreaterThanOrEqual(2)
+  })
+})
+
+describe('the matrix in a hand', () => {
+  it('aims with a tap and patches with a button, which no viewer is given', async () => {
+    const { HandBar } = await import('./HandBar')
+    const { useMatrix } = await import('../../../hooks/useMatrix')
+    const { buildInputMatrix } = await import('../../../lib/matrixModel')
+    const { buildAxis } = await import('../../../lib/matrixAxis')
+    const model = buildInputMatrix({ sources: FILLED.input_sources, channels: FILLED.input_channels, devices: [], stageboxes: FILLED.stageboxes, stageMultis: [], consoles: [], cables: FILLED.input_cables, hiddenPorts: [], modelOf: () => GENERIC })
+    const Bar = ({ readOnly }: { readOnly: boolean }) => {
+      const m = useMatrix({ eventId: 1, model, cables: FILLED.input_cables, readOnly, hand: true })
+      const view = { folded: new Set<string>(), opened: new Set<string>(), search: '' }
+      const desk = model.tables.find((table) => table.id === 'desk')!
+      m.table = desk
+      const aim = { from: 'stagebox:5>0', to: 'channel:2<0' }
+      return <HandBar m={m} plan={null} aim={aim} box={null} selecting={false} named={null} info="" cols={buildAxis(m.patch, desk.cols, 'in', view)} rows={buildAxis(m.patch, desk.rows, 'out', view)} searching={false} itemLabel={() => ''} onStopSelecting={() => {}} onGoTo={() => {}} onPickFor={() => {}} onShowHidden={() => {}} />
+    }
+    const html = (readOnly: boolean) => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><Bar readOnly={readOnly} /></QueryClientProvider>)
+    expect(html(false)).toContain('Stagebox L 1 → ')
+    expect(html(false)).toMatch(/h-11[^>]*>Unpatch</)
+    expect(html(true)).not.toContain('Unpatch')
   })
 })

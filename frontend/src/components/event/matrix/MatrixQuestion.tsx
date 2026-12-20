@@ -8,7 +8,7 @@ const SHOWN = 3
 function Consequence({ word, tone, entries, roomy }: { word: string; tone: string; entries: string[]; roomy: boolean }) {
   if (entries.length === 0) return null
   return (
-    <div className={cn('grid gap-2', roomy ? 'grid-cols-[78px_minmax(0,1fr)]' : 'grid-cols-[84px_minmax(0,1fr)]')}>
+    <div className={cn('grid gap-2', roomy ? 'grid-cols-[78px_minmax(0,1fr)] [[data-sideways]_&]:grid-cols-1 [[data-sideways]_&]:gap-0' : 'grid-cols-[84px_minmax(0,1fr)]')}>
       <span className={cn('font-medium', tone)}>{word}</span>
       <div>
         {entries.slice(0, SHOWN).map((entry) => (
@@ -50,7 +50,7 @@ export function MatrixQuestion({ question, itemLabel, onAccept, onBack, note, pe
         roomy ? 'min-h-0 flex-col text-[13px]' : 'flex-wrap items-start text-xs',
       )}
     >
-      <div className={cn('flex min-w-0 flex-col gap-1', roomy ? 'max-h-[220px] min-h-0 overflow-auto overscroll-contain' : 'max-h-40 flex-[1_1_320px] overflow-y-auto')}>
+      <div className={cn('flex min-w-0 flex-col gap-1', roomy ? 'max-h-[220px] min-h-0 overflow-auto overscroll-contain [[data-sideways]_&]:max-h-none' : 'max-h-40 flex-[1_1_320px] overflow-y-auto')}>
         {note && <p className="text-amber-300">{note}</p>}
         <strong className="font-semibold text-amber-100">This also changes</strong>
         <Consequence word="Removed" tone="text-red-400" entries={effects.removed} roomy={roomy} />
@@ -58,11 +58,11 @@ export function MatrixQuestion({ question, itemLabel, onAccept, onBack, note, pe
         <Consequence word="Changed" tone="text-amber-300" entries={effects.changed} roomy={roomy} />
         <Consequence word="Rental order" tone="text-amber-300" entries={effects.items.map(({ id, count }) => `loses ${count} × ${itemLabel(id)}`)} roomy={roomy} />
       </div>
-      <div className={cn('flex flex-none gap-1.5', !roomy && 'ml-auto')}>
-        <Button size={roomy ? 'md' : 'xs'} variant="outline" className={roomy ? 'h-11 flex-1' : undefined} disabled={pending} autoFocus={!roomy} onClick={onAccept}>
+      <div className={cn('flex flex-none gap-1.5', roomy ? '[[data-sideways]_&]:flex-col' : 'ml-auto')}>
+        <Button size={roomy ? 'md' : 'xs'} variant="outline" className={roomy ? 'h-11 flex-1 whitespace-nowrap [[data-sideways]_&]:flex-none' : undefined} disabled={pending} autoFocus={!roomy} onClick={onAccept}>
           {question.verb}
         </Button>
-        <Button size={roomy ? 'md' : 'xs'} variant="ghost" className={roomy ? 'h-11 flex-1 border-zinc-700' : undefined} disabled={pending} onClick={onBack}>
+        <Button size={roomy ? 'md' : 'xs'} variant="ghost" className={roomy ? 'h-11 flex-1 border-zinc-700 [[data-sideways]_&]:flex-none' : undefined} disabled={pending} onClick={onBack}>
           Back
         </Button>
       </div>

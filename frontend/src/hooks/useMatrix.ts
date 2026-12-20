@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { applyCableBatch } from '../api/audioPatch'
 import { ApiError } from '../api/client'
-import { cableChanges, countCables, isBillable, newGroups, pickItem, plural, readPatch, samePatch, tableOf, writePatch, type CableBatch, type Patch } from '../lib/matrix'
+import { cableChanges, countCables, isBillable, isMoved, newGroups, pickItem, plural, readPatch, samePatch, tableOf, writePatch, type CableBatch, type Patch } from '../lib/matrix'
 import type { MatrixModel, MatrixTable, PatchCable, TableId } from '../lib/matrixModel'
 import { IDLE_SESSION, STALE, boxesOf, reconcile, says, type Session, type Step } from '../lib/matrixSession'
 import type { AudioPatchResponse } from '../types'
@@ -14,7 +14,7 @@ export type Act = (patch: Patch, session: Session, table: MatrixTable) => Step
  * in lib/matrixSession; this holds the result, sends the batch and remembers what
  * Put back returns to.
  */
-export function useMatrix({ eventId, model, cables: stored, readOnly }: { eventId: number; model: MatrixModel; cables: PatchCable[]; readOnly: boolean }) {
+export function useMatrix({ eventId, model, cables: stored, readOnly, hand }: { eventId: number; model: MatrixModel; cables: PatchCable[]; readOnly: boolean; hand: boolean }) {
   const queryClient = useQueryClient()
   const graph = model.graph
   /* A save answers with the cables before the query that holds them has re-rendered. */
@@ -106,6 +106,11 @@ export function useMatrix({ eventId, model, cables: stored, readOnly }: { eventI
       return { session: current, save: { next, text: item === undefined ? `No item on ${plural(n, 'cable')}.` : `Picked ${label} for ${plural(n, 'cable')}.` } }
     })
 
+  /* A held block draws its boxes' hidden jacks. In a hand only once it moves, so that the
+     lines stay put under a corner being dragged. */
+  const { block, move } = session
+  const reaching = hand && !isMoved(move) ? null : block
+
   const toggle = (set: ReadonlySet<string>, key: string) => {
     const next = new Set(set)
     if (!next.delete(key)) next.add(key)
@@ -128,7 +133,7 @@ export function useMatrix({ eventId, model, cables: stored, readOnly }: { eventI
     folded,
     toggleFold: (key: string) => setFolded((now) => toggle(now, key)),
     /** Boxes whose hidden jacks are drawn: asked for, or held in a block. */
-    opened: useMemo(() => new Set([...shown, ...boxesOf(patch, session.block)]), [patch, session.block, shown]),
+    opened: useMemo(() => new Set([...shown, ...boxesOf(patch, reaching)]), [patch, reaching, shown]),
     shown,
     toggleHidden: (key: string) => setShown((now) => toggle(now, key)),
     canPutBack,
