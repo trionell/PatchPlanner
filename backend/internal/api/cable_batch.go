@@ -106,6 +106,10 @@ func (h AudioPatchHandler) applyCableBatch(w http.ResponseWriter, r *http.Reques
 	}
 	for _, id := range req.Remove {
 		i, ok := byID[id]
+		if ok && dropped[id] {
+			writeError(w, http.StatusBadRequest, "remove names one cable twice")
+			return
+		}
 		if !ok {
 			writeError(w, http.StatusBadRequest, "remove names a cable this event does not have")
 			return
@@ -113,12 +117,19 @@ func (h AudioPatchHandler) applyCableBatch(w http.ResponseWriter, r *http.Reques
 		mark(current[i])
 		dropped[id] = true
 	}
+	reset := map[int64]bool{}
 	for _, next := range req.Set {
 		i, ok := byID[next.ID]
 		if !ok || dropped[next.ID] {
 			writeError(w, http.StatusBadRequest, "set names a cable this event does not have")
 			return
 		}
+		// Twice in set would delete and insert one row twice: refuse it here, not as a 500.
+		if reset[next.ID] {
+			writeError(w, http.StatusBadRequest, "set names one cable twice")
+			return
+		}
+		reset[next.ID] = true
 		was := current[i]
 		mark(was)
 		next.EventID, next.PairID, next.Shape = eventID, was.PairID, was.Shape

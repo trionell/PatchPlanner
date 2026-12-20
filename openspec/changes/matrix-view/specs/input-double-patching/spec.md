@@ -33,13 +33,19 @@ SHALL still take one cable. Flow, the matrix and the server SHALL enforce the sa
 
 ### Requirement: A shared jack keeps its plug
 
-Changing or clearing one channel's input in the phone's channel editor SHALL leave the plug in the old
-jack while another channel is fed by that jack.
+Changing one channel's input in the phone's channel editor SHALL leave the plug in the old jack while
+another channel is fed by that jack. Changing the plug of a jack another channel listens to SHALL ask
+first, naming that channel; a first plug into an empty jack does not ask.
 
 #### Scenario: The dirty channel moves
 
 - **WHEN** Bass clean and Bass dirty share Stagebox L 12 and Bass dirty is changed to Stagebox L 20 on the phone
 - **THEN** Bass clean is still fed by the DI through Stagebox L 12
+
+#### Scenario: The shared plug changes
+
+- **WHEN** Bass clean and Bass dirty share Stagebox L 12 and Bass dirty's source is changed to Kick on the phone
+- **THEN** the save asks first, naming ch Bass clean as getting Kick instead of Bass
 
 ### Requirement: Chains, sheets and exports read each channel by itself
 
