@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Download, LayoutGrid, Plus, Search, Table2 } from 'lucide-react'
+import { Download, Grid3x3, LayoutGrid, Plus, Search, Table2 } from 'lucide-react'
 import type { SelectedDesk } from '../../lib/patchCapacity'
 import { ConsoleExportDialog } from './ConsoleExportDialog'
 import type { PatchTab, PatchView } from '../../hooks/usePatchView'
@@ -25,11 +25,11 @@ interface AudioPatchShellProps {
   exportDesk?: SelectedDesk
   deskCount?: number
   readOnly?: boolean
-  /** The desk selector (Slice 47, B6), after the view toggle; the Sheet only, since Flow shows every desk. */
+  /** The desk selector (Slice 47, B6), after the view toggle; the Sheet only, since Flow and Matrix show every desk. */
   deskSelector?: ReactNode
   /** Extra toolbar controls, right of the search box — the canvas zoom in Flow. */
   toolbarExtras?: ReactNode
-  /** The Sheet or the Flow canvas. */
+  /** The Sheet, the Flow canvas or the Matrix. */
   children: ReactNode
   /** The drawer components themselves, rendered as overlays outside the flow. */
   drawers?: ReactNode
@@ -78,8 +78,8 @@ export function AudioPatchShell({
   return (
     <div className="flex grow flex-col print:hidden">
       <PatchPanel
-        // Flow fills the window; a sheet ends at its last row.
-        className={view === 'flow' ? 'flex grow flex-col' : undefined}
+        // Flow and Matrix fill the window; a sheet ends at its last row.
+        className={view !== 'sheet' ? 'flex grow flex-col' : undefined}
         bar={
           <>
             <span className="mr-1 shrink-0 text-sm font-semibold text-zinc-100">{nouns.title}</span>
@@ -90,6 +90,9 @@ export function AudioPatchShell({
               </Button>
               <Button size="sm" variant={view === 'flow' ? 'default' : 'ghost'} onClick={() => onViewChange('flow')} className="h-6 px-2 text-xs">
                 <LayoutGrid className="mr-1.5 h-3.5 w-3.5" />Flow
+              </Button>
+              <Button size="sm" variant={view === 'matrix' ? 'default' : 'ghost'} onClick={() => onViewChange('matrix')} className="h-6 px-2 text-xs">
+                <Grid3x3 className="mr-1.5 h-3.5 w-3.5" />Matrix
               </Button>
             </div>
 

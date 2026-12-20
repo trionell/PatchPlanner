@@ -11,7 +11,7 @@ The shape every data-dense tab converges on.
 
 ```
 ┌───────────────────────────────────────────────────────────────┐
-│ Title   [Sheet|Flow]  [ search… ]  [Rig]  ⟵⟶  [Print] [+ Row]         │  bar
+│ Title   [Sheet|Flow|Matrix]  [ search… ]  [Rig]  ⟵⟶  [Print] [+ Row]  │  bar
 ├───────────────────────────────────────────────────────────────┤
 │                                                               │
 │   the sheet, or the canvas                                    │  content
@@ -29,8 +29,8 @@ action. Same order on every tab; only the nouns change.
   panel that now has a top edge of its own.
 - The **view toggle is a segmented control** — a trough
   (`inline-flex rounded-md border border-zinc-700 bg-zinc-900 p-0.5`) holding two
-  `ghost`/`default` buttons. Page-level tabs get no trough (§6); an in-panel
-  toggle does. The trough is what says *these two are alternatives for this panel*.
+  or three `ghost`/`default` buttons. Page-level tabs get no trough (§6); an in-panel
+  toggle does. The trough is what says *these are alternatives for this panel*.
 - The **primary action is last and is the only filled button on the surface.**
 - Everything a restricted role cannot do is **absent**, not disabled (P7). The
   caller passes no handler.
@@ -58,7 +58,7 @@ the instances, one desk at a time:
   are per container, so switching tab keeps the desk.
 - The primary action, the search and the strip act on the selected container. A canvas
   that draws the **connections between** containers is not filtered: the audio tabs' Flow
-  shows every desk. A canvas that draws **one container's inside** follows the selector —
+  shows every desk, and so does their Matrix (§4d). A canvas that draws **one container's inside** follows the selector —
   Desk Routing's Flow (Slice 48, C1) — because no route there ever crosses to another desk.
 - Viewers have it: choosing what to read is not an edit (P7).
 
@@ -77,7 +77,8 @@ fix — selection lives in the **tab**, not in the canvas, because a canvas that
 its selection privately is unmounted while the sheet shows.
 
 **The strip closes the panel from inside**, top border only, and states whether the
-plan holds. It belongs to the sheet, not to the panel — the canvas has none.
+plan holds. It belongs to the sheet, not to the panel — the canvas has none, and the Matrix closes
+with a line of its own (§4d). Flow and Matrix fill the window; a sheet ends at its last row.
 
 ## 2 · Sheet and editor
 
@@ -145,7 +146,8 @@ that wrap, confirm at `ml-auto`, delete kept apart from confirm.
   controls, and Save writes the fields and the routes together. One column at a time. A
   membership is a **square**, never a circle (P5: a circle is a port). A cell the container
   can never hold is **hatched with no control** — neither absent, which would misalign the
-  grid, nor disabled, which would read as *not yet*.
+  grid, nor disabled, which would read as *not yet*. Where a column takes **one** mark
+  there is nothing to open: a click on a square is the whole change and is saved at once (§4d).
 - **A row that leaves the list says where it went** (Slice 47, B7). When saving moves
   the row out of the container being looked at, one line takes the editor's place
   above the rows — *Kick is now on Monitor · LV1 64, as 37.* — with one action to go
@@ -425,6 +427,45 @@ the instance.
 - **The overview strip above the list is a readout, not a control.** It redraws
   against the search, which is why it is above the rows rather than in the bar.
 
+## 4d · The matrix
+
+A grid where every square is one possible connection. Senders are rows, receivers are
+columns. The audio tabs' Matrix is the instance: the same cables as Flow, under the same
+rules, for when there are many of them. `lib/matrixSession` holds what each act means, so
+the desk and the phone (§7i) cannot disagree.
+
+- **Two tables per tab, one at a time** (§1's index row), because a whole event in one grid
+  is mostly squares that can never join. Each name carries its count.
+- **A click patches or unpatches, and is saved.** A square that cannot join is hatched with
+  no control, and the line under the grid says why when it is pointed at.
+- **A drag has three meanings and no mode.** Over patched squares it selects them. Over empty
+  ones it patches a run, one to one from the top left. From a held block it moves the block.
+  The line says which while the box is drawn.
+- **A block moves along one axis and lands whole or not at all.** It is never clipped or split.
+  Where it cannot land, the line says why and offers the next place that fits. Arrows stop at
+  the end of the box; only a drag crosses to another. The grid scrolls to keep its leading
+  edge in view. Nothing is saved until it is dropped.
+- **A jack has two sides.** While a block is held on a box's jacks, the line offers to take
+  what is on the other side along, unticked, and names the first channel that goes wrong
+  without it.
+- **It asks when more changes than was acted on** (§5), and saves everything else at once.
+  A question a click raised is also answered by clicking that square again, where the mouse
+  already is; a click anywhere else is *Back*. On a phone a tap only aims, so this is the desk's.
+  **Put back** returns the last save whole, and is offered until anybody changes the patch.
+- **New cables have no item.** *Pick cable…* is offered once for the whole run, and says what
+  the rental order loses before it is picked.
+- **The line under the grid** reads the pointed square, holds a block's controls, and asks. It
+  is the only place the Matrix speaks.
+- **A box folds to one line** that keeps its count; a number in a square is how many are
+  patched behind it. A box with fewer than four jacks has no head and does not fold.
+- **Hidden jacks are the ones Flow hides**, with Flow's hairline where the numbers jump. The
+  count in the box's head draws them for this viewer, for now. A held block draws those of its
+  own boxes. A jack that is patched stays drawn.
+- **A search keeps the lines that match, on both axes.** Patching works; moving a block and
+  patching a run do not, because lines between these are hidden.
+- **Keys:** arrows move a cursor, Space patches, Shift with arrows draws the box. With a block
+  held, arrows move it, Enter drops it, Delete unpatches it, Escape steps back.
+
 ## 5 · States
 
 | State | Treatment |
@@ -436,6 +477,7 @@ the instance.
 | Undeclared | Nothing at all. A capacity of 0 means nobody has said yet: it renders `—`, draws no meter, and **must never warn**. This is distinct from empty, and conflating them is how a desk nobody has measured appears to be over capacity. Overview's numbers band draws the same distinction at 26 px: an event with no patch has not got zero channels, it has no patch. |
 | Over capacity, kept | A row past its container's capacity is **not hidden and not deleted** (Slice 47, B2). It keeps its place in the order; its number turns `red-400` and is followed by the word *over* in 10 px mono, so the state does not rest on the hue (P4); the panel's strip takes the over-capacity tint. Every other field stays editable, and a free number clears it. |
 | Unassigned | A row that must belong to a container and belongs to none is **shown, not hidden or moved** (Slice 47, B4). Where a surface shows one container at a time, these rows are the selector's last entry, *No desk · 2* in `amber-300`, present only while any exist, and every container's strip ends with the same count, which selects them. In that list numbers are `zinc-500` and nothing checks them; an amber note in the gaps tint, inline above the rows, offers one action per container (*Put on FOH*), and the container field is required in the editor. Amber, not red ([tokens.md](tokens.md) §5's collision rule): a fact about the plan, not an error in it. |
+| An action that changes more than was acted on | It asks first, and otherwise it does not. One question holds everything the action does besides what was asked for, under up to four words: **Removed** red, **Moved**, **Changed** and **Rental order** amber. Three entries each, then a count that opens the rest. The button says the act with its numbers (*Move 39, remove 1*), and *Back* returns to where the question came from. Never two questions in a row. The Matrix is the instance (§4d). |
 | A loss, stated before an action | Lines led by a word, in a note box that takes the alert tint of its **worst** line (A3, B1): **Left out** red — what the target cannot hold; **Changed** amber — what it does differently; **Moved** amber — a row whose number changes, counted, with the full list folded below; **Fits again**, untinted — rows a previous change left out that now fit. A box with only *Fits again* lines is untinted. One quiet sentence after them says what is kept. Never a toast and never blocking: the primary names what happens and is never disabled for a loss. A preview with no line is not shown — the change is applied at once. The desk model switch and placing deskless rows are the instances; the console export (Slice 49) is the next. |
 | Read-only | Controls absent (P7). A banner states the role once — `ReadOnlyBanner` — rather than each control explaining itself. |
 
@@ -629,8 +671,9 @@ P1 does not have a width condition. A phone surface is one bordered thing:
     `overflow-y-auto` and never `hidden` so what does not fit stays reachable. That
     pairing is what was missing.
 
-  **Every signed-in phone surface is a panel or a canvas**, which is what makes this
-  safe; a surface that is neither is a surface that will collapse.
+  **Every signed-in phone surface is a panel, a canvas or the matrix**, which is what makes
+  this safe; a surface that is none of these is a surface that will collapse. The matrix
+  takes the whole screen (§7i).
 
 ### 7c · The row
 
@@ -748,7 +791,7 @@ the picture of where the signal goes.
 | Select | tap a node or a rail row — the label, never the 7 px dot. A press that moves 3 px was a pan |
 | Inspect **and edit** | the rail's contents in a bottom sheet (`components.md` §5) |
 | Search | dims the rest, and **moves the window to the first match** |
-| Place · patch · drag | **absent** — see 7g |
+| Place · patch · drag | **absent** — see 7g. Patching on a phone is the Matrix's job (§7i) |
 
 The pan is the platform's *because* of that last row: withholding the gestures that
 would compete for the same finger is what leaves one-finger scrolling free, with
@@ -765,7 +808,8 @@ The **lane bands are gone**, at both reaches. They were three tinted regions nam
 a claim about where nodes are. Once nothing constrains where a node may sit, the
 claim is decoration that can be false. The cables already carry direction.
 
-**The canvas is a viewport, and nothing is pinned to its edges.** The graph has one
+**The canvas is a viewport, and nothing is pinned to its edges.** The matrix is not a canvas
+in this sense: its heads are its coordinates, and they stay (§7i). The graph has one
 local coordinate system; pan and zoom move the window onto it and move nothing
 within it. So on a phone there are **no rails** — not the sources rail, not the
 inspector, not a legend anchored to a corner. Panning to the sources means the desk
@@ -869,7 +913,8 @@ The line is the **gesture**, not the object and not the screen. Everything an
 element *is* — its name, its kind, its mic, its stand, its notes, its address — is
 a form over a row, and forms are what a phone is good at. So the same stage plot
 that will not let you move a riser will let you tap it and rename it; the same flow
-canvas that will not let you patch will let you change what is on the end of the
+canvas that will not let you patch — the Matrix will: there a patch is a point you aim at and
+a button you press, not a drag — will let you change what is on the end of the
 cable that is already there.
 
 **But a surface never destroys what it cannot author.** The gesture line says what a
@@ -917,6 +962,34 @@ the easier answer on a phone anyway.
 
 Every phone surface reaches the export it has: PDF and `.xlsx` are downloads, and
 downloads are the one thing a phone does as well as a desk.
+
+### 7i · The matrix in the hand
+
+§4d's matrix, held. It is the one place a phone patches.
+
+- **It fills the screen** (`fixed inset-0`, under `Dialog` and `Sheet`), because the
+  panel's header, switcher, bar and the bottom menu would leave about four rows. `‹`
+  returns to Sheet or Flow, whichever was before.
+- **A tap aims, at every zoom, and a button changes the patch.** If a tap patched at one
+  zoom and aimed at another, the zoom would have to be known before the grid could be
+  touched. After a save the button leaves its place until the next aim, so a double tap
+  cannot undo it. A question's answers are never where the button that raised it was.
+- **The heads are pinned**, because a square means nothing without its two names. This is
+  where it parts from §7f's canvas. A tap on a jack's or channel's name goes to the square
+  it is patched at, then the next.
+- **A tap on a box name folds or opens it at once**, keeping the name under the finger and
+  the other direction still. A box that holds the selection or a held block does not fold,
+  and nothing folds while a question is open; the bar says why. An aim in a folded box is
+  lit again when it opens.
+- **Select** draws a box with two taps for its corners, then handles to change them; the grid
+  scrolls when a handle reaches its edge. A box over patched squares holds them, over empty
+  ones it offers to patch the run.
+- **The arrows move the aim, or the held block, by one.** Everything else the desk's line
+  says is said in the bar, at 44 px.
+- **One finger scrolls with the phone's own momentum, two zoom about the point between them**;
+  the readout's *See all* shows the whole table and *Go back* returns. It opens at 32 px, top
+  left, and after that where it was left, per table, on that device.
+- **On its side** the bars stand in a column beside the grid.
 
 ## 8 · Paper
 

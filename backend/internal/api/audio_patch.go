@@ -66,6 +66,7 @@ func (h AudioPatchHandler) Register(r chi.Router) {
 	// Input cables (the input signal-flow graph's edges — Slice 12)
 	r.Post("/input-cables", h.createInputCable)
 	r.Post("/input-cables/group", h.createInputCableGroup)
+	r.Post("/input-cables/batch", h.applyInputCableBatch)
 	r.Post("/input-cables/{cableID}/land", h.landInputCableLeg)
 	r.Patch("/input-cables/{cableID}", h.updateInputCable)
 	r.Delete("/input-cables/{cableID}", h.deleteInputCable)
@@ -80,6 +81,7 @@ func (h AudioPatchHandler) Register(r chi.Router) {
 	// Output cables (the signal-flow graph's edges)
 	r.Post("/output-cables", h.createOutputCable)
 	r.Post("/output-cables/group", h.createOutputCableGroup)
+	r.Post("/output-cables/batch", h.applyOutputCableBatch)
 	r.Post("/output-cables/{cableID}/land", h.landOutputCableLeg)
 	r.Patch("/output-cables/{cableID}", h.updateOutputCable)
 	r.Delete("/output-cables/{cableID}", h.deleteOutputCable)
@@ -1059,6 +1061,17 @@ func (h AudioPatchHandler) validInputCable(w http.ResponseWriter, eventID int64,
 // stereo cable or Y: kinds, port bounds, the cableless rule, the item, and
 // one cable per port, counting the group's earlier legs as taken.
 func (h AudioPatchHandler) checkInputCable(w http.ResponseWriter, eventID int64, cable domain.InputCable, pending []domain.InputCable) bool {
+	existing, err := dbstore.ListInputCables(h.DB, eventID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return false
+	}
+	return h.checkInputCableAmong(w, eventID, cable, append(existing, pending...))
+}
+
+// checkInputCableAmong is checkInputCable against a given set of other cables, so a batch can
+// be checked as the patch it leaves behind.
+func (h AudioPatchHandler) checkInputCableAmong(w http.ResponseWriter, eventID int64, cable domain.InputCable, others []domain.InputCable) bool {
 	if !slices.Contains(domain.ValidInputCableFromKinds, cable.FromKind) {
 		writeError(w, http.StatusBadRequest, "from_kind must be one of: source, stagebox, stage_multi, device, device_link, console_local, console_aux")
 		return false
@@ -1098,18 +1111,13 @@ func (h AudioPatchHandler) checkInputCable(w http.ResponseWriter, eventID int64,
 	if !h.validItemRef(w, inventoryID, "cable_item_id", cable.CableItemID) {
 		return false
 	}
-	existingCables, err := dbstore.ListInputCables(h.DB, eventID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return false
-	}
-	existingCables = append(existingCables, pending...)
-	for _, existing := range existingCables {
+	for _, existing := range others {
 		// A Source's port is a physical origin that may feed more than one
-		// destination at once (double-patching, FR-006) — exempt from the
-		// one-cable-per-port rule every other from_kind still has (mirrors
-		// the output graph's mixer-port exemption).
-		if cable.FromKind != "source" && existing.FromKind == cable.FromKind && existing.FromID == cable.FromID && existing.FromPort == cable.FromPort {
+		// destination at once (double-patching, FR-006), and a desk may route
+		// one jack to several channels (matrix-view). Both are exempt from the
+		// one-cable-per-port rule every other from_kind still has (mirrors the
+		// output graph's mixer-port exemption).
+		if cable.FromKind != "source" && cable.ToKind != "channel" && existing.FromKind == cable.FromKind && existing.FromID == cable.FromID && existing.FromPort == cable.FromPort {
 			writeError(w, http.StatusConflict, "from port is already in use by another cable")
 			return false
 		}
@@ -1703,6 +1711,17 @@ func (h AudioPatchHandler) validOutputCable(w http.ResponseWriter, eventID int64
 // stereo cable or Y: kinds, port bounds, the cableless rule, the item, and
 // one cable per port, counting the group's earlier legs as taken.
 func (h AudioPatchHandler) checkOutputCable(w http.ResponseWriter, eventID int64, cable domain.OutputCable, pending []domain.OutputCable) bool {
+	existing, err := dbstore.ListOutputCables(h.DB, eventID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return false
+	}
+	return h.checkOutputCableAmong(w, eventID, cable, append(existing, pending...))
+}
+
+// checkOutputCableAmong is checkOutputCable against a given set of other cables, so a batch can
+// be checked as the patch it leaves behind.
+func (h AudioPatchHandler) checkOutputCableAmong(w http.ResponseWriter, eventID int64, cable domain.OutputCable, others []domain.OutputCable) bool {
 	if !slices.Contains(domain.ValidPortFromKinds, cable.FromKind) {
 		writeError(w, http.StatusBadRequest, "from_kind must be one of: mixer, stagebox, stage_multi, device, device_link, console_local")
 		return false
@@ -1742,13 +1761,7 @@ func (h AudioPatchHandler) checkOutputCable(w http.ResponseWriter, eventID int64
 	if !h.validItemRef(w, inventoryID, "cable_item_id", cable.CableItemID) {
 		return false
 	}
-	existingCables, err := dbstore.ListOutputCables(h.DB, eventID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return false
-	}
-	existingCables = append(existingCables, pending...)
-	for _, existing := range existingCables {
+	for _, existing := range others {
 		// A mixer port is a logical channel, not a physical jack — it can
 		// fan out to more than one destination at once (its own local-out
 		// AND one or more stagebox jacks), so it's exempt from the

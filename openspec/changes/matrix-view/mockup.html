@@ -1,0 +1,1185 @@
+<!DOCTYPE html>
+<!-- PatchPlanner: mockup for the OpenSpec change matrix-view. Revision 4, for approval before the
+     proposal and the specs are written.
+
+     What prompted it: the user finds dragging cables one at a time in Flow tedious, above all when
+     20 channels have to move down by one, and asked for the routing grid consoles and DAWs have,
+     beside Sheet and Flow, for inputs, outputs, device to device and the desk's own routing.
+
+     Already decided by the user: OpenSpec carries it; a block that lands on points other cables use
+     asks, then replaces, as one operation; the phone gets full editing.
+     Everything else here is a proposal.
+
+     Revision 2, from the user's review of revision 1: on Inputs one jack on LOCAL, AUX or a stagebox
+     may feed several channels (bass clean and bass dirty from one DI). And any action that changes
+     more than the points acted on asks first and names what changes. Kept as drawn: rows send and
+     columns receive, the other side stays put unless ticked, new cables start with none picked.
+
+     Revision 3, from the review of revision 2: the desktop design is kept. The phone's list of jacks
+     and its two sheets are gone, replaced by the same grid with scrolling, zooming and a bar that
+     acts. The rule for questions stays, and a first source does not ask.
+
+     Revision 4: on the phone a tap on a box name folds or opens it at once, as on the desktop. The
+     phone form also applies on a screen under 500 px high, for this view only.
+
+     The argument: rows send, columns receive, one square is one cable; a block lands whole or not at
+     all; and the plug side and the route side of a stagebox jack can move together in one save.
+
+     Live: the inputs panel in 01, the outputs panel in 07, and the first phone in 10, which shares
+     its patch with 01 and can fill a real phone's screen. Everything else is drawn by the same code, held still.
+
+     CSS: everything above "ADDITIONS FOR CHANGE matrix-view" is carried verbatim from device-jacks'
+     mockup, which carried its own predecessors'. The additions open with their tokens.
+
+     Form: a full document, as the previous mockup was, because the publisher refuses content that
+     does not begin with a doctype. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Matrix view mockup</title>
+<meta name="claude:search" content="Interactive design mockup of a patch matrix for PatchPlanner's audio inputs and outputs: a routing grid with senders as rows and receivers as columns, where a block of patched points is moved with the mouse or arrow keys, asks before it replaces cables in the way, and works on a phone with scrolling, zooming and a tap to aim.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f5,#0c0c0e);--ink:light-dark(#18181b,#f4f4f5);--soft:light-dark(#52525b,#a1a1aa);--rule:light-dark(#d4d4d8,#27272a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1080px;margin:auto;padding:36px 20px 80px}
+h1{font-size:34px;line-height:1.1;margin:0 0 10px}h2{font-size:21px;margin:44px 0 6px}p{max-width:68ch;margin:0 0 14px;color:var(--soft)}
+li{max-width:68ch;margin-bottom:8px;color:var(--soft)}li b,p b{color:var(--ink)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px}
+/* app */
+.app{color-scheme:dark;background:#18181b;border:1px solid #27272a;border-radius:8px;color:#e4e4e7;font-size:14px;display:flex;overflow:hidden}
+.scroll{flex:1;overflow:auto}.plane{position:relative;width:620px;height:380px}
+.mono,.lab{font-family:ui-monospace,Menlo,Consolas,monospace}
+.lab{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#a1a1aa;font-weight:500}
+.node{position:absolute;width:200px;background:#1f2028;border:1px solid #3f3f46;border-radius:7px;box-shadow:0 2px 8px #0006}
+.node.desk{border-color:#f59e0b8c}
+.nh{height:20px;display:flex;align-items:center;justify-content:space-between;padding:0 6px;border-bottom:1px solid #27272a;background:#09090b99;border-radius:6px 6px 0 0}
+.nf{height:24px;display:flex;align-items:center;padding:0 6px;border-top:1px solid #27272a;font-size:10px;color:#a1a1aa}
+.row{position:relative;display:flex;align-items:center;gap:5px;padding-right:6px;font-size:11px;border-bottom:1px solid #27272a99}
+.row:last-child{border:0}.row.on,.row.held{background:#f59e0b1a}
+.tape{width:3px;align-self:stretch}
+.grip{width:14px;align-self:stretch;display:grid;place-items:center;color:#52525b;cursor:grab;touch-action:none;margin-left:-1px}
+.row:hover .grip{color:#d4d4d8}.held .grip{color:#fcd34d!important;cursor:grabbing}
+.nm{flex:1;display:flex;gap:6px;align-items:center;background:none;border:0;color:#d4d4d8;font:inherit;padding:0;text-align:left;height:100%;cursor:pointer}
+.nm span:first-child{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.on .nm span:first-child{font-weight:600;color:#fafafa}
+.md{font-size:10px;color:#71717a;white-space:nowrap}
+.pv{width:8px;height:3px;border-radius:2px;background:#3f3f46}.pv.v{background:#ef4444;box-shadow:0 0 5px #ef4444a6}
+.ports span{display:flex;height:20px;align-items:center;justify-content:flex-end;gap:4px;font:9px ui-monospace,monospace;color:#52525b}
+.dot{width:8px;height:8px;border-radius:9px;border:1px solid #71717a;display:block}
+.line{position:absolute;left:0;right:0;height:2px;margin-top:-1px;background:#f59e0b;z-index:3;pointer-events:none}
+svg.c{position:absolute;inset:0;width:620px;height:380px;pointer-events:none}
+.insp{width:240px;flex:none;border-left:1px solid #27272a;padding:10px;display:flex;flex-direction:column;gap:10px}
+.fld{display:grid;grid-template-columns:44px 1fr;gap:8px;align-items:center}
+.box{height:28px;border:1px solid #3f3f46;border-radius:6px;background:#09090b;color:#f4f4f5;font-size:12px;padding:0 8px;display:flex;align-items:center;width:100%;font-family:inherit}
+.ord{display:flex;align-items:center;gap:8px;font-size:11px;color:#71717a}.ord input{width:56px;flex:none;font-family:ui-monospace,monospace}
+input:focus-visible,button:focus-visible{outline:2px solid #f59e0b;outline-offset:1px}
+.phone{flex-direction:column;max-width:340px;background:#1f2028;border-radius:16px 16px 0 0;padding:14px;gap:12px}
+.phone .box{height:40px;font-size:16px}.phone .fld{grid-template-columns:52px 1fr}.phone .ord{font-size:13px}.phone .ord input{width:76px}
+.still{padding:24px}.still .node{position:relative;box-shadow:none}
+@media(max-width:700px){.app.live{flex-direction:column}.insp{width:auto;border-left:0;border-top:1px solid #27272a}}
+/* ADDITIONS FOR SLICE 52 */
+h2 i{font:500 13px ui-monospace,Menlo,Consolas,monospace;color:var(--soft);margin-right:10px}
+.tbl{overflow-x:auto;margin:0 0 14px}table{border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:7px 18px 7px 0;border-bottom:1px solid var(--rule);white-space:nowrap}
+th{font-weight:500;color:var(--soft)}td:nth-child(n+3),th:nth-child(n+3){text-align:right;font-variant-numeric:tabular-nums}
+blockquote{margin:0 0 14px;padding:12px 16px;border:1px solid var(--rule);border-radius:5px;max-width:74ch}blockquote p{color:var(--ink);margin:0}blockquote p+p{margin-top:10px}
+.out{font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--soft);margin:10px 0 0;max-width:none}
+.pg{font:inherit;font-size:14px;padding:6px 12px;border:1px solid var(--soft);border-radius:6px;background:none;color:var(--ink);cursor:pointer;margin:12px 0 0}
+/* the panel at the app's own metrics: graph/tokens.ts */
+.bx{position:absolute;width:200px;background:#1f2028;border:1px solid #3f3f46;border-radius:7px;box-shadow:0 2px 8px #0006;line-height:1.5}
+.bx.desk{border-color:#f59e0b8c}.bx.sel{border-color:#f59e0b;box-shadow:0 0 0 2px #f59e0b4d}
+.bh{display:flex;align-items:center;gap:6px;width:100%;border:0;border-bottom:1px solid #27272a;background:none;padding:4px 6px;font-family:inherit;font-size:11px;font-weight:600;line-height:1.5;color:#f4f4f5;text-align:left}
+button.bh,button.bf{cursor:pointer}.bh b{margin-left:auto;border-radius:3px;background:#27272a;padding:0 4px;font:400 10px/1.5 ui-monospace,Menlo,monospace;color:#a1a1aa}
+.bb{padding:4px 0}.bb.dv{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}.dv>div{display:flex;flex-direction:column;gap:4px}
+.bf{display:block;width:100%;border:0;border-top:1px solid #27272a;background:none;padding:2px 6px 4px;font:10px/1.5 ui-monospace,Menlo,monospace;color:#71717a;text-align:left}button.bf:hover{color:#d4d4d8}
+.bare .bf{border-top:0}
+.pr{position:relative;display:flex;height:18px;align-items:center;gap:6px;padding:0 6px;font-size:11px;color:#d4d4d8}
+.pr.sp{justify-content:space-between}.pr.sp>span{display:flex;align-items:center;gap:6px}.pr.rt{flex-direction:row-reverse}
+.pd{flex:none;width:7px;height:7px;border-radius:9px;border:1px solid #71717a;background:#27272a;display:block}
+/* numbers are missing here: a line between two rows, adding no height */
+.cut::before{content:"";position:absolute;left:20px;right:20px;top:-.5px;height:1px;background:#71717a}.dv .cut::before{top:-2.5px;left:6px;right:6px}
+.pl{position:relative}.pl svg{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.rail{width:240px;flex:none;border-left:1px solid #27272a;padding:10px;display:flex;flex-direction:column;gap:10px;line-height:1.5}
+.rh{display:flex;align-items:center}.rh button{margin-left:auto;border:0;background:none;color:#71717a;padding:0;font-size:14px;line-height:1;cursor:pointer}
+.ti{font-size:14px;font-weight:600;color:#f4f4f5}.lab2{font:500 10px/1.5 ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:#71717a}
+.gh{display:flex;justify-content:space-between;align-items:baseline}.gh .md{font-size:10px}
+.sec{display:flex;flex-direction:column;gap:6px}.act{display:flex;gap:6px}
+.btn{height:28px;padding:0 10px;border:1px solid #3f3f46;border-radius:6px;background:#18181b;color:#f4f4f5;font:500 12px Inter,system-ui,sans-serif;cursor:pointer}.btn:hover{background:#27272a}.btn:disabled{opacity:.5;pointer-events:none}
+.gr{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;touch-action:manipulation;user-select:none}
+.cl{height:24px;padding:0;display:flex;align-items:center;justify-content:center;gap:2px;border-radius:6px;font:10px ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;cursor:pointer}
+.cl.s{border:1px solid #52525b;background:#18181b;color:#f4f4f5}.cl.h{border:1px dashed #52525b;background:none;color:#a1a1aa;text-decoration:line-through}
+.cl.p{border:1px solid transparent;background:#27272a;color:#d4d4d8;cursor:default}.cl .pd{width:5px;height:5px;border:0}
+.cl:hover:not(.p){border-color:#a1a1aa}
+.key{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:10px;color:#a1a1aa}.key span{display:flex;align-items:center;gap:4px}.key .cl{width:20px;height:16px;border-radius:4px;cursor:default;font-size:9px}
+.nt{display:flex;flex-direction:column;gap:4px;border:1px solid #27272a;border-radius:5px;background:#09090b99;padding:6px;font-size:11px;line-height:1.375;color:#a1a1aa}
+.leg{display:flex;align-items:center;gap:8px;font-size:10px}.leg svg{position:static}
+.sheet{width:375px;max-width:100%;background:#18181b;border:1px solid #3f3f46;border-radius:12px 12px 0 0;color:#e4e4e7;color-scheme:dark}
+.sheet .hd{display:flex;align-items:center;border-bottom:1px solid #27272a;padding:8px 16px}.sheet .hd button{margin-left:auto;width:44px;height:44px;border:0;background:none;color:#a1a1aa;font-size:18px}
+.sheet .bd{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.sheet .gr{grid-template-columns:repeat(6,1fr);gap:6px}.sheet .cl{height:44px;font-size:13px;gap:4px}.sheet .cl .pd{width:7px;height:7px}.sheet .btn{height:44px;flex:1;font-size:14px}.sheet .key{font-size:12px}.sheet .key .cl{width:26px;height:20px;font-size:10px}.sheet .gh .md{font-size:12px}
+.fig{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start;padding:24px}.fig .bx{position:relative;box-shadow:none}.fig figure{margin:0;width:200px}.fig figcaption{font-size:12px;line-height:1.45;color:#a1a1aa;margin-bottom:10px}
+@media(max-width:700px){.rail{width:100%;border-left:0;border-top:1px solid #27272a}.gr{max-width:340px}}
+/* ADDITIONS FOR CHANGE device-jacks */
+/* tokens: Tailwind's zinc and amber as the app uses them (design/tokens.md §1, §2, §5) */
+:root{--z950:#09090b;--z900:#18181b;--z850:#1f2028;--z800:#27272a;--z700:#3f3f46;--z600:#52525b;--z500:#71717a;--z400:#a1a1aa;--z300:#d4d4d8;--z200:#e4e4e7;--z100:#f4f4f5;--a500:#f59e0b;--a400:#fbbf24;--a300:#fcd34d;--r400:#f87171;--e400:#34d399;--row:#27272a99;--inset:#09090b99;--edit:#f59e0b0d;--stripe:#ffffff05;--ring:#f59e0b66;--scrim:#09090bcc;--paper:#ffffff;
+ --cR:#ef4444;--cO:#f97316;--cG:#22c55e;--cV:#a78bfa;--cB:#38bdf8;--cK:#f472b6}
+.mono{font-variant-numeric:tabular-nums}
+.app .pl{flex:none}
+/* a stereo jack: one connector, one dot, a second ring. Box-shadow, so the dot stays 7 px in the layout and on the cable's end */
+.hit{display:grid;place-items:center;width:15px;height:15px;margin:-4px;padding:0;border:0;background:none;cursor:pointer;flex:none}
+.hit:hover .pd{border-color:var(--z300)}
+.pd.ring{margin:0 2px;box-shadow:0 0 0 2px var(--z850),0 0 0 3px var(--c,var(--z500))}
+.pd.pn{background:var(--a500)!important;border-color:var(--a500)!important}
+.pd.ring.pn{box-shadow:0 0 0 2px var(--z850),0 0 0 3px var(--a500),0 0 0 5px var(--ring)}
+.lr{display:flex;flex-direction:column;justify-content:space-between;height:28px;font:10px/10px ui-monospace,Menlo,monospace;color:var(--z500);flex:none}
+.jn{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pr.rt .jn{text-align:right}
+.tg{flex:none;font:10px/1 ui-monospace,Menlo,monospace;color:var(--z400)}
+.pr.sp>span{display:flex;align-items:center;gap:6px}
+.pl svg path.in-rt{stroke:var(--z500);stroke-width:1;stroke-dasharray:3 3;opacity:.75}
+.pl svg.ov{z-index:2}.ytag text{font:10px ui-monospace,Menlo,monospace;fill:var(--z300)}
+.col{display:flex;flex-direction:column;gap:4px}
+.runh{display:flex;align-items:center;height:18px;border-top:1px solid var(--z800);padding:0 6px;justify-content:flex-end}
+.bb.rl{padding:0}
+.mo{position:relative;display:flex;align-items:center;gap:6px;padding:0 6px 0 0;border-bottom:1px solid var(--row);font-size:11px;color:var(--z300)}.mo:last-child{border-bottom:0}
+.mo .tape{width:3px;align-self:stretch;flex:none}.mo .nm2{flex:1;padding-left:3px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pair{display:flex;flex-direction:column;gap:13px;padding:0;border:0;background:none;cursor:pointer}
+.pair2{display:flex;flex-direction:column;gap:13px}
+.pl svg path{fill:none;stroke-width:2}
+.status{display:flex;flex-wrap:wrap;gap:4px 14px;border-top:1px solid var(--z800);background:var(--inset);padding:8px 12px;font-size:11px;color:var(--z400)}
+.status b{font-weight:500;color:var(--e400)}
+.app.col1{flex-direction:column}
+.out b{color:var(--ink);font-weight:500}
+kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--rule);border-radius:4px;padding:0 4px}
+/* the catalog sheet and its row editor (components.md §2, patterns.md §2) */
+.st{width:100%;font-size:12px;color:var(--z200)}
+.st th{background:var(--inset);font:500 10px ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--z500);padding:6px 8px;border-bottom:1px solid var(--z800);text-align:left}
+.st td{padding:4px 8px;border-bottom:1px solid var(--row);color:var(--z200);text-align:left;white-space:nowrap}
+.st .sr{cursor:pointer}.st .sr:hover td{background:var(--z800)}.st .zb td{background:var(--stripe)}
+.st .open td{background:var(--edit);border-bottom-color:transparent}.st .edr>td{padding:0 8px 8px;background:var(--edit);white-space:normal}
+.st .num{text-align:right;font-family:ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;color:var(--z400)}.st .mu{color:var(--z500)}.st .wr{white-space:normal}
+.re{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;border-left:2px solid var(--a500);border-radius:0 6px 6px 0;background:var(--edit);padding:10px 12px}
+.fs{display:flex;flex-direction:column;gap:4px}
+.in{height:32px;border:1px solid var(--z700);border-radius:6px;background:var(--z900);color:var(--z100);font:12px Inter,system-ui,sans-serif;padding:0 8px}
+.in.n{width:56px;font-family:ui-monospace,Menlo,monospace}.in.p{width:68px}.in.w{width:220px}.in.w2{width:160px}
+.acts{display:flex;gap:8px;margin-left:auto}
+.btn.pri{height:32px;background:var(--a500);border-color:var(--a500);color:var(--z950)}.btn.pri:hover{background:var(--a400)}
+.btn.gh{height:32px;border-color:transparent;background:none;color:var(--z300)}.btn.red{color:var(--r400)}
+.w100{width:100%}
+.sg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--z700);border-radius:6px;background:var(--z900)}
+.sg button{height:26px;padding:0 8px;border:0;border-radius:4px;background:none;color:var(--z400);font:12px Inter,system-ui,sans-serif;cursor:pointer}
+.sg button[aria-pressed=true]{background:var(--z700);color:var(--z100)}
+/* the connector profile */
+.pf{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--z800);padding-top:10px}
+.pfh{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.pfh .md{margin-left:auto}
+.pfb{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:12px 24px;align-items:start}
+.side{display:flex;flex-direction:column;gap:6px}.side+.side{border-top:1px solid var(--z800);padding-top:8px}
+.run{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:var(--z500)}
+.run .md{margin-left:auto;font-family:ui-monospace,Menlo,monospace}
+.x{width:28px;height:28px;border:0;border-radius:6px;background:none;color:var(--z500);cursor:pointer;font-size:12px}.x:hover{background:var(--z800);color:var(--r400)}
+.add{align-self:flex-start}
+.route{display:flex;flex-direction:column;gap:8px;min-width:0}
+.say{font-size:11px;line-height:1.45;color:var(--z400);max-width:60ch}.say b{color:var(--z200);font-weight:500}
+.mx{border-collapse:collapse;font:10px/1 ui-monospace,Menlo,monospace;color:var(--z500)}
+.mx th,.mx td{padding:0;border-bottom:0;background:none;text-transform:none;letter-spacing:0;text-align:center;white-space:nowrap;font-weight:400}
+.mx thead th{height:16px;padding:0 1px}
+.mx tbody th{text-align:left;padding-right:8px;font:11px Inter,system-ui,sans-serif;color:var(--z300)}
+.mx td{width:24px;height:24px;border-left:1px solid var(--row)}.mx .lk1{border-left:1px solid var(--z700)}
+.mx tbody tr:nth-child(even) td{background:var(--stripe)}
+.mx button{width:24px;height:24px;display:grid;place-items:center;padding:0;border:0;background:none;cursor:pointer}
+.mx button i{display:block;width:10px;height:10px;border:1px solid var(--z600)}
+.mx button:hover i{border-color:var(--z300)}.mx button.on i{background:var(--a400);border-color:var(--a400)}
+.mxk{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:10px;color:var(--z400)}.mxk span{display:flex;align-items:center;gap:5px}.mxk i{display:block;width:10px;height:10px;border:1px solid var(--z600)}.mxk i.on{background:var(--a400);border-color:var(--a400)}
+/* the Rig drawer and a GearCard (patterns.md §3) */
+.drw{position:relative;width:100%;max-width:760px;background:var(--z950);border:1px solid var(--z700);border-radius:8px;color:var(--z200)}
+.drw .dh{padding:16px 20px;border-bottom:1px solid var(--z800)}.drw .dh b{display:block;font-size:18px;font-weight:600;color:var(--z100)}.drw .dh span{font-size:12px;color:var(--z400)}
+.drw .db{padding:14px 20px;display:flex;flex-direction:column;gap:8px}.drw .df{padding:10px 20px;border-top:1px solid var(--z800);font-size:12px;color:var(--z500)}
+.dsh{display:flex;align-items:center;gap:8px}.dsh .md{color:var(--z600)}
+.gc{display:flex;flex-direction:column;gap:6px;border:1px solid var(--z800);background:var(--z900);border-radius:6px;padding:8px 10px}
+.gt{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.gt b{font-size:14px;font-weight:500;color:var(--z100)}.gt>span{font-size:12px;color:var(--z400)}.gt .sp{flex:1}
+.gsp{display:flex;flex-wrap:wrap;gap:2px 12px;font:10px ui-monospace,Menlo,monospace;color:var(--z500)}.gsp b{font-weight:400;color:var(--z300)}
+.chip{display:inline-flex;align-items:center;border-radius:999px;padding:1px 6px;font-size:10px;font-weight:500;background:var(--z800);color:var(--z300)}
+.gf{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;border-left:2px solid var(--a500);border-radius:0 6px 6px 0;background:var(--edit);padding:8px 10px}
+.cp{width:100%;display:flex;flex-direction:column;gap:4px;border:1px solid var(--z800);border-radius:5px;background:var(--inset);padding:6px 8px;font-size:11px;line-height:1.45;color:var(--z400)}
+.cp ul{margin:0;padding-left:16px}.cp li{margin:0;color:var(--z300);font-size:11px;max-width:none}.cp .act{margin-top:2px}
+.dlg{position:absolute;inset:0;display:grid;place-items:center;background:var(--scrim);border-radius:8px;padding:16px}
+.dlg>div{width:100%;max-width:380px;display:flex;flex-direction:column;gap:12px;background:var(--z900);border:1px solid var(--z700);border-radius:8px;padding:16px;font-size:14px;color:var(--z300)}
+.dlg b{color:var(--z100);font-size:16px;font-weight:600}.dlg .acts{justify-content:flex-end}
+/* chains (components.md, event/ChainCell) */
+.chn{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;font:11px/1.6 ui-monospace,Menlo,monospace;color:var(--z300)}
+.chn i{font-style:normal;color:var(--z600)}.chn u{text-decoration:none;border-bottom:1px dotted var(--z600)}.chn .bad{color:var(--r400)}.chn .t{color:var(--z500)}
+.chn em{font-style:normal;color:var(--z100)}
+.paper{background:var(--paper);border-radius:4px;padding:10px;display:inline-block}
+/* the phone (tokens.md §7, components.md §5) */
+.sheet .in{height:40px;font-size:14px;padding:0 12px}.sheet .in.n{width:76px}.sheet .in.p{width:96px}
+.sheet .sg{padding:0;gap:0;width:100%}.sheet .sg button{flex:1;height:42px;border-radius:5px;font-size:14px}
+.sheet .x{width:44px;height:44px;font-size:14px}
+.sheet .pf{border-top:0;padding-top:0;gap:14px}.sheet .side{gap:8px}
+.prun{display:flex;flex-direction:column;gap:8px;border:1px solid var(--z800);background:var(--z900);border-radius:6px;padding:10px 12px}
+.prun .ln{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--z500)}.prun .ln .in:not(.n):not(.p){flex:1}
+.prun .md{font-size:12px}
+.rrow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;border-bottom:1px solid var(--row);font-size:14px;color:var(--z200)}
+.rrow select{width:140px}
+.sheet .btn{height:40px;font-size:14px;flex:none}.sheet .add{width:100%}
+.sheet .bd.sc{max-height:640px;overflow-y:auto}
+.phc{width:375px;max-width:100%;border:1px solid var(--z700);border-radius:18px;overflow:hidden;background:var(--z950);color:var(--z200)}
+.phc .bar{display:flex;align-items:center;gap:8px;height:56px;padding:0 12px;border-bottom:1px solid var(--z800);font-size:14px;font-weight:600;color:var(--z100)}
+.phc .win{height:300px;overflow:auto;background:var(--z900)}
+.phc .sheet{width:100%;border-width:1px 0 0;border-radius:12px 12px 0 0}
+.nt2{display:flex;flex-direction:column;gap:4px;border:1px solid var(--z800);border-radius:5px;background:var(--inset);padding:8px;font-size:12px;line-height:1.45;color:var(--z400)}
+.nt2 .r{display:flex;justify-content:space-between;gap:10px}.nt2 .r span:last-child{color:var(--z200);text-align:right}
+.info{display:flex;gap:8px;font-size:12px;line-height:1.45;color:var(--z400)}.info i{flex:none;width:18px;height:18px;border:1px solid var(--z600);border-radius:9px;display:grid;place-items:center;font:600 11px Inter,system-ui,sans-serif;font-style:normal;color:var(--z400)}
+@media(max-width:700px){.drw .db,.drw .dh{padding-inline:12px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* revision 3: a device that follows instead of racking, the gap foot, the leg buttons */
+.bb.dv2{position:relative;padding:0}.dv2 .c{position:absolute;top:4px;bottom:4px;width:calc(50% - 4px)}.dv2 .l{left:0}.dv2 .r{right:0}
+.dv2 .pr,.dv2 .runh{position:absolute;left:0;right:0}
+.tg{margin:0 0 0 4px}.pr.rt .tg{margin:0 4px 0 0}
+.jn>span{display:inline}
+.bf.gap{color:var(--a300)}
+.status.warn{border-top-color:var(--a500)}.status b.w{color:var(--a300)}
+.pg.sm{margin:4px 6px 0 0;padding:3px 10px;font-size:13px}
+/* ADDITIONS FOR CHANGE matrix-view */
+:root{--a100:#fef3c7;--grid:#27272a99;--boxr:#3f3f46;--sel:#f59e0b26;--aim:#ffffff0d;--ask:#f59e0b0f;--askr:#f59e0b66;--hatch:#71717a38;--cT:#2dd4bf;--errb:#991b1b;--err:#450a0a80;--errt:#fca5a5;--c:20px}
+main{max-width:1176px}
+h1{max-width:none}
+.try{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.try .pg{margin:0}
+/* the panel (patterns.md §1) */
+.mp{display:flex;flex-direction:column;overflow:hidden;color-scheme:dark;background:var(--z950);border:1px solid var(--z700);border-radius:12px;color:var(--z200);font:12px/1.5 Inter,system-ui,sans-serif;margin:0 0 14px}
+.mbar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-bottom:1px solid var(--z800);padding:10px 12px}
+.mbar .t{font-size:14px;font-weight:600;color:var(--z100);margin-right:4px}.mbar .g{flex:1}
+.mbar .sg button{height:24px;font-weight:500}.mbar .sg button[aria-pressed=true]{background:var(--a500);color:var(--z950)}
+.mbar .in{flex:0 1 240px;min-width:140px}
+.ix{flex:none;display:flex;gap:16px;border-bottom:1px solid var(--z800);padding:0 12px}
+.ix button{height:33px;border:0;border-bottom:2px solid transparent;background:none;color:var(--z400);font:12px Inter,system-ui,sans-serif;padding:0;cursor:pointer}
+.ix button[aria-pressed=true]{border-color:var(--a500);color:var(--z100)}.ix span{font:11px ui-monospace,Menlo,monospace;color:var(--z500);margin-left:6px}
+/* the grid: 20 px lines, a 200 px row head, a 116 px column head */
+.ms{flex:1 1 auto;min-height:0;overflow:auto;position:relative;outline:0;overscroll-behavior:contain}
+.mp:has(.ms:focus-visible){border-color:var(--a500);box-shadow:0 0 0 1px var(--a500)}
+.mw{position:relative;min-width:0}
+.mt{position:sticky;top:0;z-index:4;display:flex;background:var(--z950);border-bottom:1px solid var(--z700)}
+.mc{position:sticky;left:0;z-index:5;flex:none;display:flex;flex-direction:column;justify-content:flex-end;padding:0 8px 5px;background:var(--z950);border-right:1px solid var(--z700);font-size:10px;line-height:1.5;color:var(--z500)}
+.mh{position:relative;flex:none;background:var(--z950)}
+.mg{position:absolute;top:0;height:20px;display:flex;align-items:center;gap:5px;padding:0 5px;border:0;border-left:1px solid var(--boxr);background:var(--z900);font:500 11px Inter,system-ui,sans-serif;color:var(--z300);white-space:nowrap;overflow:hidden}
+button.mg{cursor:pointer}button.mg:hover{color:var(--z100)}
+.mg em,.vh em,.rg em{font:10px ui-monospace,Menlo,monospace;color:var(--z500);font-variant-numeric:tabular-nums}
+.mg>i,.rg>i,.vh>i{font-style:normal;font-size:8px;color:var(--z500)}
+.vh{position:absolute;top:20px;width:20px;height:96px;display:flex;align-items:center;gap:5px;writing-mode:vertical-rl;transform:rotate(180deg);padding:5px 0 3px;border:0;border-right:1px solid var(--grid);background:none;font:11px/20px Inter,system-ui,sans-serif;color:var(--z300);white-space:nowrap;overflow:hidden;text-align:left}
+.vh.b{border-right-color:var(--boxr)}.vh.tall{top:0;height:116px}.vh b,.rl b{font:400 11px ui-monospace,Menlo,monospace;color:var(--z500);font-variant-numeric:tabular-nums}
+.vh .d,.rl .d{color:var(--z500)}.vh.on,.rl.on{background:var(--z800);color:var(--z100)}.vh.se b,.rl.se b{color:var(--a300)}
+.vh.fo{background:var(--z900);cursor:pointer}
+.mr{position:sticky;left:0;z-index:3;flex:none;background:var(--z950);border-right:1px solid var(--z700)}
+.rg{position:absolute;left:0;height:20px;width:100%;display:flex;align-items:center;gap:5px;border:0;border-top:1px solid var(--boxr);background:var(--z900);padding:0 8px;font:500 11px Inter,system-ui,sans-serif;color:var(--z300);white-space:nowrap}
+button.rg{cursor:pointer}.rg em{margin-left:auto}.rg u{font:10px ui-monospace,Menlo,monospace;color:var(--z500);text-decoration:underline dotted}
+.rl{position:absolute;left:0;width:100%;height:20px;display:flex;align-items:center;gap:6px;padding-right:6px;border-bottom:1px solid var(--grid);font-size:11px;color:var(--z300);white-space:nowrap}
+.rl.b{border-top:1px solid var(--boxr)}.rl s{width:3px;align-self:stretch;flex:none}.rl b{width:17px;text-align:right;flex:none}.rl .n{overflow:hidden;text-overflow:ellipsis;flex:1}
+.rl .x{width:auto;height:auto;color:var(--a300);font:10px ui-monospace,Menlo,monospace}.rl .ring,.vh .ring{flex:none;width:5px;height:5px;border-radius:9px;background:var(--z500);box-shadow:0 0 0 1px var(--z950),0 0 0 2px var(--z500);margin:2px}
+.mb{position:relative;flex:none;cursor:default;touch-action:pan-x pan-y;user-select:none;background:linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/20px 20px,linear-gradient(transparent 19px,var(--grid) 19px) 0 0/20px 20px}
+.mb>*{position:absolute;pointer-events:none}
+.gr0{left:0;height:20px;background:var(--z900);border-top:1px solid var(--boxr)}.gc0{top:0;width:1px;background:var(--boxr)}
+.cutr{left:0;height:1px;background:var(--z500)}.cutc{top:0;width:1px;background:var(--z500)}
+.ht{background:repeating-linear-gradient(135deg,transparent 0 3px,var(--hatch) 3px 4px),var(--z950)}
+.aim{background:var(--aim)}
+.k{width:20px;height:20px;display:flex;align-items:center;justify-content:center;gap:1px;font:10px/1 ui-monospace,Menlo,monospace;color:var(--z200)}
+.k i{display:block;width:10px;height:10px;background:var(--k,var(--a500));border-radius:1px;flex:none}
+.k.dead i{background:none;border:2px solid var(--z500)}
+.k.st i{box-shadow:0 0 0 2px var(--z950),0 0 0 3px var(--k,var(--a500))}.k.st.dead i{box-shadow:0 0 0 2px var(--z950),0 0 0 3px var(--z500)}
+.k.was{opacity:.28}.k.sel{background:var(--sel);box-shadow:inset 0 0 0 1px var(--a500)}
+.k.gh{background:var(--sel);box-shadow:inset 0 0 0 1px var(--a500)}
+.k.no{box-shadow:inset 0 0 0 1px var(--z400);background:repeating-linear-gradient(135deg,transparent 0 3px,var(--z500) 3px 4px)}.k.no i{display:none}
+.k.way{background:none;box-shadow:inset 0 0 0 1px var(--r400)}.k.way i{opacity:.35}
+.k.way::after{content:"";position:absolute;inset:2px;background:linear-gradient(45deg,transparent 46%,var(--r400) 46% 54%,transparent 54%),linear-gradient(-45deg,transparent 46%,var(--r400) 46% 54%,transparent 54%)}
+.k.can i{background:none;border:1px solid var(--z300)}.k.cur{box-shadow:inset 0 0 0 2px var(--a500)}
+.fd{width:20px;height:20px;text-align:center;font:10px/20px ui-monospace,Menlo,monospace;color:var(--z300);font-variant-numeric:tabular-nums}
+.mq{border:1px dashed var(--a500);background:var(--sel)}
+/* the line that closes the grid: reads a point, holds a block, asks */
+.ml{flex:none;border-top:1px solid var(--z800);background:var(--inset);min-height:33px;padding:7px 12px;font-size:11px;color:var(--z400);display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.ml b{font-weight:500;color:var(--z100)}.ml .sp{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.ml .lg{display:flex;align-items:center;gap:5px;font-size:10px}.ml .lg .k,.ml .lg .ht{position:relative;width:14px;height:14px;display:flex}.ml .lg .k.way{width:16px;height:16px}
+.ml.hold{border-top-color:var(--a500)}
+.ml .btn{height:26px;padding:0 9px;font-size:12px}.ml .btn.pri{height:26px}.ml .btn.gh{height:26px;border-color:transparent;background:none}
+.stp{display:inline-flex;align-items:center;gap:3px}.stp .btn{width:26px;padding:0}.ml .lab2{font-size:10px}
+.ml label{display:flex;align-items:center;gap:6px;color:var(--z300);cursor:pointer}.ml input[type=checkbox]{accent-color:var(--a500)}
+.ml .say2{flex-basis:100%;color:var(--z300)}.ml .why{color:var(--a300)}
+.q{width:100%;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-start;border:1px solid var(--askr);background:var(--ask);border-radius:6px;padding:8px 10px;font-size:12px;color:var(--z300)}
+.q>div:first-child{flex:1 1 320px;display:flex;flex-direction:column;gap:3px}.q strong{font-weight:600;color:var(--a100)}.q .w{font:11px/1.6 ui-monospace,Menlo,monospace}.q .w i{font-style:normal;color:var(--a300)}
+.q .a{display:flex;gap:6px;margin-left:auto}.q summary{cursor:pointer;color:var(--z400)}
+.ml .er{border:1px solid var(--errb);background:var(--err);color:var(--errt);border-radius:6px;padding:6px 10px}
+.emp{padding:28px 16px;font-size:13px;color:var(--z400);display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+/* arrangements of specimens */
+.pair22{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,500px),1fr));gap:18px 22px;margin:0 0 14px}
+.pair22>figure{margin:0}.pair22 figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:62ch}.pair22 figcaption b{color:var(--ink)}
+.small{zoom:.72}
+.tbl td.w2{white-space:normal;min-width:230px;text-align:left}.tbl .l3 td,.tbl .l3 th{text-align:left}
+.tbl table{width:100%}.mono2{font:13px ui-monospace,Menlo,monospace}
+/* the phone: the same grid, held. Every length is a count of lines times --s, so a zoom is one number */
+.phs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,375px),1fr));gap:26px 22px;align-items:start;margin:0 0 14px}.phs figure{margin:0;min-width:0}.phs figure.wide{grid-column:1/-1}
+.phs figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:375px;min-height:81px}.phs figcaption b{color:var(--ink)}.phs .wide figcaption{min-height:0;max-width:62ch}
+.lv{display:flex;flex-wrap:wrap;gap:26px;align-items:flex-start;margin:0 0 22px}.lv>div:last-child{flex:1 1 320px;min-width:0}.lv ol{padding-left:20px;margin:0 0 12px}.lv li{margin:0 0 8px}
+.hm{position:relative;width:375px;max-width:100%;height:667px;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--z700);border-radius:18px;background:var(--z950);color:var(--z200);color-scheme:dark;font:13px/1.35 Inter,system-ui,sans-serif;-webkit-text-size-adjust:none}
+.hm.full{position:fixed;inset:0;z-index:50;width:auto;height:100dvh;border:0;border-radius:0}.lock,.lock body{overflow:hidden}
+.hm *{box-sizing:border-box}.hm button{-webkit-tap-highlight-color:transparent;touch-action:manipulation;cursor:pointer}
+.tp{flex:none;display:flex;flex-wrap:wrap;gap:4px;padding:2px 4px;border-bottom:1px solid var(--z800);align-items:center}
+.ib{flex:none;min-width:44px;height:44px;border:0;border-radius:6px;background:none;color:var(--z300);font:18px Inter,system-ui,sans-serif}.ib.sl{font-size:14px;padding:0 8px;color:var(--a400)}.ib.sl[aria-pressed=true]{background:var(--a500);color:var(--z950);font-weight:500}
+.tp select,.tp .fi{height:44px;min-width:0;border:1px solid var(--z700);border-radius:6px;background:var(--z900);color:var(--z100);font:16px Inter,system-ui,sans-serif;padding:0 6px}.tp select{flex:1 1 0}.tp .fi{flex:1 1 100%}.tp .fi[hidden]{display:none}
+.hm .ms{flex:1 1 0;overflow:auto;touch-action:pan-x pan-y;overscroll-behavior:none;scrollbar-width:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.hm .ms::-webkit-scrollbar{display:none}
+.hm .mw{width:calc(var(--rh) + var(--nx)*var(--s) + var(--tx,0px));height:calc(var(--hh) + var(--ny)*var(--s) + var(--ty,0px))}
+.mt0{position:sticky;top:0;z-index:4;display:flex;width:100%;height:var(--hh);background:var(--z950);border-bottom:1px solid var(--z700)}.by0{display:flex}
+.mc0{position:sticky;left:0;z-index:5;flex:none;width:var(--rh);display:flex;flex-direction:column;justify-content:flex-end;padding:0 6px 4px;background:var(--z950);border-right:1px solid var(--z700);font-size:10px;color:var(--z500)}
+.mh0{position:relative;flex:none;width:calc(var(--nx)*var(--s))}
+.mr0{position:sticky;left:0;z-index:3;flex:none;width:var(--rh);height:calc(var(--ny)*var(--s));background:var(--z950);border-right:1px solid var(--z700)}
+.mb0{position:relative;flex:none;width:calc(var(--nx)*var(--s));height:calc(var(--ny)*var(--s));background:linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/var(--s) var(--s),linear-gradient(var(--grid) 1px,transparent 1px) 0 0/var(--s) var(--s)}.tiny .mb0{background:none;box-shadow:inset -1px -1px 0 var(--boxr)}
+.cb0{position:absolute;top:0;left:calc(var(--p)*var(--s));width:calc(var(--n)*var(--s));height:20px;border:0;border-left:1px solid var(--boxr);background:var(--z900);color:var(--z300);font:500 11px/20px Inter,system-ui,sans-serif;padding:0 4px;text-align:left;overflow:clip;white-space:nowrap}.cb0 span{position:sticky;left:calc(var(--rh) + 4px)}
+.cb0.fo{height:100%}.hm:not(.sm) .cb0.fo span,.sm .cb0.fo span{position:static;writing-mode:vertical-rl;transform:rotate(180deg);display:block;height:100%;width:100%;line-height:calc(var(--s) - 8px);text-align:left}
+.ch0{position:absolute;top:20px;left:calc(var(--p)*var(--s));width:var(--s);height:calc(var(--hh) - 21px);display:flex;align-items:center;gap:5px;writing-mode:vertical-rl;transform:rotate(180deg);padding:5px 0 3px;border-right:1px solid var(--grid);font-size:11px;line-height:1;color:var(--z300);white-space:nowrap;overflow:hidden}.ch0.tall{top:0;height:calc(var(--hh) - 1px)}.ch0.b{border-right-color:var(--boxr)}
+.hm b{font-weight:500}.ch0 b,.rh0 b{font:400 11px/1 ui-monospace,Menlo,monospace;color:var(--z500)}.hm .d{color:var(--z500)}
+.sm .ch0{writing-mode:horizontal-tb;transform:none;border:0;justify-content:center;overflow:visible;padding:0}.sm .ch0 b{font-size:10px}
+.rh0,.rg0{position:absolute;left:0;top:calc(var(--p)*var(--s));width:100%;height:var(--s);display:flex;align-items:center;gap:5px;padding-right:4px;border-top:1px solid var(--grid);font-size:11px;line-height:1;color:var(--z300);white-space:nowrap}.rh0.b{border-top-color:var(--boxr)}
+.rh0 s{width:3px;align-self:stretch;flex:none}.rh0 b{width:14px;text-align:right;flex:none}.rh0 .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:1.3}.rh0 .x{font:10px ui-monospace,Menlo,monospace;color:var(--a300)}
+.rh0 .ring,.ch0 .ring{flex:none;width:5px;height:5px;border-radius:9px;background:var(--z500);box-shadow:0 0 0 1px var(--z950),0 0 0 2px var(--z500);margin:2px}
+.rg0{border:0;border-top:1px solid var(--boxr);background:var(--z900);font-family:Inter,system-ui,sans-serif;font-weight:500;padding:0 4px 0 6px}.rg0 span{overflow:hidden;text-overflow:ellipsis;line-height:1.3}.rg0 em{margin-left:auto;font:10px ui-monospace,Menlo,monospace;color:var(--z500)}
+.sm .rh0{left:20px;width:24px;border:0;padding:0;gap:0}.sm .rh0 s{position:absolute;left:0;height:100%}.sm .rh0 b{font-size:10px;width:19px}
+.rb0{position:absolute;left:0;top:calc(var(--p)*var(--s));width:20px;height:calc(var(--n)*var(--s));border:0;border-top:1px solid var(--boxr);background:var(--z900);color:var(--z300);font:500 11px/20px Inter,system-ui,sans-serif;padding:0;overflow:hidden}.rb0 span{display:block;writing-mode:vertical-rl;transform:rotate(180deg);width:20px;margin:auto 0;white-space:nowrap}
+/* the fold mark: the desktop's, drawn larger. Open points down, folded points at what it hides */
+.rg0 i,.cb0 i,.rb0 i{flex:none;font:12px/1 Inter,system-ui,sans-serif;color:var(--z300)}.cb0 i{margin-right:4px}.cb0.fo i{margin:0 0 4px}.rb0{display:flex;flex-direction:column;align-items:center}.rb0 i{height:12px;margin-top:2px}.rb0[aria-expanded=false]{overflow:visible;justify-content:center}.rb0[aria-expanded=false] i{margin:0}
+.sm .cb0.fo{overflow:visible;padding:0}.hm.sm .cb0.fo span{writing-mode:horizontal-tb;transform:none;display:flex;align-items:center;justify-content:center;width:100%;height:100%}.sm .cb0.fo i{margin:0}.rg0:active,.cb0:active,.rb0:active{background:var(--z700)}
+.ch0.on,.rh0.on{background:var(--z800)}.on b,.on .n,.ch0.on span{color:var(--z100)!important}
+.mk>*{position:absolute;left:calc(var(--x)*var(--s));top:calc(var(--y)*var(--s));pointer-events:none}
+.vl{width:1px;height:100%;background:var(--boxr)}.hb{width:100%;height:var(--s);background:var(--z900);border-top:1px solid var(--boxr)}.hb.c{height:1px;background:var(--z500);border:0}.vl.c{background:var(--z500)}
+.mk .hx{width:var(--s);height:var(--s);border:solid transparent;border-width:1px 0 0 1px;background:repeating-linear-gradient(135deg,transparent 0 3px,var(--hatch) 3px 4px) padding-box}
+.ax{width:var(--s);height:100%;background:#ffffff14}.ay{width:100%;height:var(--s);background:#ffffff14}
+.hm .k{width:var(--s);height:var(--s)}.hm .k i{width:max(4px,min(16px,calc(var(--s)*.5)));height:max(4px,min(16px,calc(var(--s)*.5)))}.hm .k u{text-decoration:none;font-size:10px}.hm .k u:empty,.sm .k u{display:none}
+.tiny .k{display:block}.tiny .k i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}.tiny .k.dead i{border-width:1px}.tiny .k.st i{box-shadow:none}.tiny .k.sel,.tiny .k.gh{box-shadow:none}
+.rg1{width:var(--s);height:var(--s)}.rg1::after{content:"";position:absolute;left:50%;top:50%;width:max(16px,100%);height:max(16px,100%);transform:translate(-50%,-50%);border:2px solid var(--a500);border-radius:3px}
+.fd0{width:var(--s);height:var(--s);display:flex;align-items:center;justify-content:center;font:10px/1 ui-monospace,Menlo,monospace;color:var(--z300)}
+.mq0{width:calc(var(--w)*var(--s));height:calc(var(--v)*var(--s));border:2px solid var(--a500);background:var(--sel)}
+.hd{position:absolute;display:none;z-index:2;width:44px;height:44px;touch-action:none;left:max(-6px,calc(var(--x)*var(--s) - 34px));top:max(-6px,calc(var(--y)*var(--s) - 34px))}.hd.z{left:min(calc(100% - 38px),calc(var(--x)*var(--s) - 10px));top:min(calc(100% - 38px),calc(var(--y)*var(--s) - 10px))}
+.hd::after{content:"";position:absolute;inset:11px;border-radius:99px;background:var(--a500);border:3px solid var(--z950);box-shadow:0 0 0 1px var(--a500)}
+.bt{flex:none;border-top:1px solid var(--z700);background:var(--inset);padding:4px 8px calc(4px + env(safe-area-inset-bottom))}
+.hl{min-height:48px;display:flex;flex-direction:column;justify-content:center;gap:2px}.ln2{display:flex;align-items:center;gap:8px;min-height:48px}.tx{flex:1;min-width:0}.t1{color:var(--z200)}.t1 b{color:var(--z100)}.t2{font-size:12px;color:var(--z400)}.t2.l{color:var(--z300)}.hm .why{color:var(--a300)}
+.hbn{flex:none;min-width:72px;height:44px;border:1px solid var(--z700);border-radius:6px;background:none;color:var(--z100);font:500 14px Inter,system-ui,sans-serif;padding:0 10px}.hbn.pri{background:var(--a500);border-color:var(--a500);color:var(--z950)}.hbn.red{color:var(--r400)}.ln2>.hbn.pri,.ln2>.hbn.red{min-width:88px}
+.act0{display:flex;gap:8px;padding:2px 0 4px}.act0 .hbn{flex:1 1 auto}.act0 .pri,.act0 .red{flex-grow:2}
+.hm .chk{display:flex;gap:10px;align-items:center;min-height:44px;color:var(--z300);cursor:pointer}.hm .chk input{width:22px;height:22px;flex:none;accent-color:var(--a500)}
+.tl{display:flex;flex-wrap:wrap;gap:4px;justify-content:space-between;border-top:1px solid var(--z800);padding-top:3px}.tl button{width:44px;height:44px;border:0;background:none;color:var(--z200);font:18px Inter,system-ui,sans-serif;padding:0}.ar{display:flex;border:1px solid var(--z700);border-radius:6px;margin:-1px}.ar button{font-size:13px}.ar button+button{border-left:1px solid var(--z800)}
+.zc{display:flex}.tl .rd0{width:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}.rd0 b{font:12px/1.2 ui-monospace,Menlo,monospace;color:var(--z100)}.rd0 span{font-size:12px;line-height:1.2;color:var(--a400)}
+.asks .tl{display:none}.hm .q{display:flex;flex-direction:column;flex-wrap:nowrap;gap:8px;font-size:13px;margin:4px 0;padding:8px 10px}.hm .q>div:first-child{flex:0 1 auto;min-height:62px;max-height:220px;overflow:auto;overscroll-behavior:contain}.hm .q .r{grid-template-columns:78px minmax(0,1fr);gap:6px}.hm .q .a{margin:0;width:100%}.hm .q summary{min-height:44px;display:flex;align-items:center}
+.hm .q .big{flex:1;height:44px;border:1px solid var(--z700);border-radius:6px;background:none;color:var(--z100);font:500 14px Inter,system-ui,sans-serif}
+.mn{position:absolute;inset:0;z-index:9;display:flex;flex-direction:column;justify-content:flex-end}.mn[hidden]{display:none}.scr0{position:absolute;inset:0;background:var(--scrim)}.sht0{position:relative;background:var(--z950);border-top:1px solid var(--z700);border-radius:12px 12px 0 0;padding-bottom:env(safe-area-inset-bottom);overflow:auto}.sht0 .h{display:flex;align-items:center;justify-content:space-between;padding:4px 4px 4px 16px;border-bottom:1px solid var(--z800);font-size:14px}
+.mr1{display:block;width:100%;height:52px;border:0;border-bottom:1px solid var(--row);background:none;color:var(--z200);font:14px Inter,system-ui,sans-serif;text-align:left;padding:0 16px}.lgs{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:14px 16px;font-size:12px;color:var(--z400)}.lg0{display:flex;align-items:center;gap:8px;--s:20px}.lg0 .hx{width:20px;height:20px;background:repeating-linear-gradient(135deg,transparent 0 3px,var(--hatch) 3px 4px)}
+/* on its side: the bars stand beside the grid, because height is what is short */
+.hm.land{display:grid;grid-template-columns:minmax(0,1fr) 216px;grid-template-rows:auto minmax(0,1fr)}.hm.land:not(.full){width:667px;height:375px}.land .ms{grid-column:1;grid-row:1/3}.land .tp{grid-column:2;grid-row:1;border-left:1px solid var(--z700)}.land .tp select{flex:1 1 110px}.land .bt{grid-column:2;grid-row:2;border-left:1px solid var(--z700);border-top:0;display:flex;flex-direction:column;overflow:auto}.land .hl{flex:1;justify-content:flex-start}.land .ln2{flex-wrap:wrap;align-content:flex-start}.land .tx{flex-basis:100%}.land .act0{flex-wrap:wrap}.land .ln2 .hbn{flex:1}.land .ar{width:180px;justify-content:space-between}.land .zc{width:180px;justify-content:space-between}
+.only-s{display:none}@media(max-width:767px){.only-s{display:block}}
+.hm button:focus-visible,.hm select:focus-visible,.hm input:focus-visible{outline:2px solid var(--a500);outline-offset:-2px}
+@media(max-width:700px){.mbar .in{flex:1 1 100%}}
+.ml .btn.gh,.q .btn.gh{display:inline-flex;align-items:center}.ml .two{display:flex;flex-wrap:wrap;gap:4px 18px}.ml .stp:first-of-type{margin-left:6px}
+.cn{flex:none;font:10px ui-monospace,Menlo,monospace;color:var(--z400)}
+.q .r{display:grid;grid-template-columns:84px minmax(0,1fr);gap:8px}.q .r>span{font-weight:500}.q .rd{color:var(--r400)}.q .am{color:var(--a300)}.q details>div{color:var(--z300)}
+.yes{color:var(--ink);font-weight:500}.tbl .sm td{padding-block:6px}
+.land.asks .bt{overflow:hidden}.land .hl{min-height:0}.land:not(.asks) .hl{flex:1 0 auto}.hm.land .q{flex:1 1 auto;min-height:0}.hm.land .q>div:first-child{flex:1 1 0;min-height:0;max-height:none}.hm.land .q .r{grid-template-columns:minmax(0,1fr);gap:0}.hm.land .q .a{flex:none}
+/* a mark larger than its line must not lengthen the table */
+.mr0,.mh0{overflow:clip}
+</style></head><body><main>
+<h1>Matrix view: move twenty cables with one key</h1>
+<p>A third view beside Sheet and Flow on Audio Inputs and Audio Outputs. Rows send, columns receive, and a square is a cable or a route. The panel below works. It is a sample patch on an M32R with a 32-jack stagebox, a drum multi, two DIs and a bass amp. Bass comes in on one jack and feeds two channels.</p>
+<p>The phone form is in <a href="#phone">§10</a>, and it works too. <span class="only-s">You seem to be on a small screen:</span></p>
+<div class="try only-s"><button class="pg" type="button" data-full>Open the phone matrix full screen</button></div>
+
+<h2><i>§01</i>Twenty routes down one jack is a box, an arrow and Enter</h2>
+<p>Press <b>Select the 20 routes</b>, then <kbd>↓</kbd>. Hi-hat's channel would now listen to jack 6, where Tom 1 is plugged in, and the line says so. Tick <b>Take the 19 cables on the other side along</b> and press <kbd>Enter</kbd>. It asks, because this does more than move your twenty: the plugs move too, Talkback's plug has to go, and ch 25 gets another source. You can also drag a box over the squares yourself and then drag the block. <kbd>Esc</kbd> backs out at any point.</p>
+<div class="try"><button class="pg" type="button" id="pick">Select the 20 routes</button><button class="pg" type="button" id="pick2">Select the 19 stage cables</button><button class="pg" type="button" id="redo">Put the sample back</button></div>
+<div id="live"></div>
+<p><b>Two channels on one jack.</b> Click the square where row 12 meets any empty channel, such as ch 26 Spare. Stagebox L 12 now feeds that one as well, and nothing is asked, because nothing else changed. On Inputs a jack on the stagebox, LOCAL or AUX may feed as many channels as you like. A channel still takes one jack.</p>
+<p><b>One drag, two meanings, no mode.</b> A box drawn over patched points selects them. A box drawn over empty points patches a run, one to one from its top left corner. The line under the grid says which while you draw. A drag that starts on a selected block moves it.</p>
+<p><b>Keyboard.</b> Arrows move a cursor, <kbd>Space</kbd> patches, <kbd>Shift</kbd> with arrows draws the box. With a block selected, the arrows move the block, <kbd>Enter</kbd> drops it and <kbd>Delete</kbd> unpatches it.</p>
+
+<h2><i>§02</i>Nothing is saved until the block is dropped, and then all of it is</h2>
+<p>The same move, drawn at 72%. Its own cables are never in its way. Nor is a jack that already feeds a channel, since it can feed two. What can be in the way is a taken channel or a plug.</p>
+<div class="pair22">
+<figure><figcaption><b>Before.</b> Twenty routes selected, Stagebox L 5–24 into ch 5–24. Jack 12 feeds Bass clean and Bass dirty, so jack 13 is empty and nineteen plugs sit behind the twenty routes.</figcaption><div class="small"><div id="b1"></div></div></figure>
+<figure><figcaption><b>Held, one down.</b> Faded squares are where it was, outlined ones where it lands. The box is ticked, so the plugs come along, and the line adds up what that does.</figcaption><div class="small"><div id="b2"></div></div></figure>
+<figure><figcaption><b>Dropped.</b> One question with everything in it: Talkback's plug goes, nineteen plugs move, ch 25 gets BV 3, and an XLR leaves the rental order. Talkback's route stays. Back returns to the held block.</figcaption><div class="small"><div id="b3"></div></div></figure>
+<figure><figcaption><b>After.</b> One save: 39 moved, 1 removed. Jack 6 now holds Hi-hat and still feeds ch 5. Jack 13 holds Bass and still feeds both its channels. If the server refuses any part, none of it happens.</figcaption><div class="small"><div id="b4"></div></div></figure>
+</div>
+
+<h2><i>§03</i>Down moves the jack, right moves the channel</h2>
+<p>"Move 20 channels down by one" can mean either, so the line always spells out the result. One axis moves at a time.</p>
+<div class="tbl l3"><table class="l3"><thead><tr><th>Table</th><th>You press</th><th>What changes</th><th>What stays</th></tr></thead><tbody>
+<tr><td>Into the desk</td><td><kbd>↓</kbd></td><td class="w2">Stagebox L 5–24 → 6–25. The desk listens one jack further on.</td><td class="w2">Each channel keeps its place, ch 5–24</td></tr>
+<tr><td>Into the desk</td><td><kbd>→</kbd></td><td class="w2">ch 5–24 → 6–25. Each jack feeds the next channel.</td><td class="w2">Each jack, Stagebox L 5–24</td></tr>
+<tr><td>Stage cabling</td><td><kbd>→</kbd></td><td class="w2">Stagebox L 5–24 → 6–25. The plugs move one jack along.</td><td class="w2">What each cable comes from</td></tr>
+<tr><td>Stage cabling</td><td><kbd>↓</kbd></td><td class="w2">Each jack is fed by the next source</td><td class="w2">The jacks</td></tr>
+</tbody></table></div>
+<p>A stagebox jack has a plug on one side and a route on the other. Move only one of them and Hi-hat's channel gets Tom 1. So while a block is held on box jacks, the line offers to take the other side along, and names the first channel that goes wrong without it. Tick it and the plugs and the routes move in the same save, and every channel in the block keeps its source. It starts unticked, because correcting a patch that is off by one needs exactly the other thing. Either way it asks, since either way something outside the block changes. It works from either table. Try <b>Select the 19 stage cables</b>, then <kbd>→</kbd>.</p>
+
+<h2><i>§04</i>A block lands whole or not at all</h2>
+<p>It is never clipped, split or bent around an obstacle. If one point cannot land, the block cannot be dropped there, and the line says why and where it would fit next.</p>
+<div class="pair22">
+<figure><figcaption><b>A mono route over half a stereo channel.</b> The app already refuses one side alone, so the step is refused and the next one that fits is offered.</figcaption><div id="e1"></div></figure>
+<figure><figcaption><b>A stereo pair, one step.</b> L and R move together. One step would put L on Playback R, so it goes on to Synth.</figcaption><div id="e2"></div></figure>
+<figure><figcaption><b>Past the last jack.</b> The block stops at the edge and says so. Nothing falls off the end.</figcaption><div id="e3"></div></figure>
+<figure><figcaption><b>Into the next box.</b> Arrows never cross. A drag may carry the block to another box, but only once all of it is there. Here ch 30 and 31 would still hang over the edge.</figcaption><div id="e4"></div></figure>
+<figure><figcaption><b>A hatched cell.</b> A mono cable dragged to the HP amp's stereo input. The line gives Flow's own sentence.</figcaption><div id="e5"></div></figure>
+<figure><figcaption><b>Onto hidden jacks.</b> Stagebox L 26–30 are hidden in Flow. Selecting a block draws the hidden jacks of its boxes, so you see where it lands. Once patched they stay drawn.</figcaption><div id="e6"></div></figure>
+</div>
+
+<h2><i>§05</i>One jack may feed two channels, and anything you did not ask for is asked about</h2>
+<div class="pair22">
+<figure><figcaption><b>Bass clean and Bass dirty.</b> Bass goes through the DI into Stagebox L 12, and both channels listen to it. The row head counts them. Each square keeps its channel's colour. The head's tape is neutral, because the two channels disagree.</figcaption><div id="dp"></div></figure>
+<figure><figcaption><b>Free.</b> Pointing lights the row and the column and names both ends. The click saves.</figcaption><div id="c1"></div></figure>
+</div>
+<p>One rule decides when the matrix asks. An action that changes only the points you acted on saves at once. If it changes anything else, it asks first and names what changes, under up to four words: <b>Removed</b>, <b>Moved</b>, <b>Changed</b> and <b>Rental order</b>. Three lines each, then a count you can open. It is always one question, never two in a row.</p>
+<div class="pair22">
+<figure><figcaption><b>The channel is taken.</b> ch 25 is fed by Stagebox L 25. Clicking jack 26 removes that route.</figcaption><div id="c2"></div></figure>
+<figure><figcaption><b>The jack is taken.</b> A plug goes, its cable leaves the rental order, and the channel behind the jack gets another source.</figcaption><div id="c3"></div></figure>
+<figure><figcaption><b>One leg of a pair.</b> Unpatching L takes R with it.</figcaption><div id="c5"></div></figure>
+<figure><figcaption><b>A plug behind two channels.</b> Unpatching the DI from jack 12 silences both.</figcaption><div id="c6"></div></figure>
+<figure><figcaption><b>A run.</b> A box over empty points shows what it will patch before you let go.</figcaption><div id="c4"></div></figure>
+</div>
+<div class="tbl sm"><table class="l3"><thead><tr><th>What you do</th><th>On the phone</th><th>Asks?</th><th>When, and what it names</th></tr></thead><tbody>
+<tr><td>Patch a free point</td><td>Aim, Patch</td><td>No</td><td class="w2">Also when the jack already feeds another channel</td></tr>
+<tr><td>Patch a run over free points</td><td>Select, Patch</td><td>No</td><td class="w2"></td></tr>
+<tr><td>Patch into a channel or jack that is taken</td><td>Aim, Patch</td><td class="yes">Yes</td><td class="w2">Removed: the cable or route that was there</td></tr>
+<tr><td>Patch from a source port that takes one cable and has one</td><td>The same</td><td class="yes">Yes</td><td class="w2">Removed: its other cable</td></tr>
+<tr><td>Unpatch a route or cable</td><td>Aim, Unpatch</td><td>No</td><td class="w2">Unless one of the next three applies</td></tr>
+<tr><td>Unpatch one leg of a Y or one side of a pair</td><td>Aim, Unpatch</td><td class="yes">Yes</td><td class="w2">Removed: the other leg. With both legs selected it does not ask</td></tr>
+<tr><td>Unpatch or replace a cable that has an item picked</td><td>The same</td><td class="yes">Yes</td><td class="w2">Rental order: what it loses</td></tr>
+<tr><td>Unpatch, replace or move a plug on a jack that feeds channels</td><td>The same</td><td class="yes">Yes</td><td class="w2">Changed: every channel that gets another source or none</td></tr>
+<tr><td>Move routes to other channels, all free</td><td>Select, arrows, Move</td><td>No</td><td class="w2">You moved exactly those</td></tr>
+<tr><td>Move routes to other channels, some taken</td><td>Select, arrows, Move</td><td class="yes">Yes</td><td class="w2">Removed: the routes in the way</td></tr>
+<tr><td>Move routes to other jacks</td><td>Select, arrows, Move</td><td class="yes">Yes</td><td class="w2">Changed: channels whose source is now another. If all of them keep their source, it does not ask</td></tr>
+<tr><td>Take the other side along</td><td>The same tick</td><td class="yes">Yes</td><td class="w2">Moved: the cables or routes that come along</td></tr>
+<tr><td>Pick a cable for a block</td><td>Select, Pick cable…</td><td class="yes">If some have one</td><td class="w2">Rental order: what it loses. Asked in the picker, and not drawn here</td></tr>
+<tr><td>Put back</td><td>Put back</td><td>No</td><td class="w2">See below</td></tr>
+</tbody></table></div>
+<p><b>Put back does not ask.</b> It returns exactly what you saw a moment ago, with its picked cables, and undoes only your own last change. It is offered until the next change by anyone. If somebody changed the patch in between, it is refused whole.</p>
+<p><b>A first source does not ask.</b> Plugging a mic into an empty jack that a channel already listens to gives that channel its first source. Nothing is taken from anybody, so it saves.</p>
+<p>Clicking a patched point unpatches it, whole: both sides of a stereo cable, both legs of a Y. Clicking another jack for one side of a stereo channel changes that side only.</p>
+<p>Flow opens <b>Pick a cable</b> for every new cable. Twenty of those would undo the point of this view, so here a cable is saved with none picked, and the line offers <b>Pick cable…</b> once for the whole run. The same button is there for any selected block.</p>
+
+<h2><i>§06</i>Stereo, Y cables and thrus follow Flow's rules and its words</h2>
+<div class="pair22">
+<figure><figcaption><b>Device to device.</b> Bass goes into the DI. Its Out goes to the stagebox and its Link to the bass amp.</figcaption><div id="d1"></div></figure>
+<figure><figcaption><b>Cannot join.</b> A hatched cell has no control. Pointing at it gives Flow's sentence.</figcaption><div id="d2"></div></figure>
+<figure><figcaption><b>A Y, half way.</b> Synth is one stereo jack. Click L, then R on the same row, or leave R. Nothing is saved until then.</figcaption><div id="d3"></div></figure>
+<figure><figcaption><b>A stereo channel is two columns.</b> Two jacks feed L and R. A box over both patches the pair in one go.</figcaption><div id="d4"></div></figure>
+</div>
+<p>A stereo jack is one line, because it is one connector, and its head carries the ring it has in Flow. A stereo cable is one square with the same ring. The legs of a Y are tagged L and R, and a row with R open says <span class="mono2">R not landed</span>.</p>
+
+<h2><i>§07</i>Outputs run the other way round: the desk first, then the stage</h2>
+<p>Live as well. Front fill feeds two sends, since a desk output may feed several. Cue's R is not landed. The sub's link feeds the next sub.</p>
+<div id="outs"></div>
+<p>Two tables per tab, because a whole-event grid is mostly a dead area. The inputs sample has 99 sending and 117 receiving lines. Of 11,583 crossings, 5,886 could never join. Split, the hatching is down to the single stereo jacks. The names <b>Into the desk</b> and <b>Out of the desk</b> keep clear of the Desk Routing tab.</p>
+
+<h2><i>§08</i>A line is 20 px, so a 20-channel block stays on one laptop screen</h2>
+<p>In a 1440 × 900 window the panel is 1136 × 674 px once the sidebar, header, event heading, tabs and page padding are taken off. Inside its borders that is 1134 × 672. The bar, the table row and the line under the grid take 120 of the height, the column heads 117 and the row heads 200 of the width. While a block is held, the line grows by 32 to say what it will do.</p>
+<div class="tbl"><table><thead><tr><th>Line</th><th>Already used for</th><th>Rows that fit</th><th>With a block held</th><th>Columns that fit</th><th>32 × 32 with heads</th></tr></thead><tbody id="sz"></tbody></table></div>
+<p id="fit" class="out"></p>
+<p>Twenty rows is the whole block, and the grid scrolls by itself to keep its leading edge in view. At 24 px, the cell Desk Routing uses, four of the twenty are off the screen. 18 px shows two more, but that is a row built for reading and here every cell is aimed at. All 32 channels fit across at any of the three. 20 px is the pitch of Flow's source rail.</p>
+<div class="pair22">
+<figure><figcaption><b>Folded.</b> A box closes to one line that keeps its count. A number in a cell is how many are patched behind it. Click to open.</figcaption><div id="f1"></div></figure>
+<figure><figcaption><b>Search, "bass".</b> Each axis keeps the lines that match. You can patch here, but a block cannot move while lines are hidden by a search.</figcaption><div id="f2"></div></figure>
+<figure><figcaption><b>Hidden jacks.</b> The same ones Flow hides, with Flow's hairline where the numbers jump. The count in the row head draws them here for now and changes nothing for others.</figcaption><div id="f3"></div></figure>
+</div>
+<p>A box with fewer than four jacks gets no head and does not fold. It names itself on its line.</p>
+
+<h2><i>§09</i>A viewer reads all of it and is offered none of it</h2>
+<p>Fold, search and pointing work. No empty square appears under the pointer, there is no box, and Rig and + Channel are gone.</p>
+<div id="v1"></div>
+<div class="pair22">
+<figure><figcaption><b>Nothing to patch.</b> A viewer gets "Nothing to patch yet." and no button.</figcaption><div id="n1"></div></figure>
+<figure><figcaption><b>Somebody else changed the patch.</b> The save is refused whole and says so under the grid.</figcaption><div id="n2"></div></figure>
+</div>
+
+<h2 id="phone"><i>§10</i>On a phone it is the same grid, and nothing is patched until you press Patch</h2>
+<div class="lv"><div id="p1"></div><div>
+<p><b>This one works</b>, and it shares its patch with §01. Use it with a finger or with a mouse.</p>
+<div class="try"><button class="pg" type="button" data-full>Open it full screen</button></div>
+<p><b>On a real phone:</b> open this page's link on the phone, signed in to the same account, and press that button. It then fills the screen as it would in the app. <b>‹</b> brings you back here.</p>
+<ol>
+<li><b>Scroll</b> with one finger, both ways. <b>Pinch</b> to zoom around your fingers. With a mouse, drag to scroll, and hold Ctrl and turn the wheel to zoom.</li>
+<li><b>See all</b> shows the whole table. <b>Go back</b> returns to the size you had, at the place you aimed at.</li>
+<li><b>Tap a square.</b> Its row and column light up and the bar names both ends. The arrows move the aim by one. <b>Patch</b> patches.</li>
+<li><b>Fold a box:</b> tap its name, such as ▾ Stagebox L or ▾ FOH. Tap it again to open it.</li>
+<li><b>Two channels on one jack:</b> aim at jack 12 and ch 26 Spare, then Patch.</li>
+<li><b>Twenty down by one:</b> press <b>Select</b>, tap jack 5 at ch 5, scroll, tap jack 24 at ch 24. Press ▼, then <b>Move 20</b>.</li>
+<li><b>Patch a run:</b> the same selection over empty squares. The button says Patch and how many.</li>
+</ol>
+</div></div>
+<p><b>A tap aims at every zoom, also when a square is 44 px.</b> If a tap patched at one zoom and aimed at another, you would have to know the zoom before you dared to touch the grid. It costs one more tap. After a save the Patch button leaves its place until you aim again, so a double tap cannot undo it.</p>
+<p><b>A tap on a box name folds or opens it at once</b>, in rows and in columns and at every zoom, as a click does on the desktop. ▾ is open and ▸ is folded. It changes nothing in the patch, so it needs no second step. The bar then says how many are patched and offers <b>Show hidden</b> if the box has hidden jacks. A box with fewer than four jacks does not fold and has no mark, as on the desktop.</p>
+<p><b>The name stays under your finger</b>, and the other direction does not move at all. Only the edge of the table can stop that. A column box is tall when folded and a low band when open, so there the name moves up to the band. A near miss still counts: the target is 44 px wherever there is room, and on a 16 px line it is 32 px, because it may take half of each neighbour and no more. Below 14 px a line there are no jack names to hit, so the whole 44 px head belongs to the boxes. If two are in reach, the smaller one wins, then the nearer one.</p>
+<p><b>What you were doing is kept.</b> A point you aimed at goes out of sight with its box, and is lit again when you open it. Until then there is no Patch button for it. A box that holds a selection or a block you are moving does not fold, and the bar says so. Other boxes do. While a question is open nothing folds, and the question says to answer it first.</p>
+<p><b>Everything that changes the patch is in the bar</b>, and each button there is 44 px. A tap on a jack's or channel's name goes to the square it is patched at, and to the next one if there are several.</p>
+<div class="phs">
+<figure><figcaption><b>See all.</b> Every jack and every channel. Names do not fit, so the heads show the box and every second or fourth number. They never shrink.</figcaption><div id="h1"></div></figure>
+<figure><figcaption><b>Working size.</b> 32 px a line. Heads stay put while the squares scroll.</figcaption><div id="h2"></div></figure>
+<figure><figcaption><b>Aimed at a free point.</b> The bar says what is there already and what else the jack feeds.</figcaption><div id="h3"></div></figure>
+<figure><figcaption><b>Double patched.</b> Bass dirty listens to the same jack as Bass clean. Unpatch takes only this one.</figcaption><div id="h4"></div></figure>
+<figure><figcaption><b>Selecting.</b> Two taps set the corners. Drag a handle to change them, and the grid scrolls when you reach its edge.</figcaption><div id="h5"></div></figure>
+<figure><figcaption><b>Held, one down, at 50%.</b> The bar says what else changes before you save. Cancel puts it all back.</figcaption><div id="h6"></div></figure>
+<figure><figcaption><b>The question.</b> The same words as on the desk. Its buttons are not where Move was, so a double tap does not answer it.</figcaption><div id="h7"></div></figure>
+<figure><figcaption><b>Folded boxes.</b> Drum multi was just tapped. A folded box is one line with the number patched behind it. ▸ opens it again.</figcaption><div id="h8"></div></figure>
+<figure><figcaption><b>Folded in See all.</b> Stagebox L is the thin line at the top. The bar offers its hidden jacks. The other lines keep their size.</figcaption><div id="h11"></div></figure>
+<figure><figcaption><b>A viewer</b> scrolls, zooms and aims. Select, Patch and Unpatch are not there.</figcaption><div id="h9"></div></figure>
+<figure class="wide"><figcaption><b>On its side.</b> Height is what is short, so the bars stand beside the grid.</figcaption><div id="h10"></div></figure>
+</div>
+<p><b>It fills the screen.</b> In the usual phone panel the app's header, the section switcher, the panel's bar and the bottom menu would leave about four rows. So Matrix takes the whole screen, and <b>‹</b> goes back to Sheet or Flow. No finger is ever trapped in the grid: the bars above and below do not scroll it.</p>
+<p>Rows × columns you can see, with the bars as they are when you aim. At 390 × 844, 81 px are left free for the clock and the home bar.</p>
+<div class="tbl"><table><thead><tr><th>Zoom</th><th>375 × 667</th><th>390 × 844</th><th>667 × 375, on its side</th></tr></thead><tbody id="psz"></tbody></table></div>
+<p id="pbar" class="out"></p>
+<p>In a browser tab the browser's own bars take more of the height. The row heads are 108 px and the column heads 114 px from 50% up. Below 14 px a line both shrink to 44 px, and the type stays at 10 to 11 px.</p>
+<div class="tbl"><table class="l3"><thead><tr><th>Where it leaves Flow's phone canvas</th><th>Flow</th><th>Matrix</th></tr></thead><tbody>
+<tr><td>Edges</td><td class="w2">Nothing is pinned</td><td class="w2">The heads are, because a square means nothing without its two names</td></tr>
+<tr><td>First visit</td><td class="w2">Opens at fit</td><td class="w2">Opens at working size, top left. At fit no name can be read</td></tr>
+<tr><td>Zoom range</td><td class="w2">Fit to 100%</td><td class="w2">Fit to 138%, which is a 44 px square. 100% is 32 px</td></tr>
+<tr><td>The readout</td><td class="w2">Resets to fit</td><td class="w2">Goes to fit and back again</td></tr>
+<tr><td>Frame</td><td class="w2">Inside the panel</td><td class="w2">The whole screen</td></tr>
+<tr><td>The same</td><td class="w2" colspan="2">One finger scrolls with the phone's own momentum, two fingers zoom around the point between them, steps of about ×1.4, and the view is remembered for each table on that phone</td></tr>
+</tbody></table></div>
+
+<h2><i>§11</i>It looks like Desk Routing's grid and saves like Flow</h2>
+<div class="tbl"><table class="l3"><thead><tr><th></th><th>Desk Routing</th><th>Matrix</th></tr></thead><tbody>
+<tr><td>Rows and columns</td><td class="w2">Sources down, mixes across</td><td class="w2">The same: senders down, receivers across</td></tr>
+<tr><td>A mark</td><td class="w2">10 px square in the mix's colour</td><td class="w2">10 px square in the cable's derived colour</td></tr>
+<tr><td>Cannot join</td><td class="w2">Hatched, no control</td><td class="w2">Hatched, no control, and the line says why</td></tr>
+<tr><td>Column heads</td><td class="w2">Level, up to 80 px wide</td><td class="w2">Upright, 20 px, because there are 32 to 80 of them and not 6 to 16</td></tr>
+<tr><td>Editing</td><td class="w2">Open one column, tick, Save</td><td class="w2">Any point at any time, saved at once</td></tr>
+<tr><td>Why</td><td class="w2">A mix is a thing with a name and a width, and its sources are its settings</td><td class="w2">A receiving jack holds one cable. One click is the whole change, and a block crosses many columns</td></tr>
+</tbody></table></div>
+
+<h2><i>§12</i>What design/ has to say before this ships</h2>
+<p>None of this is written there yet. Approving the mockup approves these edits.</p>
+<div class="tbl"><table><thead><tr><th>Where</th><th>Rule or value</th></tr></thead><tbody>
+<tr><td>tokens.md §3</td><td class="w2">Matrix line 20 px on both axes; row head 200 px; column head 116 px, of which 20 px is the box band; mark 10 px; a <span class="mono2">×2</span> in 10 px mono on a sending head that feeds several; L or R tag 10 px mono, 1 px after the mark</td></tr>
+<tr><td>tokens.md §5</td><td class="w2">Held block: <span class="mono2">amber-500/15</span> ground, 1 px amber-500 outline; the place it left at 28% opacity. In the way: 1 px red-400 outline and a cross</td></tr>
+<tr><td>tokens.md §5</td><td class="w2">A jack feeding channels of different colours has a zinc-400 tape on its head. Each square keeps its own channel's colour</td></tr>
+<tr><td>patterns.md §5</td><td class="w2">An action that changes more than the points acted on asks first. One question, with the lines Removed, Moved, Changed and Rental order, three entries each and then a count</td></tr>
+<tr><td>tokens.md §5</td><td class="w2">A cable that reaches nothing is a hollow zinc-500 square with a 2 px edge, not a dashed line</td></tr>
+<tr><td>patterns.md §1</td><td class="w2">The view toggle may hold three. Matrix fills the window, as Flow does, and shows every desk</td></tr>
+<tr><td>patterns.md §2</td><td class="w2">"A grid edits one column at a time" gains its counterpart: where a column takes one mark, a click saves</td></tr>
+<tr><td>patterns.md, new §4d</td><td class="w2">The matrix: drag meanings, block move, landing whole, the question, folding, hidden jacks, search, the line under the grid, Put back</td></tr>
+<tr><td>patterns.md, new §7i</td><td class="w2">The matrix in the hand: fills the screen; a tap aims and a button changes the patch, at every zoom; a tap on a box name folds it at once; what a fold does to an aim, a selection and a held block; Select with two corners; arrows move the aim or the block by one; pinned heads; See all and back; the bars beside the grid when the phone is on its side</td></tr>
+<tr><td>patterns.md §7b</td><td class="w2">"Every signed-in phone surface is a panel or a canvas" gains a third: the matrix, which takes the whole screen</td></tr>
+<tr><td>patterns.md §7f</td><td class="w2">Two sentences to limit to the Flow canvas and the stage plot, below</td></tr>
+<tr><td>patterns.md §7g, principles.md P9</td><td class="w2">One sentence each, below</td></tr>
+<tr><td>tokens.md §7</td><td class="w2">Phone matrix: steps 16, 22, 32 and 44 px, 32 is 100%; row head 108 px, column head 114 px, both 44 px under 14 px a line; mark half the line, 4 to 16 px; aim ring 2 px amber-500, never under 16 px; handle drawn 22 px in a 44 px target; fold mark 12 px zinc-300; box name target 44 px, or twice the line if that is less; side column 216 px</td></tr>
+<tr><td>tokens.md §7</td><td class="w2">The matrix also takes the phone form on a screen under 500 px high. Every other surface keeps the one definition, 767 px wide</td></tr>
+<tr><td>components.md §2, §5</td><td class="w2">The matrix grid, the line under it, and the phone's bar. The question is <span class="mono2">CascadePrompt</span>'s form with the words of §05</td></tr>
+</tbody></table></div>
+<p>Sentences that must change, because the phone now patches:</p>
+<ul>
+<li><b>§7f, "Place · patch · drag: absent".</b> Add: <i>"Patching on a phone is the Matrix's job (§7i)."</i></li>
+<li><b>§7f, "The canvas is a viewport, and nothing is pinned to its edges".</b> Add: <i>"The matrix is not a canvas in this sense: its heads are its coordinates, and they stay."</i></li>
+<li><b>§7g, "Exactly one thing".</b> Dragging a cable between two ports stays a desk job. After "the same flow canvas that will not let you patch", add: <i>"The Matrix will: there a patch is a point you aim at and a button you press, not a drag."</i></li>
+<li><b>P9, "dragging a cable between two ports. That stays desk work".</b> Still true of the drag. Add: <i>"What the drag achieves need not be: the Matrix patches on a phone."</i></li>
+</ul>
+<p>The note on the phone's Flow canvas should point to Matrix.</p>
+
+<h2><i>§13</i>Nothing is left open</h2>
+<ul>
+<li><b>A large phone on its side gets the phone's matrix.</b> The app calls a screen a phone up to 767 px wide, and an 844 px phone on its side is wider. So the phone form is also used when the screen is under 500 px high. This holds for the matrix only, and <span class="mono2">tokens.md</span> §7 has to say so beside its one definition of a phone.</li>
+<li><b>The questions stay as they are in §05</b>, to be looked at again if they become a nuisance.</li>
+<li><b>A first source into an empty jack does not ask.</b></li>
+</ul>
+
+<h2><i>§14</i>Left out on purpose</h2>
+<ul>
+<li><b>Channels into mixes.</b> That is the Desk Routing tab.</li>
+<li><b>Moving both axes in one drag.</b> A diagonal slip would change two things at once.</li>
+<li><b>Reversing or spreading a block.</b> A block keeps its spacing. Shift one part of it if you need a gap.</li>
+<li><b>Hiding jacks from here.</b> That stays in Flow's inspector. The matrix only follows it.</li>
+<li><b>A matrix in the PDF.</b> The drawn signal path already prints this patch.</li>
+<li><b>Dragging a block by finger on a tablet.</b> A tablet gets the desktop grid, where a finger scrolls and a tap patches. The arrow buttons move a block, but selecting one needs a mouse or a keyboard.</li>
+<li><b>Dragging a block with a finger on a phone.</b> One finger scrolls. The arrows move the block, one line at a time.</li>
+<li><b>Moving a block into another box on a phone.</b> Arrows stop at the edge of a box. Unpatch it and patch the run again.</li>
+<li><b>More than one step of Put back.</b> It is not an undo history.</li>
+</ul>
+</main>
+<script>{
+const C=20,RH=200,CH=116,$=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pl=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
+
+/* ---------- sample events ---------- */
+const V=k=>`var(--${k})`;
+/* a line is one row or one column: a jack, a source, or one side of a desk pair */
+function mk(box,dir,keys,f){return keys.map((k,i)=>({id:box.id+dir+k,box:box.id,dir,i,num:k,sh:'mono',...f(k,i)}))}
+const R=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i);
+
+function inputs(){
+ const B={},box=(id,name,kind,hide=[])=>B[id]={id,name,kind,hide:new Set(hide),out:[],in:[]};
+ const jack=(b,n,o={})=>{b.in=mk(b,'<',R(1,n),()=>({}));b.out=mk(b,'>',R(1,n),()=>({...o}))};
+ const src=['Kick In','Kick Out','Snare Top','Snare Bottom','Hi-hat','Tom 1','Tom 2','Floor Tom','OH L','OH R','Ride','Bass','Gtr L Near','Gtr L Far','Gtr R Near','Gtr R Far','Acoustic','Keys L','Keys R','Lead Vox','BV 1','BV 2','BV 3','Talkback','Laptop','Synth','Amb L','Amb R'];
+ const s=box('s','Sources','source');s.out=mk(s,'>',R(1,28),(k,i)=>({label:src[i],many:1,nonum:1,sh:i===24||i===25?'jack':'mono'}));
+ jack(box('mu','Drum multi','multi'),12);
+ const one=(id,name,ins,outs)=>{const b=box(id,name,'device');b.in=mk(b,'<',ins.map((_,i)=>i+1),(k,i)=>({label:`${name} ${ins[i].n}`,nonum:1,sh:ins[i].sh||'mono'}));b.out=mk(b,'>',outs.map((_,i)=>i+1),(k,i)=>({label:`${name} ${outs[i].n}`,nonum:1,sh:outs[i].sh||'mono'}));return b};
+ one('bd','Bass DI',[{n:'In'}],[{n:'Out'},{n:'Link'}]).pass={1:[1,2]};
+ one('ba','Bass amp',[{n:'In'}],[{n:'Line out'}]).pass={1:[1]};
+ one('ld','Laptop DI',[{n:'In',sh:'jack'}],[{n:'Out 1'},{n:'Out 2'}]).pass={1:[1,2]};
+ jack(box('sb','Stagebox L','stagebox',R(26,30)),32,{many:1});
+ jack(box('lo','LOCAL','local',R(7,16)),16,{many:1});
+ jack(box('ax','AUX','aux'),6,{many:1});
+ const ch=['Kick In','Kick Out','Snare Top','Snare Bottom','Hi-hat','Tom 1','Tom 2','Floor Tom','OH L','OH R','Ride','Bass clean','Bass dirty','Gtr L Near','Gtr L Far','Gtr R Near','Gtr R Far','Acoustic','Keys L','Keys R','Lead Vox','BV 1','BV 2','BV 3','Talkback','Spare','Playback L','Playback R','Synth L','Synth R','Amb L','Amb R'];
+ const col=i=>i<5||i===10||i===8||i===9?'cR':i<8?'cO':i<12?'cG':i<13?'cO':i<18?'cB':i<20?'cV':i<24?'cK':i<25?0:i===25?0:i<28?'cT':i<30?'cV':'cB';
+ const pr=i=>({26:['Playback','L'],27:['Playback','R'],28:['Synth','L'],29:['Synth','R']}[i]);
+ const c=box('ch','FOH','desk');c.in=mk(c,'<',R(1,32),(k,i)=>({label:ch[i],color:col(i)&&V(col(i)),...(pr(i)?{sh:'pair',pair:pr(i)[0],role:pr(i)[1]}:{})}));
+ const m=box('mo','Monitors','desk');m.in=mk(m,'<',R(1,16),k=>({label:'Mon ch '+k}));
+ const K=[];let id=0;
+ const add=(from,to,o={})=>{const x={id:++id,from,to,sh:'mono',...o};x.g=o.g||'u'+x.id;K.push(x);return x};
+ R(1,11).forEach(i=>{add('s>'+i,'mu<'+i,{item:'XLR 5 m'});add('mu>'+i,'sb<'+i)});
+ add('s>12','bd<1',{item:'Jack 6 m'});add('bd>1','sb<12',{item:'XLR 10 m'});add('bd>2','ba<1',{item:'Jack 3 m'});
+ R(13,24).forEach(i=>add('s>'+i,'sb<'+(i+1),{item:'XLR 10 m'}));
+ add('s>25','ld<1',{sh:'stereo',item:'Mini-jack 3 m'});add('ld>1','lo<1',{item:'XLR 3 m'});add('ld>2','lo<2',{item:'XLR 3 m'});
+ add('s>26','lo<3',{sh:'y',role:'L',item:'Y TRS–2 XLR'});
+ add('s>27','sb<31',{item:'XLR 20 m'});add('s>28','sb<32',{item:'XLR 20 m'});
+ R(1,25).forEach(i=>add('sb>'+(i===13?12:i),'ch<'+i));add('sb>31','ch<31');add('sb>32','ch<32');
+ add('lo>1','ch<27',{sh:'y',g:'pb',role:'L'});add('lo>2','ch<28',{sh:'y',g:'pb',role:'R'});
+ add('lo>3','ch<29',{sh:'y',g:'sy',role:'L'});add('lo>4','ch<30',{sh:'y',g:'sy',role:'R'});
+ return {key:'in',B,K,next:id,title:'Audio inputs',find:'Find a channel…',add:'Channel',
+  T:{cab:{name:'Stage cabling',noun:'cable',rows:['s','mu','bd','ba','ld'],cols:['mu','bd','ba','ld','sb','lo','ax'],corner:['Out of','Into']},
+     desk:{name:'Into the desk',noun:'route',rows:['sb','lo','ax'],cols:['ch','mo'],corner:['Jack','Channel']}},order:['cab','desk']};
+}
+function outputs(){
+ const B={},box=(id,name,kind,hide=[])=>B[id]={id,name,kind,hide:new Set(hide),out:[],in:[]};
+ const jack=(b,n)=>{b.in=mk(b,'<',R(1,n),()=>({}));b.out=mk(b,'>',R(1,n),()=>({}))};
+ const o=[['Main L','cR','Main','L'],['Main R','cR','Main','R'],['Subs','cO'],['Front fill','cG'],['Wedge vox','cK'],['Wedge gtr','cB'],['Wedge keys','cV'],['Wedge drums','cT'],['IEM vox L','cK','IEM vox','L'],['IEM vox R','cK','IEM vox','R'],['Cue L',0,'Cue','L'],['Cue R',0,'Cue','R']];
+ const ns=[1,1,2,3,4,5,6,7,8,8,9,9];
+ const mx=box('mx','FOH outputs','mixer');mx.out=mk(mx,'>',R(1,12),(k,i)=>({num:ns[i],label:o[i][0],color:o[i][1]&&V(o[i][1]),many:1,...(o[i][2]?{sh:'pair',pair:o[i][2],role:o[i][3]}:{})}));
+ jack(box('sb','Stagebox L','stagebox',R(11,16)),16);jack(box('lo','LOCAL','local'),8);
+ const one=(id,name,ins,outs,pass)=>{const b=box(id,name,'device');const f=l=>(k,i)=>({label:`${name} ${l[i].n||l[i]}`,nonum:1,sh:l[i].sh||'mono'});b.in=mk(b,'<',R(1,ins.length),f(ins));b.out=outs.length?mk(b,'>',R(1,outs.length),f(outs)):[];b.pass=pass||{1:R(1,outs.length)}};
+ const am=box('am','Amp rack','device');am.in=mk(am,'<',R(1,4),()=>({}));am.out=mk(am,'>',R(1,4),()=>({}));
+ one('sl','Sub L',['In'],['Link']);one('sr','Sub R',['In'],['Link']);one('tl','Top L',['In'],[]);one('tr','Top R',['In'],[]);one('ff','Front fill',['In'],[]);
+ ['Vox','Gtr','Keys','Drums'].forEach((n,i)=>one('w'+i,'Wedge '+n.toLowerCase(),['In'],['Link']));
+ one('ie','IEM TX',['In 1','In 2'],[]);one('cu','Cue box',['In 1','In 2'],[{n:'Out',sh:'jack'}],{1:[1],2:[1]});
+ one('hp','HP amp',[{n:'In',sh:'jack'}],[{n:'Out 1',sh:'jack'},{n:'Out 2',sh:'jack'}]);one('dp','Drum phones',[{n:'In',sh:'jack'}],[]);
+ const K=[];let id=0;const add=(from,to,p={})=>{const x={id:++id,from,to,sh:'mono',...p};x.g=p.g||'u'+x.id;K.push(x)};
+ add('mx>1','lo<1',{sh:'y',g:'ma',role:'L'});add('mx>2','lo<2',{sh:'y',g:'ma',role:'R'});add('mx>3','lo<3');add('mx>4','lo<4');add('mx>4','sb<9');
+ R(5,8).forEach(i=>add('mx>'+i,'sb<'+(i-4)));add('mx>9','sb<5',{sh:'y',g:'ie',role:'L'});add('mx>10','sb<6',{sh:'y',g:'ie',role:'R'});add('mx>11','sb<7',{sh:'y',g:'cq',role:'L'});
+ add('lo>1','am<1',{item:'XLR 10 m'});add('lo>2','am<2',{item:'XLR 10 m'});add('lo>3','sl<1',{item:'XLR 20 m'});add('sl>1','sr<1',{item:'XLR 20 m'});add('am>1','tl<1',{item:'NL4 10 m'});add('am>2','tr<1',{item:'NL4 10 m'});add('lo>4','ff<1',{item:'XLR 10 m'});
+ R(1,4).forEach(i=>add('sb>'+i,'w'+(i-1)+'<1',{item:'XLR 10 m'}));add('sb>5','ie<1',{item:'XLR 3 m'});add('sb>6','ie<2',{item:'XLR 3 m'});add('sb>7','cu<1',{item:'XLR 3 m'});add('cu>1','hp<1',{sh:'stereo',item:'TRS 1 m'});add('hp>1','dp<1',{sh:'stereo',item:'TRS 3 m'});
+ return {key:'out',B,K,next:id,title:'Audio outputs',find:'Find an output…',add:'Output',
+  T:{desk:{name:'Out of the desk',noun:'route',rows:['mx'],cols:['sb','lo'],corner:['Desk output','Send']},
+     cab:{name:'Stage cabling',noun:'cable',rows:['sb','lo','am','sl','sr','w0','w1','w2','w3','cu','hp'],cols:['am','sl','sr','tl','tr','ff','w0','w1','w2','w3','ie','cu','hp','dp'],corner:['Out of','Into']}},order:['desk','cab']};
+}
+
+/* ---------- the patch: one state, any number of views ---------- */
+class Patch{
+ constructor(make){this.make=make;this.subs=[];this.load()}
+ load(){Object.assign(this,this.make());this.L={};for(const b of Object.values(this.B))for(const l of [...b.in,...b.out])this.L[l.id]=l;this.back=null}
+ tell(){this.subs.forEach(f=>f())}
+ unit(g){return this.K.filter(k=>k.g===g)}
+ inT(t,k){const T=this.T[t];return T.rows.includes(this.L[k.from].box)&&T.cols.includes(this.L[k.to].box)}
+ small(b,dir){return b.kind==='device'&&(dir==='>'?b.out:b.in).length<4}
+ name(l,short){const b=this.B[l.box];if(l.nonum)return l.label;if(b.kind==='desk')return (l.box==='mo'?'Monitors ':'')+'ch '+l.num+(short?'':' '+l.label);if(b.kind==='mixer')return l.label;return b.name+' '+l.num}
+ rng(ids){const by={};ids.forEach(i=>{const l=this.L[i];(by[l.box]??=[]).push(l)});
+  return Object.entries(by).map(([b,ls])=>{const B=this.B[b];ls=[...new Set(ls)].sort((a,c)=>a.i-c.i);if(ls.length<3&&(ls[0].nonum||B.kind==='mixer'))return ls.map(l=>this.name(l)).join(', ');if(B.kind==='source')return pl(ls.length,'source');if(B.kind==='mixer')return pl(ls.length,'output');if(ls[0].nonum)return B.name+', '+pl(ls.length,'jack');
+   const r=[];ls.forEach(l=>{const z=r[r.length-1];z&&z[1]===l.num-1?z[1]=l.num:r.push([l.num,l.num])});const t=r.map(([a,c])=>a===c?a:a+'–'+c).join(', ');return (B.kind==='desk'?(b==='mo'?'Monitors ch ':'ch '):B.name+' ')+t}).join(', ')}
+ uname(g,ks=this.unit(g)){const fs=[...new Set(ks.map(k=>k.from))],ts=[...new Set(ks.map(k=>k.to))];const n=a=>a.length===1?this.name(this.L[a[0]]):this.L[a[0]].pair?`${this.rng(a)} ${this.L[a[0]].pair}`:this.rng(a);return n(fs)+' → '+n(ts)}
+ /* a box's inside */
+ fwd(id){const l=this.L[id],b=this.B[l.box];if(b.kind==='desk')return[];const p=b.pass?.[l.num]??[l.num];return p.map(n=>l.box+'>'+n).filter(x=>this.L[x])}
+ rev(id){const l=this.L[id],b=this.B[l.box];if(b.pass)return Object.entries(b.pass).filter(([,o])=>o.includes(l.num)).map(([i])=>l.box+'<'+i);return this.L[l.box+'<'+l.num]?[l.box+'<'+l.num]:[]}
+ origin(id,n=0){if(n>12)return;const l=this.L[id],k=this.B[l.box].kind;if(k==='source'||k==='mixer')return l;
+  const ins=l.dir==='>'?this.rev(id):[id];for(const i of ins){const c=this.K.find(x=>x.to===i);if(c){const o=this.origin(c.from,n+1);if(o)return o}}}
+ ends(to,n=0){if(n>12)return[];const l=this.L[to];if(this.B[l.box].kind==='desk')return[l];return this.fwd(to).flatMap(o=>this.K.filter(k=>k.from===o).flatMap(k=>this.ends(k.to,n+1)))}
+ color(k){if(this.key==='out'){const o=this.origin(k.from);return o?o.color||V('a500'):null}const e=this.ends(k.to);if(!e.length)return null;const s=new Set(e.map(l=>l.color||V('a500')));return s.size===1?[...s][0]:V('z400')}
+ head(l){const b=this.B[l.box];if(l.label)return{n:l.label,d:0};const o=l.dir==='>'?this.origin(l.id):(this.K.find(k=>k.to===l.id)&&this.origin(l.id));return{n:o?o.label:'',d:1,f:b}}
+ /* why two ends cannot join at all, in the app's own words */
+ refuse(f,t){if(f.sh==='mono'&&t.sh==='jack')return `${this.name(f)} is mono and ${this.name(t)} is a stereo jack. A stereo jack takes a stereo cable from a stereo jack or a desk's stereo output; to feed it from mono, put a device between them.`;
+  if(f.sh==='pair'&&t.sh==='pair')return 'A stereo cable runs from a stereo jack or into one; two stereo channels are not joined by a cable.'}
+ side(l,from){const c=this.K.find(k=>k.to===l.id),u=c?this.unit(c.g):[];if(u.length!==2||c.sh!=='y')return;if(u.some(k=>k.to!==l.id&&k.from===from))return'same';return u.map(k=>({from:k.to===l.id?from:k.from,to:k.to,sh:'y',role:k.role})).sort((a,b)=>a.role<b.role?-1:1)}
+ mate(l){return this.L[l.box+l.dir+(l.role==='L'?this.keyOf(l)+1:this.keyOf(l)-1)]}
+ keyOf(l){return +l.id.split(/[<>]/)[1]}
+ /* units in the way of these legs, ignoring cable ids that are moving themselves */
+ way(legs,skip=new Set()){const g=new Set();for(const o of this.K){if(skip.has(o.id))continue;for(const m of legs)if(o.to===m.to||(o.from===m.from&&!this.L[o.from].many)){g.add(o.g);break}}return[...g]}
+ save(text,f){this.back={K:this.K.map(k=>({...k}))};f();this.msg=text;this.tell()}
+ putBack(){if(!this.back)return;this.K=this.back.K;this.back=null;this.msg='Put back as it was.';this.tell()}
+ without(ids){return this.K.filter(k=>!ids.has(k.id))}
+ /* new cables. keepG lands a leg on a Y that is already there */
+ put(sets,keepG){const legs=sets.flat(),skip=new Set(keepG?this.unit(keepG).map(k=>k.id):[]),way=this.way(legs,skip);let id=this.next;
+  const K=this.K.filter(k=>!way.includes(k.g));sets.forEach(x=>{const g=keepG||'u'+(++id);x.forEach(l=>K.push({id:++id,g,...l}))});this.next=id;
+  return{next:K,legs,fx:this.fx(K)}}
+ as(K,f){const o=this.K;this.K=K;try{return f()}finally{this.K=o}}
+ src(t){const c=this.K.find(k=>k.to===t),o=c&&this.origin(c.from);if(!o)return;let l=this.L[c.from],n=0;
+  while(['stagebox','local','aux','multi'].includes(this.B[l.box].kind)&&n++<12){const x=this.K.find(k=>k.to===l.box+'<'+l.num);if(!x)return;l=this.L[x.from]}return{o,l,key:o.id+' '+l.id}}
+ /* everything a change does beyond the points acted on. This one list decides whether to ask */
+ fx(next,acted=new Set(),extra=new Set()){
+  const A=this.K,to=new Map(next.map(k=>[k.id,k])),was=new Set(A.map(k=>k.id)),added=next.filter(k=>!was.has(k.id)),gone=A.filter(k=>!to.has(k.id));
+  const side=gone.filter(k=>!acted.has(k.id)&&!added.some(n=>n.from===k.from&&n.to===k.to));
+  const removed=[...new Set(side.map(k=>k.g))].map(g=>this.uname(g,side.filter(k=>k.g===g)));
+  const items={};for(const g of new Set(gone.map(k=>k.g)))if(!next.some(k=>k.g===g)){const it=gone.find(k=>k.g===g&&k.item)?.item;if(it)items[it]=(items[it]||0)+1}
+  const mv=A.filter(k=>extra.has(k.id)&&to.has(k.id)),moved=[];
+  for(const e of['from','to'])for(const t of['cab','desk']){const m=mv.filter(k=>to.get(k.id)[e]!==k[e]&&this.inT(t,k));if(m.length)moved.push(`${pl(m.length,this.T[t].noun)}, ${this.rng(m.map(k=>k[e]))} → ${this.rng(m.map(k=>to.get(k.id)[e]))}`)}
+  const own=new Set([...gone,...added].map(k=>k.to));A.forEach(k=>{const n=to.get(k.id);if(n&&n.to!==k.to){own.add(k.to);own.add(n.to)}});
+  const ts=Object.values(this.B).filter(b=>b.kind==='desk'||b.kind==='device').sort((a,b)=>(a.kind==='desk'?0:1)-(b.kind==='desk'?0:1)).flatMap(b=>b.in).filter(l=>!own.has(l.id));
+  const B0=ts.map(l=>this.src(l.id)),B1=this.as(next,()=>ts.map(l=>this.src(l.id)));
+  const ch=[];let desk=1;ts.forEach((l,i)=>{const b=B0[i],a=B1[i];if(!b||a?.key===b.key)return;if(this.B[l.box].kind!=='desk')desk=0;const lab=(x,y)=>y&&x.o===y.o?this.name(x.l):x.o.label;ch.push(this.name(l)+(a?` gets ${lab(a,b)} instead of ${lab(b,a)}`:` loses ${b.o.label}`))});
+  const it=Object.entries(items);
+  return{removed,moved,changed:ch,items:it,what:desk?'channel':'input',way:[...new Set(gone.map(k=>k.g))],n:removed.length+moved.length+ch.length+it.length}}
+ brief(f){const a=[];if(f.removed.length)a.push(`removes ${f.removed.length<3?f.removed.join(' and '):f.removed.length+' others'}`);if(f.changed.length)a.push(f.changed.length===1?f.changed[0]:`${f.changed.length} ${f.what}s change source`);if(f.moved.length&&!a.length)a.push(`moves ${f.moved.join(' and ')}`);return a.join('; ')}
+ unpatch(ids){const g=new Set(this.K.filter(k=>ids.has(k.id)).map(k=>k.g)),K=this.K.filter(k=>!g.has(k.g));return{next:K,fx:this.fx(K,ids)}}
+ feeds(from,K=this.K){return K.filter(k=>k.from===from).map(k=>this.name(this.L[k.to]))}
+ bill(k){return this.B[this.L[k.from].box].kind!=='multi'&&this.inT('cab',k)}
+ /* where a block lands. mv: {end:'from'|'to', d, box} */
+ plan(gs,mv,along){
+  const set=new Set(gs),e=mv.end,o=e==='from'?'to':'from',mine=this.K.filter(k=>set.has(k.g));
+  const list=b=>e==='from'?this.B[b].out:this.B[b].in;let bad=null;const badIds=new Set(),moved=[],boxes=new Set(mine.map(k=>this.L[k[e]].box));
+  const tgt=l=>{const b=mv.box||l.box;return list(b)[l.i+mv.d]};
+  if(mv.box&&boxes.size>1)bad='This block has ends on more than one box, so it cannot be carried to another one. Move each box’s part by itself.';
+  for(const k of mine){const l=this.L[k[e]],t=tgt(l);const B=this.B[mv.box||l.box];
+   if(!t){const end=mv.d>0||mv.box?list(B.id).length:1;bad??=mv.over?`This would run from ${this.B[l.box].name} into ${this.B[mv.over].name}. Drag on until the whole block is on ${this.B[mv.over].name}.`:`${B.name} ends at ${B.kind==='desk'?'ch ':''}${end}, so ${this.uname(k.g)} has nowhere to go.`;badIds.add(k.id);moved.push({...k,off:1});continue}
+   if(t.sh!==l.sh||t.role!==l.role){badIds.add(k.id);
+    bad??=t.sh==='pair'?(l.sh==='pair'?`${l.pair} moves as L and R together, and that step would put its L on ${t.label}.`:`${this.name(t)} is one side of a stereo channel. ${t.pair} takes L and R together, so a mono ${this.inT('desk',k)?'route':'cable'} cannot land there.`)
+     :t.sh==='jack'?(this.refuse({...this.L[k.from]},t)||`${this.name(t)} is a stereo jack.`):`${l.pair||this.name(l)} is stereo and ${this.name(t)} is mono. The pair moves as one and does not split.`}
+   moved.push({...k,[e]:t.id})}
+  let extra=[];const ids=new Set(mine.map(k=>k.id));
+  const behind=this.behind(gs,mv);
+  if(along)for(const k of behind){const l=this.L[k[o]],t=(o==='from'?this.B[mv.box||l.box].out:this.B[mv.box||l.box].in)[l.i+mv.d];if(t){extra.push({...k,[o]:t.id});ids.add(k.id)}}
+  const all=[...moved.filter(k=>!k.off),...extra];
+  return{bad,badIds,moved,extra,behind,way:mv.d||mv.box?this.way(all,ids):[],all}}
+ /* the cables on the other side of the same jacks */
+ behind(gs,mv){const e=mv.end,o=e==='from'?'to':'from',set=new Set(gs),j=new Set(this.K.filter(k=>set.has(k.g)).map(k=>this.L[k[e]]).filter(l=>['stagebox','local','aux','multi'].includes(this.B[l.box].kind)).map(l=>l.box+(o==='from'?'>':'<')+l.num));
+  return this.K.filter(k=>j.has(k[o])&&!set.has(k.g))}
+ miss(pl0,mv){const k=pl0.moved.find(x=>!x.off);if(!k||mv.box)return'';const nx=to=>{const e=this.ends(to)[0];if(e)return this.name(e);const c=this.K.find(x=>this.fwd(to).includes(x.from));return c&&this.name(this.L[c.to])};
+  const who=mv.end==='from'?(nx(k.to)||this.name(this.L[k.to])):nx(k.to),w=mv.end==='from'?this.origin(k.from):this.origin(this.K.find(x=>x.id===k.id).from);return who&&w?` Without them, ${who} gets ${w.label}.`:''}
+ fits(gs,mv,along){for(let d=mv.d+Math.sign(mv.d||1),n=0;n<48;n++,d+=Math.sign(mv.d||1)){const p=this.plan(gs,{...mv,d,box:null,over:null},along);if(!p.bad)return d;if([...p.moved].some(m=>m.off))return null}return null}
+ moving(p,part=new Set()){const m=new Map(p.all.map(k=>[k.id,k])),K=this.K.filter(k=>!p.way.includes(k.g)).map(k=>m.get(k.id)||k).map(({off,...k})=>k);
+  return{next:K,fx:this.fx(K,new Set(p.moved.filter(k=>!part.has(k.id)).map(k=>k.id)),new Set([...p.extra.map(k=>k.id),...part]))}}
+}
+
+/* words for a move */
+function say(p,gs,mv,pl0){const ks=p.K.filter(k=>gs.includes(k.g)),e=mv.end,o=e==='from'?'to':'from';
+ const a=p.rng(ks.map(k=>k[e]).filter(Boolean)),fixed=p.rng(ks.map(k=>k[o]));
+ if(!mv.d&&!mv.box)return `<b>${a}</b> ${e==='from'?'→':'←'} ${fixed}`;
+ const b=p.rng(pl0.moved.filter(k=>!k.off).map(k=>k[e]));
+ return `<b>${a} → ${b||'—'}</b>, ${e==='from'?'still into':'still from'} ${fixed}`}
+function askBox(p,f,verb,big){
+ const row=(w,c,l)=>{if(!l.length)return'';const li=x=>`<div>${esc(x)}</div>`;return `<div class="r"><span class="${c}">${w}</span><div>${l.slice(0,3).map(li).join('')}${l.length>3?`<details><summary>and ${l.length-3} more</summary>${l.slice(3).map(li).join('')}</details>`:''}</div></div>`};
+ return `<div class="q" role="group" aria-label="This also changes"><div><strong>This also changes</strong>${row('Removed','rd',f.removed)}${row('Moved','am',f.moved)}${row('Changed','am',f.changed)}${row('Rental order','am',f.items.map(([i,n])=>`loses ${n} × ${i}`))}</div><div class="a"><button type="button" class="${big?'big o':'btn'}" data-a="yes">${verb}</button><button type="button" class="${big?'big o':'btn gh'}" data-a="back">Back</button></div></div>`}
+const mvVerb=(n,f)=>`Move ${n}${f.removed.length?`, remove ${f.removed.length}`:''}`;
+function dirWord(mv){return mv.end==='from'?(mv.d>0?'down':'up'):(mv.d>0?'right':'left')}
+
+/* ---------- the grid ---------- */
+class Grid{
+ constructor(sel,patch,o={}){this.el=typeof sel==='string'?$(sel):sel;this.p=patch;this.o=o;this.t=o.table||patch.order[0];this.fold=new Set(o.fold||[]);this.open=new Set(o.open||[]);this.man=new Set(o.open||[]);this.q=o.q||'';this.sel=o.sel||[];this.mv=o.mv||null;this.along=!!o.along;this.ask=o.ask||null;this.y=o.y||null;this.msg=o.msg||'';this.hover=o.hover||null;this.still=!!o.still;this.part=new Set();this.ro=!!o.ro;
+  this.el.classList.add('mp');if(o.h)this.el.style.height=o.h+'px';
+  this.el.innerHTML=(o.crop?'':this.bar())+'<div class="ms"'+(this.still?'':' tabindex="0" role="application" aria-label="Matrix. Arrows move, Space patches, Shift and arrows draw a box."')+'><div class="mw"></div></div><div class="ml" role="status"></div>';
+  this.ms=this.el.querySelector('.ms');this.mw=this.el.querySelector('.mw');this.ml=this.el.querySelector('.ml');
+  patch.subs.push(()=>{if(!this.own){this.sel=this.sel.filter(g=>patch.unit(g).length);this.ask=null;this.mv=null;this.msg=esc(patch.msg||'');this.msgBtn=''}this.draw()});
+  if(!this.still)this.bind();else this.ms.style.overflow=o.scroll?'auto':'hidden';
+  this.draw();if(o.at)requestAnimationFrame(()=>this.show(...o.at))}
+ bar(){const p=this.p;return `<div class="mbar"><span class="t">${p.title}</span><span class="sg" role="group" aria-label="View"><button type="button" aria-pressed="false">Sheet</button><button type="button" aria-pressed="false">Flow</button><button type="button" aria-pressed="true">Matrix</button></span><input class="in" aria-label="Find" placeholder="${p.find}" value="${esc(this.q)}" ${this.still?'readonly':''}>${this.ro?'':'<button type="button" class="btn">Rig</button>'}<span class="g"></span><button type="button" class="btn">Export PDF</button><button type="button" class="btn">Export to console</button>${this.ro?'':`<button type="button" class="btn" style="background:var(--a500);border-color:var(--a500);color:var(--z950)">+ ${p.add}</button>`}</div><div class="ix"></div>`}
+ vis(b,dir){const ls=dir==='>'?b.out:b.in,used=new Set(this.p.K.flatMap(k=>[k.from,k.to])),q=this.q.trim().toLowerCase(),op=this.open.has(b.id);
+  let v=ls.filter(l=>!b.hide.has(l.num)||op||used.has(l.box+'>'+l.num)||used.has(l.box+'<'+l.num));
+  if(this.o.only)v=v.filter(l=>this.o.only(l,dir));
+  return v}
+ axis(ids,dir){const p=this.p,q=this.q.trim().toLowerCase();const hit=l=>{const h=p.head(l);return (h.n+' '+l.num).toLowerCase().includes(q)};
+  const any=q&&ids.some(id=>this.vis(p.B[id],dir).some(hit));let pos=0;const A=[];
+  for(const id of ids){const b=p.B[id];let v=this.vis(b,dir);if(any)v=v.filter(hit);if(!v.length&&(q&&any||this.o.only))continue;const sm=p.small(b,dir),all=dir==='>'?b.out:b.in,fo=this.fold.has(id)&&!q&&!sm;
+   const g={b,sm,fo,start:pos,n:v.length,total:all.length,hid:all.length-v.length};
+   if(dir==='>'&&!sm){A.push({g,head:1,pos});pos+=C}
+   if(fo&&dir==='<'){A.push({g,foldc:1,pos});pos+=C}
+   if(!fo)v.forEach((l,i)=>{A.push({g,l,pos,first:!i,cut:i>0&&l.i!==v[i-1].i+1});pos+=C});
+   g.end=pos}
+  return{A,size:pos,at:Object.fromEntries(A.filter(a=>a.l).map(a=>[a.l.id,a])),fo:Object.fromEntries(A.filter(a=>a.g.fo).map(a=>[a.g.b.id,a])),any}}
+ cnt(b,dir){const ls=dir==='>'?b.out:b.in;return ls.filter(l=>this.p.K.some(k=>(dir==='>'?k.from:k.to)===l.id)).length}
+ draw(){const p=this.p,T=p.T[this.t];
+  const ix=this.el.querySelector('.ix');if(ix)ix.innerHTML=p.order.map(t=>{const n=this.o.empty?[]:p.K.filter(k=>p.inT(t,k));return `<button type="button" data-t="${t}" aria-pressed="${t===this.t}">${p.T[t].name}<span>${pl(new Set(n.map(k=>k.g)).size,p.T[t].noun)}</span></button>`}).join('');
+  if(this.o.empty){this.ms.innerHTML=`<div class="emp">${this.o.empty}</div>`;this.ml.remove();return}
+  const X=this.X=this.axis(T.cols,'<'),Y=this.Y=this.axis(T.rows,'>'),rh=this.o.rh||RH;this.rh=rh;
+  const sids=new Set(p.K.filter(k=>this.sel.includes(k.g)).flatMap(k=>[k.from,k.to]));
+  const half=id=>p.K.some(k=>k.sh==='y'&&p.unit(k.g).length===1&&(k.from===id&&p.L[id].sh!=='mono'||k.to===id&&p.L[id].sh!=='mono'));
+  const ring=l=>l.sh==='jack'?'<span class="ring"></span>':'';
+  const colh=X.A.map(a=>{if(a.foldc)return `<button type="button" class="vh b fo tall" data-f="${a.g.b.id}" style="left:${a.pos}px"><i>▸</i>${esc(a.g.b.name)} <em>${this.cnt(a.g.b,'<')}/${a.g.total}</em></button>`;
+    const h=p.head(a.l);return `<span class="vh ${a.first?'b':''} ${a.g.sm?'tall':''} ${sids.has(a.l.id)?'se':''}" data-c="${a.l.id}" style="left:${a.pos}px">${a.l.nonum?'':`<b>${a.l.num}</b>`}${ring(a.l)}<span class="${h.d?'d':''}">${esc(h.n)}</span></span>`}).join('');
+  const gh=[...new Set(X.A.map(a=>a.g))].filter(g=>!g.sm&&!g.fo).map(g=>{const w=g.end-g.start,wide=w>=140;return `<button type="button" class="mg" data-f="${g.b.id}" style="left:${g.start}px;width:${w}px"><i>▾</i>${esc(g.b.name)}${wide?` <em>${this.cnt(g.b,'<')}/${g.total}${g.hid&&!this.q&&!this.o.only?` · ${g.hid} hidden`:''}</em>`:''}</button>`}).join('');
+  const rowh=Y.A.map(a=>{if(a.head)return `<button type="button" class="rg" data-f="${a.g.b.id}" style="top:${a.pos}px"><i>${a.g.fo?'▸':'▾'}</i>${esc(a.g.b.name)}${a.g.hid&&!a.g.fo&&!this.q&&!this.o.only?` <u>${a.g.hid} hidden</u>`:''}<em>${this.cnt(a.g.b,'>')}/${a.g.total}</em></button>`;
+    const l=a.l,h=p.head(l),ks=p.K.filter(k=>k.from===l.id&&p.inT(this.t,k)),cs=new Set(ks.map(k=>p.color(k))),c=cs.size===1?[...cs][0]:cs.size?V('z400'):null;
+    return `<div class="rl ${a.first&&a.g.sm?'b':''} ${sids.has(l.id)?'se':''}" data-r="${l.id}" style="top:${a.pos}px"><s style="background:${c||'transparent'}"></s>${l.nonum?'':`<b>${l.num}</b>`}${ring(l)}<span class="n ${h.d?'d':''}">${esc(h.n)}</span>${half(l.role==='R'?p.mate(l).id:l.id)&&l.role!=='L'?'<span class="x">R not landed</span>':''}${ks.length>1&&new Set(ks.map(k=>k.g)).size>1?`<span class="cn">×${ks.length}</span>`:''}</div>`}).join('');
+  this.mw.style.width=rh+X.size+'px';
+  this.mw.innerHTML=`<div class="mt" style="height:${CH+1}px"><div class="mc" style="width:${rh}px"><span>${T.corner[1]} →</span><span>${T.corner[0]} ↓</span></div><div class="mh" style="width:${X.size}px;height:${CH}px">${gh}${colh}</div></div><div style="display:flex"><div class="mr" style="width:${rh}px;height:${Y.size}px">${rowh}</div><div class="mb" style="width:${X.size}px;height:${Y.size}px"></div></div>`;
+  this.mb=this.mw.querySelector('.mb');this.paint()}
+ paint(){const p=this.p,{X,Y}=this;let h='';
+  X.A.forEach(a=>{if(a.first||a.foldc)h+=`<div class="gc0" style="left:${a.pos}px;height:${Y.size}px"></div>`;if(a.cut)h+=`<div class="cutc" style="left:${a.pos}px;height:${Y.size}px"></div>`});
+  Y.A.forEach(a=>{if(a.head)h+=`<div class="gr0" style="top:${a.pos}px;width:${X.size}px"></div>`;if(a.cut)h+=`<div class="cutr" style="top:${a.pos}px;width:${X.size}px"></div>`});
+  for(const r of Y.A)if(r.l)for(const c of X.A)if(c.l&&p.refuse(r.l,c.l))h+=`<div class="ht" style="left:${c.pos+1}px;top:${r.pos}px;width:19px;height:19px"></div>`;
+  const pl0=this.sel.length&&this.mv?p.plan(this.sel,this.mv,this.along):null;this.pl0=pl0;const moving=pl0&&(this.mv.d||this.mv.box);
+  const ids=new Set(moving?pl0.all.map(k=>k.id).concat([...pl0.badIds]):[]),way=new Set(this.ask?this.ask.fx.way:moving&&!pl0.bad?pl0.way:[]);
+  const sp=(x,y,cls,k,t='')=>`<div class="k ${cls}" style="left:${x}px;top:${y}px;${k?`--k:${k}`:''}"><i></i>${t}</div>`;
+  const F={};
+  for(const k of p.K){if(!p.inT(this.t,k))continue;const c=X.at[k.to],r=Y.at[k.from];const fc=X.fo[p.L[k.to].box],fr=Y.fo[p.L[k.from].box];
+   if(!c||!r){if((c||fc)&&(r||fr)){const x=(c||fc).pos,y=(r||fr).pos;F[x+','+y]=(F[x+','+y]||0)+1}continue}
+   const col=p.color(k),cls=[col?'':'dead',k.sh==='stereo'&&p.unit(k.g).length===1?'st':'',ids.has(k.id)?'was':this.sel.includes(k.g)?'sel':'',way.has(k.g)?'way':''].join(' ');
+   h+=sp(c.pos,r.pos,cls,col,p.unit(k.g).length>1||k.sh==='y'?(k.role||''):'')}
+  for(const[q,n]of Object.entries(F)){const[x,y]=q.split(',');h+=`<div class="fd" style="left:${x}px;top:${y}px">${n}</div>`}
+  if(moving)for(const k of [...pl0.moved,...pl0.extra]){if(k.off||!p.inT(this.t,k))continue;const c=X.at[k.to],r=Y.at[k.from];if(c&&r)h+=sp(c.pos,r.pos,pl0.badIds.has(k.id)?'no':'gh'+(k.sh==='stereo'&&p.unit(k.g).length===1?' st':''),p.color(p.K.find(o=>o.id===k.id)),k.role||'')}
+  if(this.ask?.legs)for(const k of this.ask.legs){const c=X.at[k.to],r=Y.at[k.from];if(c&&r)h+=sp(c.pos,r.pos,'gh',0,k.role||'')}
+  if(this.y){const c=X.at[this.y.to],r=Y.at[this.y.from];if(c&&r)h+=sp(c.pos,r.pos,'gh',0,'L')}
+  if(this.box){const b=this.box;h+=`<div class="mq" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px"></div>`;(b.run||[]).forEach(([r,c])=>h+=sp(X.at[c].pos,Y.at[r].pos,'can'))}
+  const v=this.hover;if(v){const c=X.at[v.c],r=Y.at[v.r];if(c&&r){h+=`<div class="aim" style="left:${c.pos}px;top:0;width:20px;height:${r.pos}px"></div><div class="aim" style="left:0;top:${r.pos}px;width:${c.pos}px;height:20px"></div>`;if(!this.ro&&!p.refuse(r.l,c.l)&&!p.K.some(k=>k.to===v.c&&k.from===v.r)&&!this.sel.length)h+=sp(c.pos,r.pos,'can '+(this.kb?'cur':''));else if(this.kb)h+=`<div class="k cur" style="left:${c.pos}px;top:${r.pos}px"></div>`}}
+  this.mb.innerHTML=h;
+  this.mw.querySelectorAll('.on').forEach(e=>e.classList.remove('on'));if(v){this.mw.querySelector(`[data-r="${v.r}"]`)?.classList.add('on');this.mw.querySelector(`[data-c="${v.c}"]`)?.classList.add('on')}
+  this.line()}
+ noun(n){return pl(n,this.p.T[this.t].noun)}
+ line(){const p=this.p;let h='',hold=0;
+  if(this.o.err)h=`<div class="er">${this.o.err}</div>`;
+  else if(this.ask)h=askBox(p,this.ask.fx,this.ask.verb),hold=1;
+  else if(this.sel.length){hold=1;const n=this.sel.length,mv=this.mv||{end:'from',d:0},pl0=p.plan(this.sel,mv,this.along),T=p.T[this.t],mvd=mv.d||mv.box;
+   const b=pl0.behind.length,other=this.t==='cab'?'route':'cable';
+   h=`<span>${say(p,this.sel,mv,pl0)}</span>`;
+   h+=`<span class="stp"><span class="lab2">${T.corner[0]}</span><button type="button" class="btn" data-a="m" data-e="from" data-d="-1" aria-label="Move up one">▲</button><button type="button" class="btn" data-a="m" data-e="from" data-d="1" aria-label="Move down one">▼</button></span><span class="stp"><span class="lab2">${T.corner[1]}</span><button type="button" class="btn" data-a="m" data-e="to" data-d="-1" aria-label="Move left one">◀</button><button type="button" class="btn" data-a="m" data-e="to" data-d="1" aria-label="Move right one">▶</button></span><span class="sp">${mvd&&!pl0.bad?`<button type="button" class="btn pri" data-a="go">Move ${n+pl0.extra.length}</button>`:''}${mvd?'':`${this.t==='cab'?'<button type="button" class="btn">Pick cable…</button>':''}<button type="button" class="btn red" data-a="un">Unpatch ${n}</button>`}<button type="button" class="btn gh" data-a="back">Back</button></span>`;
+   const al=mvd&&b?`<label><input type="checkbox" data-a="along" ${this.along?'checked':''}><span>Take the ${pl(b,this.kindBehind(pl0.behind))} on the other side of these jacks along.${this.along||pl0.bad?'':esc(p.miss(pl0,mv))}</span></label>`:'';
+   if(pl0.bad){const f=mvd&&!mv.box&&!mv.over&&p.fits(this.sel,mv,this.along);h+=`<span class="say2"><span class="why">Cannot land here.</span> ${esc(pl0.bad)} ${f?`<button type="button" class="btn" data-a="to" data-d="${f}">Go to ${Math.abs(f)} ${dirWord({...mv,d:f})}, which fits</button>`:''}</span>`}
+   else if(mvd&&p.moving(pl0,this.part).fx.n)h+=`<span class="say2 two">${al}<span><span class="why">Also:</span> ${esc(p.brief(p.moving(pl0,this.part).fx))}. It asks first.</span></span>`;
+   else if(this.note)h+=`<span class="say2"><span class="why">${esc(this.note)}</span></span>`;else if(al)h+=`<span class="say2">${al}</span>`;
+   
+}
+  else if(this.y)hold=1,h=`<span>${this.y.text}</span><span class="sp"><button type="button" class="btn" data-a="leave">Leave R not landed</button><button type="button" class="btn gh" data-a="back">${this.t==='desk'?'Cancel':'Cancel the Y'}</button></span>`;
+  else if(this.box?.text)h=`<span><b>${this.box.text}</b></span>`;
+  else if(this.msg)h=`<span>${this.msg}</span>${this.msgBtn||''}${p.back&&!this.still?'<button type="button" class="btn" data-a="pb">Put back</button>':''}`;
+  else{const v=this.hover;if(v&&p.L[v.r]&&p.L[v.c]){const r=p.L[v.r],c=p.L[v.c],bad=p.refuse(r,c),k=p.K.find(x=>x.from===v.r&&x.to===v.c),tk=p.K.find(x=>x.to===v.c);
+    h=`<span><b>${esc(p.name(r))} → ${esc(p.name(c))}</b></span><span>${bad?esc(bad):k?(k.item?esc(k.item):p.bill(k)?'No cable picked':p.inT('desk',k)?'The desk’s routing, no cable':'The multi’s own tail, no cable'):tk?`Taken by ${esc(p.name(p.L[tk.from]))}`:'Free'}</span>`}
+   else h=this.ro?'<span>Point at a square to read it.</span>':`<span>Click a point to patch it. Drag a box over ${p.T[this.t].noun}s to move them, or over empty points to patch a run.</span>`}
+  if(!hold&&!this.o.err)h+=`<span class="sp"><span class="lg"><span class="k"><i></i></span>Patched</span><span class="lg"><span class="k dead"><i></i></span>${p.key==='in'?'Reaches no channel':'Carries no output'}</span>${this.t==='cab'?'<span class="lg"><span class="k st" style="margin:0 2px"><i></i></span>Stereo</span><span class="lg"><span class="ht"></span>Cannot join</span>':''}</span>`;
+  this.ml.className='ml'+(hold&&!this.ask?' hold':'');if(h!==this.lh){this.lh=h;this.ml.innerHTML=h}}
+ kindBehind(b){const c=new Set(b.map(k=>this.p.inT('desk',k)?'route':'cable'));return c.size>1?'line':[...c][0]}
+ show(r,c){const y=this.Y.at[r],x=this.X.at[c];if(y)this.ms.scrollTop=y.pos;if(x)this.ms.scrollLeft=x.pos}
+ /* ---- live ---- */
+ at(e){const b=this.mb.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;return{x,y,c:this.X.A.find(a=>x>=a.pos&&x<a.pos+C),r:this.Y.A.find(a=>y>=a.pos&&y<a.pos+C)}}
+ reset(){this.from=null;this.part=new Set();this.sel=[];this.mv=null;this.ask=null;this.y=null;this.box=null;this.note='';this.along=false;this.open=new Set(this.man)}
+ commit(K,text,btn){this.own=1;this.reset();this.msg='';this.p.save(text,()=>this.p.K=K);this.own=0;this.reset();this.msg=esc(text);this.msgBtn=btn||'';this.draw()}
+ /* one action, at most one question */
+ attempt(q){const go=()=>this.commit(q.next,q.text,q.btn);this.y=null;if(!q.fx.n)return go();this.ask={...q,yes:go};this.paint();this.ml.querySelector('[data-a=yes]').focus()}
+ pick(gs,part){this.part=part||new Set();const y0=gs.length&&this.p.unit(gs[0])[0],a=y0&&this.Y.at[y0.from]?.pos,b=y0&&this.X.at[y0.to]?.pos;this.sel=gs;this.mv={end:this.mv?.end||'from',d:0};this.msg='';this.note='';
+  const boxes=new Set(this.p.K.filter(k=>gs.includes(k.g)).flatMap(k=>[this.p.L[k.from].box,this.p.L[k.to].box]));this.open=boxes;this.man.forEach(x=>boxes.add(x));this.draw();
+  if(y0&&a!=null&&this.Y.at[y0.from]){this.ms.scrollTop+=this.Y.at[y0.from].pos-a;this.ms.scrollLeft+=this.X.at[y0.to].pos-b}}
+ move(end,step){if(this.q){this.note='Clear the search to move a block: it hides lines the block would land on.';return this.paint()}
+  const was=this.mv&&this.mv.end===end&&!this.mv.box?this.mv.d:0;let mv={end,d:was+step};const pl0=this.p.plan(this.sel,mv,this.along);this.note='';
+  if(pl0.moved.some(k=>k.off)){this.note=pl0.bad.replace(/, so.*/,'')+'. The block stops here.';mv={end,d:was}}
+  this.mv=mv;this.ask=null;this.paint();this.keep()}
+ keep(){const k=this.pl0?.moved.filter(x=>!x.off);if(!k?.length)return;const m=this.ms,ys=k.map(x=>this.Y.at[x.from]?.pos).filter(x=>x!=null),xs=k.map(x=>this.X.at[x.to]?.pos).filter(x=>x!=null);const edge=this.mv.d>0?Math.max:Math.min;
+  if(this.mv.end==='from'&&ys.length){const y=edge(...ys),H=m.clientHeight-CH;if(y+C>m.scrollTop+H)m.scrollTop=y+C-H;if(y<m.scrollTop)m.scrollTop=y}
+  if(this.mv.end==='to'&&xs.length){const x=edge(...xs),W=m.clientWidth-this.rh;if(x+C>m.scrollLeft+W)m.scrollLeft=x+C-W;if(x<m.scrollLeft)m.scrollLeft=x}}
+ dropIt(){const p=this.p,pl0=p.plan(this.sel,this.mv,this.along),n=this.sel.length;if(pl0.bad||!(this.mv.d||this.mv.box))return this.paint();
+  const q=p.moving(pl0,this.part),e=this.mv.end;
+  this.attempt({...q,verb:mvVerb(n+pl0.extra.length,q.fx),text:`Moved ${this.noun(n)}${pl0.extra.length?' and '+pl(pl0.extra.length,this.kindBehind(pl0.extra))+' behind them':''} to ${p.rng(pl0.moved.map(k=>k[e]))}.${q.fx.removed.length?` Removed ${q.fx.removed.length}.`:''}`})}
+ patch(sets,keepG){const p=this.p,q=p.put(sets,keepG),n=sets.length,bill=q.legs.some(k=>p.bill(k)),f=sets[0][0].from,fd=n===1&&sets[0].length===1&&p.feeds(f,q.next);
+  const t=fd?.length>1?`${p.name(p.L[f])} now feeds ${fd.slice(0,-1).join(', ')} and ${fd.at(-1)}.`:`Patched ${n===1?p.uname('',q.legs):this.noun(n)}.`;
+  this.attempt({...q,verb:q.fx.removed.length?'Replace':'Patch',text:t+(bill?(n===1?' No cable picked for the rental order yet.':' None has a cable picked for the rental order yet.'):''),btn:bill?'<button type="button" class="btn">Pick cable…</button>':''})}
+ unpatch(ids,one){const p=this.p,q=p.unpatch(ids),n=new Set(p.K.filter(k=>ids.has(k.id)).map(k=>k.g)).size;this.attempt({...q,verb:one?'Unpatch':`Unpatch ${n}`,text:`Unpatched ${one?p.uname(one):this.noun(n)}.`})}
+ unsel(){this.unpatch(new Set(this.p.K.filter(k=>this.sel.includes(k.g)&&!this.part.has(k.id)).map(k=>k.id)))}
+ click(r,c){const p=this.p,f=p.L[r],t=p.L[c],hit=p.K.find(k=>k.from===r&&k.to===c);this.msg='';
+  if(this.sel.length||this.ask){this.reset();return this.draw()}
+  if(hit)return this.unpatch(new Set([hit.id]),hit.g);
+  if(p.refuse(f,t))return this.paint();
+  const st=f.sh!=='mono'?f:t.sh!=='mono'?t:null,mono=st===f?t:f;
+  if(!st)return this.patch([[{from:r,to:c,sh:'mono'}]]);
+  if(f.sh!=='mono'&&t.sh!=='mono'){if(f.sh==='jack'&&t.sh==='jack')return this.patch([[{from:r,to:c,sh:'stereo'}]]);
+   const pr=f.sh==='pair'?f:t,a=pr.role==='L'?pr:p.mate(pr),b=p.mate(a);return this.patch([[a,b].map((x,i)=>({from:f.sh==='pair'?x.id:r,to:t.sh==='pair'?x.id:c,sh:'stereo',role:'LR'[i]}))])}
+  const key=st===f?'from':'to',Lid=st.role==='R'?p.mate(st).id:st.id,Rid=st.sh==='pair'?p.mate(p.L[Lid]).id:st.id;
+  if(this.y){const cur=this.y,ok=cur[key]===Lid&&(st.sh!=='pair'||st.role==='R');
+   if(!ok){if(!/Pick R/.test(cur.text))cur.text+=' Pick R on the same line.';return this.paint()}
+   const R=key==='from'?{from:Rid,to:c}:{from:r,to:Rid};if(key==='from'?R.to===cur.to:R.from===cur.from){this.y.text='The R leg needs a jack of its own; L is already on this one.';return this.paint()}
+   return this.patch([[{from:cur.from,to:cur.to,sh:'y',role:'L'},{...R,sh:'y',role:'R'}]])}
+  /* a stereo channel that is already fed: change the side that was clicked, keep the other */
+  if(key==='to'&&st.sh==='pair'){const z=p.side(st,r);if(z==='same'){this.msg=`${esc(p.mate(st).label)} is already on ${esc(p.name(f))}. The R leg needs a jack of its own.`;return this.paint()}if(z)return this.patch([z])}
+  const half=p.K.find(k=>k.sh==='y'&&k[key]===Lid&&p.unit(k.g).length===1);
+  if(half&&!(st.many&&st.role==='L')&&(st.sh!=='pair'||st.role==='R'))return this.patch([[key==='from'?{from:Rid,to:c,sh:'y',role:'R'}:{from:r,to:Rid,sh:'y',role:'R'}]],half.g);
+  if(st.role==='R'){this.msg=`L goes first: click ${esc(p.mate(st).label)}, then R.`;return this.paint()}
+  this.y={from:r,to:c,text:this.t==='desk'?`Routing <b>${esc(st.pair||st.label)}</b>: L is on ${esc(p.name(mono))}. Click ${st.sh==='pair'?`a point on the R line`:'a slot'} for R.`:`Y cable from <b>${esc(st.pair||p.name(st))}</b>: L is on ${esc(p.name(mono))}. Click a mono jack for R.`};this.paint()}
+ leave(){const y=this.y;this.y=null;this.patch([[{from:y.from,to:y.to,sh:'y',role:'L'}]])}
+ boxed(a,b){const X=this.X,Y=this.Y,x0=Math.min(a.x,b.x),x1=Math.max(a.x,b.x),y0=Math.min(a.y,b.y),y1=Math.max(a.y,b.y),cs=X.A.filter(q=>q.l&&q.pos+C>x0&&q.pos<x1),rs=Y.A.filter(q=>q.l&&q.pos+C>y0&&q.pos<y1);
+  const ci=new Set(cs.map(q=>q.l.id)),ri=new Set(rs.map(q=>q.l.id)),gs=[...new Set(this.p.K.filter(k=>ci.has(k.to)&&ri.has(k.from)).map(k=>k.g))];
+  const o={gs,part:new Set(this.p.K.filter(k=>gs.includes(k.g)&&!(ci.has(k.to)&&ri.has(k.from))).map(k=>k.id)),x:cs.length?cs[0].pos:x0,y:rs.length?rs[0].pos:y0};o.w=cs.length?cs.at(-1).pos+C-o.x:0;o.h=rs.length?rs.at(-1).pos+C-o.y:0;
+  if(!gs.length&&!this.q){const n=Math.min(cs.length,rs.length);o.run=R(0,n-1).map(i=>[rs[i].l.id,cs[i].l.id]);const p=this.p;o.text=n?`${this.p.rng(o.run.map(z=>z[0]))} → ${this.p.rng(o.run.map(z=>z[1]))}: patches ${n} one to one`:''}
+  else if(gs.length)o.text=`Selects ${this.noun(gs.length)}`;
+  return o}
+ runs(run){const p=this.p,sets=[];for(let i=0;i<run.length;i++){const f=p.L[run[i][0]],t=p.L[run[i][1]],bad=p.refuse(f,t);if(bad){this.msg='Nothing patched. '+esc(bad);return this.draw()}
+   const st=f.sh==='pair'?f:t.sh==='pair'?t:null,mono=st===f?t:f;
+   if(f.sh==='mono'&&t.sh==='mono')sets.push([{from:f.id,to:t.id,sh:'mono'}]);
+   else if(f.sh==='jack'&&t.sh==='jack')sets.push([{from:f.id,to:t.id,sh:'stereo'}]);
+   else if(st&&mono.sh==='mono'&&st.role==='L'&&run[i+1]?.[st===f?0:1]===p.mate(st).id){const[a,b]=run[i+1];sets.push([{from:f.id,to:t.id,sh:'y',role:'L'},{from:a,to:b,sh:'y',role:'R'}]);i++}
+   else{this.msg=`Nothing patched. ${esc(p.name(st||(f.sh==='jack'?f:t)))} is stereo, and this run would give it one side. Patch it with a click, or draw the box over both its sides.`;return this.draw()}}
+  this.patch(sets)}
+ bind(){const el=this.el,ms=this.ms;
+  el.addEventListener('click',e=>{const t=e.target.closest('[data-t],[data-f],[data-a]');if(!t||e.target.closest('.mb'))return;
+   if(t.dataset.t){this.reset();this.msg='';this.p.msg='';this.t=t.dataset.t;this.ms.scrollTop=this.ms.scrollLeft=0;return this.draw()}
+   if(t.dataset.f){const f=t.dataset.f;if(e.target.tagName==='U'){this.open.has(f)?(this.open.delete(f),this.man.delete(f)):(this.open.add(f),this.man.add(f));return this.draw()}this.fold.has(f)?this.fold.delete(f):this.fold.add(f);return this.draw()}
+   const a=t.dataset.a;if(a==='back'){if(this.ask){this.ask=null;this.paint();if(!this.sel.length)this.draw();else ms.focus({preventScroll:true})}else{this.reset();this.draw()}}
+   else if(a==='yes')this.ask.yes();else if(a==='go')this.dropIt();else if(a==='m'){this.move(t.dataset.e,+t.dataset.d);ms.focus({preventScroll:true})}
+   else if(a==='to'){this.mv={end:this.mv.end,d:+t.dataset.d};this.paint();this.keep()}
+   else if(a==='along'){this.along=t.checked;this.paint()}
+   else if(a==='un')this.unsel()
+   else if(a==='leave')this.leave();else if(a==='pb'){this.p.putBack();this.msg='Put back as it was.';this.msgBtn='';this.draw()}});
+  el.querySelector('.in')?.addEventListener('input',e=>{this.q=e.target.value;this.reset();this.draw()});
+  const inside=e=>e.target.closest('.mb');
+  ms.addEventListener('pointermove',e=>{if(this.drag)return;const i=inside(e);if(!i){if(this.hover){this.hover=null;this.paint()}return}const a=this.at(e),v=a.c?.l&&a.r?.l?{r:a.r.l.id,c:a.c.l.id}:null;if(v?.r!==this.hover?.r||v?.c!==this.hover?.c){this.kb=0;this.hover=v;if(v&&!this.sel.length&&!this.ask)this.msg='';this.paint()}});
+  ms.addEventListener('pointerleave',()=>{if(!this.drag&&this.hover&&!this.kb){this.hover=null;this.paint()}});
+  ms.addEventListener('pointerdown',e=>{if(!inside(e)||this.ro||e.button)return;const a=this.at(e);if(a.c?.foldc||a.r?.g.fo||a.r?.head){const b=a.r?.head||a.r?.g.fo?a.r.g.b:a.c.g.b;if(a.c?.foldc||a.r?.g.fo){this.fold.delete(b.id);this.draw()}return}
+   if(!a.c?.l||!a.r?.l)return;if(e.pointerType==='touch'){this.tap=a;return}
+   e.preventDefault();ms.focus({preventScroll:true});this.kb=0;
+   const p=this.p,pos=this.pl0?.moved||[],on=this.sel.length&&!this.ask&&(p.K.some(k=>this.sel.includes(k.g)&&k.from===a.r.l.id&&k.to===a.c.l.id)||pos.some(k=>k.from===a.r.l.id&&k.to===a.c.l.id));
+   const d=this.drag={a,on,go:0,base:this.mv?.d||0,sx:e.clientX,sy:e.clientY};
+   if(on)d.base=p.K.some(k=>this.sel.includes(k.g)&&k.from===a.r.l.id&&k.to===a.c.l.id)?0:this.mv.d;
+   let last=e;const look=()=>{const b=this.at(last);if(d.on){const dx=b.x-a.x,dy=b.y-a.y;if(!d.ax&&Math.max(Math.abs(dx),Math.abs(dy))>=C*.6)d.ax=Math.abs(dy)>=Math.abs(dx)?'from':'to';if(!d.ax)return;
+      if(this.q){this.note='Clear the search to move a block: it hides lines the block would land on.';return this.paint()}
+      const A=d.ax==='from'?this.Y.A:this.X.A,v=d.ax==='from'?b.y:b.x,sz=d.ax==='from'?this.Y.size:this.X.size,it=A.find(q=>v>=q.pos&&v<q.pos+C)||(v<0?A.find(q=>q.l):v>=sz?A.filter(q=>q.l).at(-1):null);if(!it?.l)return;
+      const anc=d.ax==='from'?a.r.l:a.c.l,same=it.l.box===anc.box;let mv=same?{end:d.ax,d:it.l.i-anc.i+(d.base&&this.mv.end===d.ax?d.base:0)}:{end:d.ax,d:it.l.i-anc.i,box:it.l.box};
+      if(!same){const t=p.plan(this.sel,mv,this.along);if(t.moved.some(k=>k.off))mv.over=it.l.box}else{const t=p.plan(this.sel,mv,this.along);if(t.moved.some(k=>k.off))this.note=''}
+      this.note='';this.mv=mv;this.paint()}
+     else{this.box=this.boxed(a,b);this.hover=null;this.paint()}};
+   const tick=()=>{const q=ms.getBoundingClientRect(),x=last.clientX,y=last.clientY,E=28;const vx=x>q.right-E?8:x<q.left+this.rh+E&&ms.scrollLeft>0?-8:0,vy=y>q.bottom-E?8:y<q.top+CH+E&&ms.scrollTop>0?-8:0;if(d.go&&(vx||vy)){const s=[ms.scrollLeft,ms.scrollTop];ms.scrollLeft+=vx;ms.scrollTop+=vy;if(s[0]!==ms.scrollLeft||s[1]!==ms.scrollTop)look()}d.f=requestAnimationFrame(tick)};d.f=requestAnimationFrame(tick);
+   const mvf=q=>{last=q;if(!d.go&&Math.hypot(q.clientX-d.sx,q.clientY-d.sy)<4)return;d.go=1;look()};
+   const end=(q,off)=>{removeEventListener('pointermove',mvf);removeEventListener('pointerup',up);removeEventListener('keydown',ky,true);cancelAnimationFrame(d.f);this.drag=null;
+    if(off){this.box=null;if(d.on)this.mv={end:'from',d:0};return this.paint()}
+    if(!d.go){if(!d.on)return this.click(a.r.l.id,a.c.l.id);return}
+    if(d.on){if(this.mv.d||this.mv.box)this.dropIt();return}
+    const b=this.box;this.box=null;if(b.gs.length)this.pick(b.gs,b.part);else if(this.sel.length){this.reset();this.draw()}else if(b.run?.length>1)this.runs(b.run);else this.paint()};
+   const up=q=>end(q),ky=q=>{if(q.key==='Escape'){q.preventDefault();q.stopPropagation();end(q,1)}};
+   addEventListener('pointermove',mvf);addEventListener('pointerup',up);addEventListener('keydown',ky,true)});
+  ms.addEventListener('click',e=>{if(this.tap&&inside(e)){const a=this.tap;this.tap=null;if(!this.ro)this.click(a.r.l.id,a.c.l.id)}});
+  this.ml.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();ms.focus({preventScroll:true});if(this.ask){this.ask=null;this.paint()}else{this.reset();this.draw()}}});
+  ms.addEventListener('keydown',e=>{const D={ArrowUp:['from',-1],ArrowDown:['from',1],ArrowLeft:['to',-1],ArrowRight:['to',1]}[e.key];
+   if(e.key==='Escape'){if(this.ask)this.ask=null;else if(this.mv&&(this.mv.d||this.mv.box)){this.mv={end:'from',d:0};this.note=''}else this.reset();this.box=null;return this.draw()}
+   if(this.ro&&!D)return;
+   if(D&&this.sel.length&&!e.shiftKey){e.preventDefault();return this.move(D[0],D[1])}
+   if(e.key==='Enter'&&this.sel.length){e.preventDefault();return this.dropIt()}
+   if(e.key==='Delete'&&this.sel.length)return this.unsel();
+   const rs=this.Y.A.filter(a=>a.l),cs=this.X.A.filter(a=>a.l);
+   if(D){e.preventDefault();this.kb=1;if(!e.shiftKey)this.from=this.box=null;let r=rs.findIndex(a=>a.l.id===this.hover?.r),c=cs.findIndex(a=>a.l.id===this.hover?.c);if(r<0||c<0){r=c=0}else{if(e.shiftKey&&!this.from&&!this.ro)this.from={r,c};if(D[0]==='from')r=Math.max(0,Math.min(rs.length-1,r+D[1]));else c=Math.max(0,Math.min(cs.length-1,c+D[1]))}
+    this.hover={r:rs[r].l.id,c:cs[c].l.id};if(e.shiftKey&&this.from){const f=this.from,lo=(u,v)=>Math.min(u,v),hi=(u,v)=>Math.max(u,v);this.box=this.boxed({x:cs[lo(f.c,c)].pos+1,y:rs[lo(f.r,r)].pos+1},{x:cs[hi(f.c,c)].pos+19,y:rs[hi(f.r,r)].pos+19})}
+    this.msg='';this.paint();const m=ms,y=rs[r].pos,x=cs[c].pos;if(y+C>m.scrollTop+m.clientHeight-CH)m.scrollTop=y+C-m.clientHeight+CH;if(y<m.scrollTop)m.scrollTop=y;if(x+C>m.scrollLeft+m.clientWidth-this.rh)m.scrollLeft=x+C-m.clientWidth+this.rh;if(x<m.scrollLeft)m.scrollLeft=x;return}
+   if((e.key===' '||e.key==='Enter')&&this.hover){e.preventDefault();if(this.box?.run){const r=this.box.run;this.box=null;this.from=null;return this.runs(r)}this.click(this.hover.r,this.hover.c)}});
+  ms.addEventListener('keyup',e=>{if(e.key==='Shift'&&this.from){const b=this.box;if(b?.gs.length){this.from=null;this.box=null;this.pick(b.gs,b.part)}}})}
+}
+
+/* ---------- the phone: the same grid, held ---------- */
+const ZS=[16,22,32,44],WORK=32,SMALL=14,HW=108,HH=114,SW=44,SH=44;
+class Hand{
+ constructor(sel,patch,o={}){Object.assign(this,{el:$(sel),p:patch,o,t:o.table||'desk',fold:new Set(o.fold||['mo','ax']),open:new Set(o.open||[]),man:new Set(o.open||[]),q:'',sel:[],mv:null,along:false,ask:null,y:null,msg:'',msgBtn:'',hover:null,part:new Set(),ro:!!o.ro,still:!!o.still,cell:o.cell||WORK,seen:{},sm:false,ca:null,cb:null,hb:null,note:'',box:null});
+  this.el.classList.add('hm');if(o.land)this.el.classList.add('land');
+  this.el.innerHTML=`<div class="tp"></div><div class="ms" tabindex="-1"><div class="mw"></div></div><div class="bt"><div class="hl" role="status"></div><div class="tl"></div></div><div class="mn" hidden></div>`;
+  const q=s=>this.el.querySelector(s);this.ms=q('.ms');this.mw=q('.mw');this.ml=q('.hl');this.tl=q('.tl');this.tp=q('.tp');this.mn=q('.mn');
+  patch.subs.push(()=>{if(!this.own){this.reset();this.msg=esc(patch.msg||'');this.msgBtn=''}this.draw()});
+  this.top();this.draw();if(!o.still)this.bind();o.init?.(this)}
+ get small(){return this.cell<SMALL}
+ get rh(){return this.small?SW:HW}
+ get chh(){return this.small?SH:HH}
+ get step(){return this.cell>=8?2:this.cell>=4?4:8}
+ top(){const p=this.p;this.tp.innerHTML=`<button type="button" class="ib" data-a="out" aria-label="Leave the matrix">‹</button><select data-s="t" aria-label="Table">${p.order.map(t=>`<option value="${t}" ${t===this.t?'selected':''}>${p.T[t].name}</option>`).join('')}</select>${this.ro?'':'<button type="button" class="ib sl" data-a="sm">Select</button>'}<button type="button" class="ib" data-a="find" aria-label="Find">⌕</button><button type="button" class="ib" data-a="more" aria-label="More">⋯</button><input class="fi" data-s="q" aria-label="Find" placeholder="${p.find}" hidden>`}
+ draw(){const p=this.p,T=p.T[this.t],X=this.X=this.axis(T.cols,'<'),Y=this.Y=this.axis(T.rows,'>'),sm=this.small,st=this.step;this.drawn=sm?'s'+st:'f';
+  const u=a=>`--p:${a.pos/C}`,num=l=>!l.nonum&&(l.num%st===0||l.num===1&&st>2)?l.num:'';
+  const ring=l=>l.sh==='jack'?'<span class="ring"></span>':'',half=id=>p.K.some(k=>k.sh==='y'&&p.unit(k.g).length===1&&p.L[id].sh!=='mono'&&(k.from===id||k.to===id));
+  const fits=g=>(g.end-g.start)/C*this.cell>=g.b.name.length*6.2+20,gs=A=>[...new Set(A.map(a=>a.g))],span=g=>`--p:${g.start/C};--n:${(g.end-g.start)/C}`;
+  const colh=gs(X.A).filter(g=>!g.sm).map(g=>`<button type="button" class="cb0 ${g.fo?'fo':''}" data-b="${g.b.id}" data-d="<" aria-expanded="${!g.fo}" aria-label="${esc(g.b.name)}" style="${span(g)}"><span><i>${g.fo?'▸':'▾'}</i>${sm&&(g.fo||!fits(g))?'':esc(g.b.name)}</span></button>`).join('')+X.A.filter(a=>a.l).map(a=>{const h=p.head(a.l);return `<div class="ch0 ${a.first?'b':''} ${a.g.sm?'tall':''}" data-c="${a.l.id}" style="${u(a)}">${sm?`<b>${num(a.l)}</b>`:`${a.l.nonum?'':`<b>${a.l.num}</b>`}${ring(a.l)}<span class="${h.d?'d':''}">${esc(h.n)}</span>`}</div>`}).join('');
+  const rowh=(sm?gs(Y.A).filter(g=>!g.sm).map(g=>`<button type="button" class="rb0" data-b="${g.b.id}" data-d=">" aria-expanded="${!g.fo}" aria-label="${esc(g.b.name)}" style="${span(g)}"><i>${g.fo?'▸':'▾'}</i><span>${fits(g)?esc(g.b.name):''}</span></button>`).join(''):Y.A.filter(a=>a.head).map(a=>`<button type="button" class="rg0" data-b="${a.g.b.id}" data-d=">" aria-expanded="${!a.g.fo}" style="${u(a)}"><i>${a.g.fo?'▸':'▾'}</i><span>${esc(a.g.b.name)}</span></button>`).join(''))+Y.A.filter(a=>a.l).map(a=>{const l=a.l,h=p.head(l),ks=p.K.filter(k=>k.from===l.id&&p.inT(this.t,k)),cs=new Set(ks.map(k=>p.color(k))),c=cs.size===1?[...cs][0]:cs.size?V('z400'):null;
+    return `<div class="rh0 ${a.first&&a.g.sm?'b':''}" data-r="${l.id}" style="${u(a)}"><s style="background:${c||'transparent'}"></s>${sm?`<b>${num(l)}</b>`:`${l.nonum?'':`<b>${l.num}</b>`}${ring(l)}<span class="n ${h.d?'d':''}">${esc(h.n)}</span>${half(l.role==='R'?p.mate(l).id:l.id)&&l.role!=='L'?'<span class="x">no R</span>':''}${new Set(ks.map(k=>k.g)).size>1?`<span class="cn">×${ks.length}</span>`:''}`}</div>`}).join('');
+  this.el.classList.toggle('sm',sm);this.el.classList.toggle('tiny',this.cell<10);this.size();
+  this.mw.innerHTML=`<div class="mt0"><div class="mc0">${sm?'':`<span>${T.corner[1]} →</span><span>${T.corner[0]} ↓</span>`}</div><div class="mh0">${colh}</div></div><div class="by0"><div class="mr0">${rowh}</div><div class="mb0"><div class="mk"></div><div class="hd a" data-h="a"></div><div class="hd z" data-h="z"></div></div></div>`;
+  this.mb=this.mw.querySelector('.mb0');this.mk=this.mw.querySelector('.mk');this.paint()}
+ size(){const s=this.el.style;s.setProperty('--s',this.cell+'px');s.setProperty('--rh',this.rh+'px');s.setProperty('--hh',this.chh+'px');s.setProperty('--nx',this.X.size/C);s.setProperty('--ny',this.Y.size/C);this.tail()}
+ /* empty room at the end, so that folding the last box does not pull the grid along. It goes as soon as it is scrolled away */
+ tail(){this.el.style.setProperty('--tx',(this.tx||0)+'px');this.el.style.setProperty('--ty',(this.ty||0)+'px')}
+ on2(v=this.hover){return v&&this.X.at[v.c]&&this.Y.at[v.r]}
+ paint(){const p=this.p,{X,Y}=this;let h='';const at=(x,y)=>`--x:${x/C};--y:${y/C}`;
+  X.A.forEach(a=>{if(a.first||a.foldc)h+=`<i class="vl" style="${at(a.pos,0)}"></i>`;if(a.cut)h+=`<i class="vl c" style="${at(a.pos,0)}"></i>`});
+  Y.A.forEach(a=>{if(a.head)h+=`<i class="hb" style="${at(0,a.pos)}"></i>`;if(a.cut)h+=`<i class="hb c" style="${at(0,a.pos)}"></i>`});
+  for(const c of X.A)if(c.l)for(const r of Y.A)if(r.l&&p.refuse(r.l,c.l))h+=`<i class="hx" style="${at(c.pos,r.pos)}"></i>`;
+  const pl0=this.sel.length&&this.mv?p.plan(this.sel,this.mv,this.along):null;this.pl0=pl0;const moving=pl0&&this.mv.d;
+  const ids=new Set(moving?pl0.all.map(k=>k.id).concat([...pl0.badIds]):[]),way=new Set(this.ask?this.ask.fx.way:moving&&!pl0.bad?pl0.way:[]);
+  const v=this.hover,vc=v&&X.at[v.c],vr=v&&Y.at[v.r];if(vc&&vr)h+=`<i class="ax" style="${at(vc.pos,0)}"></i><i class="ay" style="${at(0,vr.pos)}"></i>`;
+  const sp=(c,r,cls,k,t='')=>`<div class="k ${cls}" style="${at(c.pos,r.pos)};${k?`--k:${k}`:''}"><i></i><u>${t}</u></div>`,F={};
+  for(const k of p.K){if(!p.inT(this.t,k))continue;const c=X.at[k.to],r=Y.at[k.from],fc=X.fo[p.L[k.to].box],fr=Y.fo[p.L[k.from].box];
+   if(!c||!r){if((c||fc)&&(r||fr)){const w=(c||fc).pos+','+(r||fr).pos;F[w]=(F[w]||0)+1}continue}
+   const col=p.color(k);h+=sp(c,r,[col?'':'dead',k.sh==='stereo'&&p.unit(k.g).length===1?'st':'',ids.has(k.id)?'was':this.sel.includes(k.g)?'sel':'',way.has(k.g)?'way':''].join(' '),col,p.unit(k.g).length>1||k.sh==='y'?(k.role||''):'')}
+  for(const[w,n]of Object.entries(F)){const[x,y]=w.split(',');h+=`<div class="fd0" style="${at(x,y)}">${n}</div>`}
+  if(moving)for(const k of[...pl0.moved,...pl0.extra]){if(k.off||!p.inT(this.t,k))continue;const c=X.at[k.to],r=Y.at[k.from];if(c&&r)h+=sp(c,r,pl0.badIds.has(k.id)?'no':'gh',p.color(p.K.find(o=>o.id===k.id)),k.role||'')}
+  for(const k of this.ask?.legs||[]){const c=X.at[k.to],r=Y.at[k.from];if(c&&r)h+=sp(c,r,'gh',0,k.role||'')}
+  if(this.y){const c=X.at[this.y.to],r=Y.at[this.y.from];if(c&&r)h+=sp(c,r,'gh',0,'L')}
+  const b=this.box,hs=this.mb.querySelectorAll('.hd');
+  if(b&&this.sm&&!moving&&!this.ask){h+=`<div class="mq0" style="${at(b.x,b.y)};--w:${b.w/C};--v:${b.h/C}"></div>`;(b.run||[]).forEach(([r,c])=>h+=sp(X.at[c],Y.at[r],'can'));
+   hs.forEach((e,i)=>{e.style.display='block';e.style.setProperty('--x',(b.x+(i?b.w:0))/C);e.style.setProperty('--y',(b.y+(i?b.h:0))/C)})}else hs.forEach(e=>e.style.display='none');
+  if(vc&&vr&&!this.sm)h+=`<div class="rg1" style="${at(vc.pos,vr.pos)}"></div>`;
+  this.mk.innerHTML=h;
+  this.mw.querySelectorAll('.on').forEach(e=>e.classList.remove('on'));if(v&&!this.sm){this.mw.querySelector(`[data-r="${v.r}"]`)?.classList.add('on');this.mw.querySelector(`[data-c="${v.c}"]`)?.classList.add('on')}
+  this.line()}
+ line(){const p=this.p,T=p.T[this.t],b=(a,t,c='')=>`<button type="button" class="hbn ${c}" data-a="${a}">${t}</button>`;let h='',ar=0;
+  const two=(t,s,btn='')=>`<div class="ln2"><div class="tx"><div class="t1">${t}</div>${s?`<div class="t2">${s}</div>`:''}</div>${btn}</div>`;
+  if(this.ask){h=askBox(p,this.ask.fx,this.ask.verb,1);if(this.note)h=h.replace('<strong>',`<div class="why">${esc(this.note)}</div><strong>`)}
+  else if(this.sm){ar=!!this.box;
+   if(!this.box)h=two('Tap one corner, then the opposite one','A finger still scrolls, two still zoom.',b('back','Cancel'));
+   else if(this.box.run){const n=this.box.run.length;h=two(this.box.text||'Nothing here to patch',this.note?`<span class="why">${esc(this.note)}</span>`:'')+`<div class="act0">${b('back','Cancel')}${n?b('run',`Patch ${n}`,'pri'):''}</div>`}
+   else if(this.sel.length){const n=this.sel.length,mv=this.mv,pl0=p.plan(this.sel,mv,this.along),d=mv.d,bh=pl0.behind.length,fx=d&&!pl0.bad&&p.moving(pl0,this.part).fx,f=pl0.bad&&d?p.fits(this.sel,mv,this.along):0;
+    h=two(say(p,this.sel,mv,pl0),pl0.bad?`<span class="why">Cannot land here.</span> ${esc(pl0.bad)}`:this.note?`<span class="why">${esc(this.note)}</span>`:fx?.n?`<span class="why">Also:</span> ${esc(p.brief(fx))}. It asks first.`:d?'':`${this.noun(n)} selected. The arrows move ${n===1?'it':'them'}.`)
+     +(d&&bh?`<label class="chk"><input type="checkbox" data-s="along" ${this.along?'checked':''}><span>Take the ${pl(bh,this.kindBehind(pl0.behind))} on the other side along.${this.along||pl0.bad?'':esc(p.miss(pl0,mv))}</span></label>`:'')
+     +`<div class="act0">${b('back','Cancel')}${d?(pl0.bad?(f?b('to',`Go to ${Math.abs(f)} ${dirWord({...mv,d:f})}`).replace('data-a',`data-d="${f}" data-a`):''):b('go',`Move ${n+pl0.extra.length}`,'pri')):(this.t==='cab'?b('x','Pick cable…'):'')+b('un',`Unpatch ${n}`,'red')}</div>`}}
+  else if(this.y){const v=this.on2()&&this.hover,ok=v&&!p.refuse(p.L[v.r],p.L[v.c])&&!(v.r===this.y.from&&v.c===this.y.to);ar=!!v;h=two(this.y.text.replace(/Click/g,'Aim at').replace(/click/g,'aim at'),'')+`<div class="act0">${b('back','Cancel')}${b('leave','Leave R not landed')}${ok?b('pt','Patch R','pri'):''}</div>`}
+  else if(this.msg){ar=!!this.on2();h=`<div class="ln2">${p.back&&!this.ro&&!this.ms1?b('pb','Put back'):''}<div class="tx"><div class="t2 l">${this.msg}</div></div>${this.msgBtn?b('x','Pick cable…'):''}</div>`}
+  else if(this.hb){ar=!!this.on2();const{id,d}=this.hb,g=(d==='>'?this.Y:this.X).A.map(a=>a.g).find(g=>g.b.id===id),hn=g&&g.b[d==='>'?'out':'in'].filter(l=>g.b.hide.has(l.num)&&!p.K.some(k=>[k.from,k.to].some(z=>z===id+'>'+l.num||z===id+'<'+l.num))).length,mh=this.man.has(id);
+   if(g)h=two(`<b>${esc(g.b.name)}</b>`,`${this.q?'Clear the search to fold it':g.fo?'Folded':'Open'} · ${this.cnt(g.b,d)} of ${g.total} patched`,hn&&!this.q?b('hid',mh&&!g.fo?'Hide again':`Show ${hn} hidden`):'')}
+  else if(this.on2()){const v=this.hover,r=p.L[v.r],c=p.L[v.c],bad=p.refuse(r,c),k=p.K.find(x=>x.from===v.r&&x.to===v.c),tk=p.K.find(x=>x.to===v.c),o=p.feeds(v.r).filter(x=>x!==p.name(c));ar=1;
+   const hn=p.head(r);h=two(`<b>${esc(p.name(r))} → ${esc(p.name(c))}</b>`,bad?esc(bad):[hn.d&&hn.n?esc(hn.n):'',k?(k.item?esc(k.item):p.bill(k)?'No cable picked':''):tk?`Taken by ${esc(p.name(p.L[tk.from]))}`:'Free',p.inT('desk',{from:v.r,to:v.c})&&o.length?`${k?'also':'already'} feeds ${esc(o.length>2?o.length+' others':o.join(', '))}`:'',k&&k.sh==='y'&&p.unit(k.g).length===1?'<span class="why">R not landed</span>':''].filter(Boolean).join(' · '),this.ro||bad?'':b('pt',k?'Unpatch':'Patch',k?'red':'pri'))}
+  else h=two(this.ro?'Tap a square to read it':'Tap a square to aim at it','Tap a box name ▾ to fold or open it.');
+  this.el.classList.toggle('asks',!!this.ask);
+  const s=this.tp.querySelector('.sl');if(s)s.setAttribute('aria-pressed',this.sm);
+  if(h!==this.lh){this.lh=h;this.ml.innerHTML=h}
+  const i=this.atFit,tl=`<div class="zc"><button type="button" data-a="zo" aria-label="Zoom out">−</button><button type="button" class="rd0" data-a="fit"><b>${i?'Fit':Math.round(this.cell/WORK*100)+'%'}</b><span>${i?'Go back':'See all'}</span></button><button type="button" data-a="zi" aria-label="Zoom in">+</button></div>${ar?`<div class="ar">${[['to',-1,'◀','left'],['from',-1,'▲','up'],['from',1,'▼','down'],['to',1,'▶','right']].map(([e,d,g,w])=>`<button type="button" data-a="nu" data-e="${e}" data-d="${d}" aria-label="${this.sm?'Move':'Aim'} ${w} one">${g}</button>`).join('')}</div>`:''}`;
+  if(tl!==this.lt){this.lt=tl;this.tl.innerHTML=tl}}
+ reset(){Grid.prototype.reset.call(this);this.sm=false;this.ca=this.cb=null;this.hb=null}
+ /* ---- the view ---- */
+ fitCell(){const W=this.ms.clientWidth,H=this.ms.clientHeight,nx=this.X.size/C,ny=this.Y.size/C,f=Math.min((W-HW)/nx,(H-HH)/ny);return Math.max(3,Math.min(44,f>=SMALL?f:Math.min(SMALL-.1,(W-SW)/nx,(H-SH)/ny)))}
+ zoom(cell,x,y,L){const m=this.ms;cell=Math.max(Math.min(this.fitCell(),ZS[0]),Math.min(ZS.at(-1),cell));
+  L=L||{x:(m.scrollLeft+x-this.rh)/this.cell,y:(m.scrollTop+y-this.chh)/this.cell};this.cell=cell;this.atFit=false;this.tx=this.ty=0;
+  if(this.drawn!==(this.small?'s'+this.step:'f'))this.draw();else{this.el.classList.toggle('tiny',cell<10);this.size();this.line()}
+  m.scrollLeft=L.x*cell+this.rh-x;m.scrollTop=L.y*cell+this.chh-y}
+ focus(){const m=this.ms,v=this.hover,r=v&&this.Y.at[v.r],c=v&&this.X.at[v.c],x=c&&this.rh+(c.pos/C+.5)*this.cell-m.scrollLeft,y=r&&this.chh+(r.pos/C+.5)*this.cell-m.scrollTop;
+  return c&&r&&x>this.rh&&x<m.clientWidth&&y>this.chh&&y<m.clientHeight?[x,y]:[(this.rh+m.clientWidth)/2,(this.chh+m.clientHeight)/2]}
+ stepZ(d){const f=this.fitCell(),s=[...(f<ZS[0]-.5?[f]:[]),...ZS],n=d>0?s.find(z=>z>this.cell+.5):s.filter(z=>z<this.cell-.5).at(-1);if(n){this.zoom(n,...this.focus());this.atFit=n===f;this.line()}}
+ seeAll(){const m=this.ms;this.tx=this.ty=0;if(this.atFit){const b=this.was||{cell:WORK,x:0,y:0};this.atFit=false;this.cell=b.cell;this.draw();m.scrollLeft=b.x*b.cell;m.scrollTop=b.y*b.cell;if(this.hover&&!this.sm)this.ensure([this.hover.r],[this.hover.c],1)}
+  else{this.was={cell:this.cell,x:m.scrollLeft/this.cell,y:m.scrollTop/this.cell};this.cell=this.fitCell();this.atFit=true;this.draw();m.scrollLeft=m.scrollTop=0}}
+ /* bring lines into view, between the heads and the edges */
+ ensure(rs,cs,mid,pd){const m=this.ms,s=this.cell,pad=pd||Math.min(s,24),ax=(A,ids,head,k,full)=>{const ps=ids.map(i=>A.at[i]?.pos).filter(x=>x!=null).map(x=>x/C*s);if(!ps.length)return;const lo=Math.min(...ps),hi=Math.max(...ps)+s,v=full-head;if(mid)m[k]=(lo+hi)/2-v/2;else{if(hi+pad>m[k]+v)m[k]=hi+pad-v;if(lo-pad<m[k]&&hi-lo<v)m[k]=lo-pad}};
+  ax(this.Y,rs,this.chh,'scrollTop',m.clientHeight);ax(this.X,cs,this.rh,'scrollLeft',m.clientWidth)}
+ keep(){const k=this.pl0?.moved.filter(x=>!x.off);if(!k?.length)return;const e=this.mv.end,A=e==='from'?this.Y:this.X,s=k.map(x=>x[e]).filter(i=>A.at[i]).sort((a,b)=>A.at[a].pos-A.at[b].pos),l=this.mv.d>0?s.at(-1):s[0];if(l)e==='from'?this.ensure([l],[]):this.ensure([],[l])}
+ /* ---- acting ---- */
+ aim(r,c){this.msg='';this.hb=null;this.hover={r,c};this.paint();this.ensure([r],[c])}
+ corner(r,c){if(this.mv?.d)return;if(!this.ca)this.ca=this.cb={r,c};else this.cb={r,c};this.rebox()}
+ rebox(){const at=q=>({x:this.X.at[q.c].pos+10,y:this.Y.at[q.r].pos+10}),b=this.box=this.boxed(at(this.ca),at(this.cb));this.sel=b.gs;this.part=b.part;this.mv=b.gs.length?{end:'from',d:0}:null;this.along=false;this.note='';this.paint()}
+ nudge(e,d){const A=e==='from'?this.Y:this.X,ls=A.A.filter(a=>a.l),go=id=>ls[Math.max(0,Math.min(ls.length-1,ls.findIndex(a=>a.l.id===id)+d))].l.id,f=q=>e==='from'?{...q,r:go(q.r)}:{...q,c:go(q.c)};
+  if(this.sm){if(this.sel.length){if(!this.mv.d){const y0=this.p.unit(this.sel[0])[0],b4=[this.Y.at[y0.from]?.pos,this.X.at[y0.to]?.pos];const bx=new Set(this.man);this.p.K.filter(k=>this.sel.includes(k.g)).forEach(k=>{bx.add(this.p.L[k.from].box);bx.add(this.p.L[k.to].box)});this.open=bx;const y=this.ms.scrollTop,x=this.ms.scrollLeft;this.draw();if(b4[0]!=null)this.ms.scrollTop=y+(this.Y.at[y0.from].pos-b4[0])/C*this.cell;if(b4[1]!=null)this.ms.scrollLeft=x+(this.X.at[y0.to].pos-b4[1])/C*this.cell}return this.move(e,d)}
+   const a=f(this.ca),b=f(this.cb);if((e==='from'?a.r!==this.ca.r&&b.r!==this.cb.r:a.c!==this.ca.c&&b.c!==this.cb.c)){this.ca=a;this.cb=b;this.rebox();this.ensure([b.r],[b.c])}return}
+  const v=f(this.hover);this.aim(v.r,v.c)}
+  /* the boxes a selection or a held block lies in, with everything between its corners */
+ held(){const p=this.p,o=new Set();if(!this.sm||!this.ca)return o;const b=this.box;if(b)for(const[A,s,n]of[[this.X.A,b.x,b.w],[this.Y.A,b.y,b.h]])A.forEach(a=>a.pos>=s&&a.pos<s+n&&o.add(a.g.b.id));
+  p.K.forEach(k=>{if(this.sel.includes(k.g)&&p.inT(this.t,k)){o.add(p.L[k.from].box);o.add(p.L[k.to].box)}});[this.ca,this.cb].forEach(q=>{o.add(p.L[q.r].box);o.add(p.L[q.c].box)});return o}
+ toggle(id,d,t){const n=this.p.B[id].name;if(this.ask){this.note='Answer this first, then fold.';return this.paint()}
+  if(this.held().has(id)){this.note=this.mv?.d?`${n} holds the block you are moving. Move it or cancel, then fold.`:`${n} is part of the selection. Cancel it to fold.`;return this.paint()}
+  this.msg='';this.hb={id,d};if(this.q)return this.paint();this.note='';this.still2(id,d,t,()=>this.fold.has(id)?this.fold.delete(id):this.fold.add(id))}
+ /* change the lines, and keep the box's name where the finger is and the other axis where it was */
+ still2(id,d,t,f){const m=this.ms,row=d==='>',ax=r=>r?['Y','chh','scrollTop','clientHeight','ty']:['X','rh','scrollLeft','clientWidth','tx'],grp=A=>A.A.find(a=>a.g.b.id===id)?.g,s=this.cell;
+  const[A,hd,sc]=ax(row),[B,hb,sb]=ax(!row),p0=grp(this[A]).start/C*s-m[sc],first=this[B].A.filter(a=>a.l&&a.pos/C*s>=m[sb]-.5).map(a=>[a.l.id,a.pos/C*s-m[sb]]),b0=m[sb],a0=m[sc];
+  f();this.draw();
+  if(this.atFit&&this.fitCell()<s-.05){this.cell=this.fitCell();this.draw();m.scrollTop=m.scrollLeft=0}
+  else{const g=grp(this[A]),len=(g.fo||row&&!this.small?1:(g.end-g.start)/C)*s;let at=p0;if(t!=null&&!(t-this[hd]>=at&&t-this[hd]<at+len)&&g.fo)at=t-this[hd]-len/2;
+   const want={[sc]:Math.max(0,g.start/C*s-at)};const k=first.find(([i])=>this[B].at[i]);want[sb]=k?Math.max(0,this[B].at[k[0]].pos/C*s-k[1]):b0;
+   for(const r of[true,false]){const[Q,h,c,v,tl]=ax(r);this[tl]=Math.max(0,want[c]+m[v]-this[h]-this[Q].size/C*s)}this.tail();for(const c in want)m[c]=want[c]}
+  if(this.sm&&this.ca){const q=z=>({x:this.X.at[z.c].pos+10,y:this.Y.at[z.r].pos+10});this.box=this.boxed(q(this.ca),q(this.cb))}this.paint()}
+ /* which box a tap on a head means. A line shorter than 44 px reaches into its neighbours */
+ boxAt(d,t,x){const row=d==='>',s=this.cell,sm=this.small,m=this.ms,c=(row?m.scrollTop:m.scrollLeft)+t-(row?this.chh:this.rh);let best=null;
+  for(const g of new Set((row?this.Y:this.X).A.map(a=>a.g))){if(g.sm)continue;const one=g.fo||row&&!sm,a=g.start/C*s,len=one?s:(g.end-g.start)/C*s;if(!row&&!sm&&!g.fo&&x>44)continue;
+   const reach=Math.max(len,Math.min(44,sm?44:2*len))/2,q=Math.abs(c-a-len/2);if(q<=reach&&(!best||len<best.len-.1||Math.abs(len-best.len)<.1&&q<best.q))best={len,q,id:g.b.id}}return best?.id}
+ line0(dir,id){/* a head: go to what the line is patched to, one square after the other */
+  const p=this.p,ks=p.K.filter(k=>(dir==='>'?k.from:k.to)===id&&p.inT(this.t,k)&&this.X.at[k.to]&&this.Y.at[k.from]);
+  const far=!ks.length&&p.K.find(k=>(dir==='>'?k.from:k.to)===id&&p.inT(this.t,k));if(far){const b=p.B[p.L[dir==='>'?far.to:far.from].box];this.hb=null;this.ms1=1;this.msg=`${esc(p.name(p.L[id]))} is patched to ${esc(p.name(p.L[dir==='>'?far.to:far.from]))}. Open ${esc(b.name)} to see it.`;this.paint();this.ms1=0;return}
+  if(!ks.length){const v=this.hover;if(this.on2())return this.aim(...(dir==='>'?[id,v.c]:[v.r,id]));this.hover=null;this.ms1=1;this.msg=`${esc(p.name(p.L[id]))} has nothing patched here.`;this.paint();this.ms1=0;return}
+  const i=ks.findIndex(k=>k.from===this.hover?.r&&k.to===this.hover?.c),k=ks[(i+1)%ks.length];this.aim(k.from,k.to)}
+ hit(x,y){const b=this.mb.getBoundingClientRect(),lx=(x-b.left)/this.cell*C,ly=(y-b.top)/this.cell*C,f=A=>v=>A.A.find(a=>v>=a.pos&&v<a.pos+C);return{x:lx,y:ly,c:f(this.X)(lx),r:f(this.Y)(ly)}}
+ bind(){const el=this.el,m=this.ms,on=(t,e,f,o)=>t.addEventListener(e,f,o);let mute=0;
+  on(m,'click',e=>{if(mute){mute=0;return}if(e.target.closest('.hd'))return;const r0=m.getBoundingClientRect(),tx=e.clientX-r0.left,ty=e.clientY-r0.top,inr=tx<this.rh,inc=ty<this.chh,kb=!e.detail&&e.target.closest('[data-b]');
+   if(kb)return this.toggle(kb.dataset.b,kb.dataset.d,null);if(inr&&inc)return;
+   if(inr||inc){const d=inr?'>':'<',id=this.boxAt(d,inr?ty:tx,ty);if(id)return this.toggle(id,d,inr?ty:tx);const hd=e.target.closest('[data-r],[data-c]');if(hd&&!this.sm&&!this.ask)this.line0(d,hd.dataset.r||hd.dataset.c);return}
+   const h=this.hit(e.clientX,e.clientY);if(!h.c||!h.r)return;
+   if(h.c.foldc||h.r.g.fo)return h.c.foldc?this.toggle(h.c.g.b.id,'<',tx):this.toggle(h.r.g.b.id,'>',ty);if(this.ask)return;
+   if(!h.c.l||!h.r.l){if(this.sm)return;this.msg='';this.hb={id:h.r.g.b.id,d:'>'};return this.paint()}
+   if(this.sm)this.corner(h.r.l.id,h.c.l.id);else this.aim(h.r.l.id,h.c.l.id)});
+  on(m,'scroll',()=>{if(!this.tx&&!this.ty)return;const s=this.cell;this.ty=Math.min(this.ty,Math.max(0,m.scrollTop+m.clientHeight-this.chh-this.Y.size/C*s));this.tx=Math.min(this.tx,Math.max(0,m.scrollLeft+m.clientWidth-this.rh-this.X.size/C*s));this.tail()});
+  /* two fingers: the point between them stays where it is */
+  let pi=null;const two=e=>{const b=m.getBoundingClientRect(),[p,q]=e.touches;return{x:(p.clientX+q.clientX)/2-b.left,y:(p.clientY+q.clientY)/2-b.top,d:Math.hypot(p.clientX-q.clientX,p.clientY-q.clientY)}};
+  on(m,'touchstart',e=>{if(e.touches.length!==2){pi=null;return}e.preventDefault();mute=1;const t=two(e);pi={d:t.d,cell:this.cell,L:{x:(m.scrollLeft+t.x-this.rh)/this.cell,y:(m.scrollTop+t.y-this.chh)/this.cell}};this.drag=null},{passive:false});
+  on(m,'touchmove',e=>{if(!pi||e.touches.length!==2)return;if(e.cancelable)e.preventDefault();const t=two(e);this.zoom(pi.cell*t.d/pi.d,t.x,t.y,pi.L)},{passive:false});
+  on(m,'touchend',e=>{if(pi&&e.touches.length<2)pi=null});on(m,'touchcancel',()=>pi=null);on(m,'gesturestart',e=>e.preventDefault());
+  on(m,'wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();const b=m.getBoundingClientRect();this.zoom(this.cell*Math.exp(-e.deltaY/200),e.clientX-b.left,e.clientY-b.top)},{passive:false});
+  on(m,'pointerdown',e=>{mute=0;const hd=e.target.closest('.hd');if(hd)return this.grab(e,hd.dataset.h);
+   if(e.pointerType!=='mouse'||e.button)return;const s={x:e.clientX,y:e.clientY,l:m.scrollLeft,t:m.scrollTop};let go=0;
+   const mv=q=>{if(!go&&Math.hypot(q.clientX-s.x,q.clientY-s.y)<4)return;go=mute=1;m.scrollLeft=s.l-(q.clientX-s.x);m.scrollTop=s.t-(q.clientY-s.y)},up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up)};on(window,'pointermove',mv);on(window,'pointerup',up)});
+  on(el,'click',e=>{const t=e.target.closest('[data-a]');if(!t||m.contains(t))return;const a=t.dataset.a,d=t.dataset;
+   const A={back:()=>{if(this.ask){this.ask=null;this.note='';this.paint()}else{this.reset();this.draw()}},yes:()=>this.ask.yes(),pb:()=>{this.p.putBack();this.msg='Put back as it was.';this.msgBtn='';this.draw()},pt:()=>this.click(this.hover.r,this.hover.c),leave:()=>this.leave(),
+    sm:()=>{const was=this.sm,v=this.hover;this.reset();this.msg='';this.sm=!was;this.hover=null;this.draw();if(this.sm&&v&&this.on2(v))this.corner(v.r,v.c)},un:()=>this.unsel(),run:()=>{const r=this.box.run;this.runs(r);if(!this.ask&&this.msg&&this.sm){const t=this.msg;this.reset();this.msg=t;this.draw()}},go:()=>this.dropIt(),to:()=>{this.mv={end:this.mv.end,d:+d.d};this.paint();this.keep()},
+    nu:()=>this.nudge(d.e,+d.d),zi:()=>this.stepZ(1),zo:()=>this.stepZ(-1),fit:()=>this.seeAll(),
+    hid:()=>{const{id,d:e}=this.hb;this.still2(id,e,null,()=>{if(this.fold.has(id)){this.fold.delete(id);this.man.add(id)}else this.man.has(id)?this.man.delete(id):this.man.add(id);this.open=new Set(this.man)})},
+    find:()=>{const f=this.tp.querySelector('.fi');f.hidden=!f.hidden;if(f.hidden){f.value='';this.q='';this.reset();this.draw()}else f.focus()},more:()=>this.menu(),shut:()=>this.mn.hidden=true,
+    out:()=>{if(el.classList.contains('full'))full(0);else{this.msg='In the app this goes back to Sheet or Flow, whichever you came from.';this.ms1=1;this.paint();this.ms1=0}}};
+   if(a!=='nu')this.note='';A[a]?.();if(a==='pt'&&this.hover)this.ensure([this.hover.r],[this.hover.c]);if(this.ask&&a!=='back')this.seeAsk()});
+  on(el,'change',e=>{const s=e.target.dataset.s;if(s==='along'){this.along=e.target.checked;this.paint()}if(s==='t'){this.seen[this.t]={cell:this.cell,fit:this.atFit,x:m.scrollLeft,y:m.scrollTop};this.t=e.target.value;this.tx=this.ty=0;this.reset();this.msg='';this.hover=null;const v=this.seen[this.t]||{cell:WORK,x:0,y:0};this.cell=v.cell;this.atFit=v.fit;this.draw();if(v.fit){this.cell=this.fitCell();this.draw()}m.scrollLeft=v.x;m.scrollTop=v.y}});
+  on(el,'input',e=>{if(e.target.dataset.s==='q'){this.q=e.target.value;this.reset();this.hover=null;this.msg='';this.draw()}});
+  on(el,'keydown',e=>{if(e.key!=='Escape')return;if(!this.mn.hidden)this.mn.hidden=true;else if(this.ask){this.ask=null;this.paint()}else if(this.sm||this.y){this.reset();this.draw()}else if(el.classList.contains('full'))full(0)});
+  new ResizeObserver(()=>{const l=el.clientWidth>el.clientHeight&&el.clientHeight<500,w=el.clientWidth+'x'+el.clientHeight;if(w===this.wh)return;this.wh=w;el.classList.toggle('land',l);if(this.atFit){this.cell=this.fitCell();this.draw()}}).observe(el)}
+ /* what the question is about stays on the screen above it */
+ seeAsk(){const p=this.p,l=this.ask.legs;if(l)return this.ensure(l.map(k=>k.from),l.map(k=>k.to));const k=p.K.find(k=>this.ask.fx.way.includes(k.g)&&this.X.at[k.to]&&this.Y.at[k.from]);if(this.sel.length)this.keep();else if(k)this.ensure([k.from],[k.to])}
+ grab(e,w){e.preventDefault();const b=this.box,m=this.ms,q0=this.hit(e.clientX,e.clientY),cs=this.X.A.filter(a=>a.l),rs=this.Y.A.filter(a=>a.l),inb=(A,s,n)=>A.filter(a=>a.pos>=s&&a.pos<s+n),c=inb(cs,b.x,b.w),r=inb(rs,b.y,b.h),A=w==='a';
+  const mine={r:(A?r[0]:r.at(-1)).l.id,c:(A?c[0]:c.at(-1)).l.id},was=[this.ca,this.cb],off={x:q0.x-(this.X.at[mine.c].pos+10),y:q0.y-(this.Y.at[mine.r].pos+10)};this.ca={r:(A?r.at(-1):r[0]).l.id,c:(A?c.at(-1):c[0]).l.id};this.cb=mine;
+  let last=e,f;const near=(L,v)=>L.reduce((a,z)=>Math.abs(z.pos+10-v)<Math.abs(a.pos+10-v)?z:a),look=()=>{const h=this.hit(last.clientX,last.clientY),n={r:near(rs,h.y-off.y).l.id,c:near(cs,h.x-off.x).l.id};if(n.r!==this.cb.r||n.c!==this.cb.c){this.cb=n;this.rebox()}};
+  const tick=()=>{const g=m.getBoundingClientRect(),E=40,x=last.clientX,y=last.clientY,vx=x>g.right-E?7:x<g.left+this.rh+E?-7:0,vy=y>g.bottom-E?7:y<g.top+this.chh+E?-7:0;if(moved&&(vx||vy)){const s=[m.scrollLeft,m.scrollTop];m.scrollLeft+=vx;m.scrollTop+=vy;if(s[0]!==m.scrollLeft||s[1]!==m.scrollTop)look()}f=requestAnimationFrame(tick)};let moved=0;
+  const id=e.pointerId,mv=q=>{if(q.pointerId!==id)return;last=q;if(Math.hypot(q.clientX-e.clientX,q.clientY-e.clientY)>3)moved=1;if(moved)look()},up=q=>{if(q.pointerId!==id)return;cancelAnimationFrame(f);for(const n of['pointerup','pointercancel'])removeEventListener(n,up);removeEventListener('pointermove',mv);
+   /* a tap that lands on a handle is meant for the square under it */
+   if(!moved){[this.ca,this.cb]=was;const h=this.hit(q.clientX,q.clientY);if(q.type==='pointerup'&&h.r?.l&&h.c?.l)this.corner(h.r.l.id,h.c.l.id)}else this.ensure([this.cb.r],[this.cb.c],0,44)};f=requestAnimationFrame(tick);addEventListener('pointermove',mv);for(const n of['pointerup','pointercancel'])addEventListener(n,up)}
+ menu(){const r=t=>`<button type="button" class="mr1" data-a="shut">${t}</button>`,lg=(c,t)=>`<span class="lg0"><span class="k ${c}"><i></i></span>${t}</span>`;this.mn.innerHTML=`<div class="scr0" data-a="shut"></div><div class="sht0"><div class="h"><b>Audio inputs</b><button type="button" class="ib" data-a="shut" aria-label="Close">×</button></div>${this.ro?'':r('+ Channel')+r('Rig')}${r('Export PDF')}${this.ro?'':r('Export to console')}<div class="lgs">${lg('','Patched')}${lg('dead','Reaches no channel')}${lg('st','Stereo')}<span class="lg0"><i class="hx"></i>Cannot join</span></div></div>`;this.mn.hidden=false}
+}
+for(const m of['vis','axis','cnt','noun','kindBehind','commit','attempt','patch','unpatch','unsel','click','leave','boxed','runs','dropIt','move'])Hand.prototype[m]=Grid.prototype[m];
+const full=v=>{const e=$('#p1');e.classList.toggle('full',!!v);document.documentElement.classList.toggle('lock',!!v)};
+
+/* ---------- specimens ---------- */
+const I=new Patch(inputs),O=new Patch(outputs),fresh=(m,f)=>{const p=new Patch(m);f?.(p);return p};
+const row=(a,b)=>p=>p.K.filter(k=>{const l=p.L[k.from];return l.box==='sb'&&l.num>=a&&l.num<=b&&p.inT('desk',k)}).map(k=>k.g);
+const live=new Grid('#live',I,{table:'desk',h:674,fold:['mo','ax']});
+$('#pick').onclick=()=>{live.t='desk';live.q='';live.reset();live.draw();live.pick(row(5,24)(I));live.ms.focus({preventScroll:true})};
+$('#pick2').onclick=()=>{live.t='cab';live.q='';live.reset();live.fold.delete('sb');live.draw();live.pick(I.K.filter(k=>{const l=I.L[k.to];return l.box==='sb'&&l.num>4&&l.num<25}).map(k=>k.g));live.ms.scrollLeft=200;live.ms.focus({preventScroll:true})};
+$('#redo').onclick=()=>{I.load();I.msg='';live.reset();live.msg='';I.tell()};
+const diag=(a,b,ca=a,cb=b)=>(l,d)=>d==='>'?l.box==='sb'&&l.num>=a&&l.num<=b:l.box==='ch'&&l.num>=ca&&l.num<=cb;
+const S=(id,o)=>{const p=fresh(o.make||inputs,o.prep);if(typeof o.sel==='function')o.sel=o.sel(p);if(typeof o.ask==='function')o.ask=o.ask(p,o);return new Grid(id,p,{still:1,crop:1,table:'desk',...o})};
+const D1={end:'from',d:1};
+S('#b1',{only:diag(3,27),sel:row(5,24),mv:{end:'from',d:0},open:['sb']});
+S('#b2',{only:diag(3,27),sel:row(5,24),mv:D1,open:['sb'],along:1});
+S('#b3',{only:diag(3,27),sel:row(5,24),mv:D1,open:['sb'],along:1,ask:(p,o)=>({...p.moving(p.plan(o.sel,D1,1)),verb:'Move 39, remove 1'})});
+S('#b4',{only:diag(3,27),open:['sb'],prep:p=>{p.K=p.moving(p.plan(row(5,24)(p),D1,1)).next},msg:'Moved 20 routes and 19 cables behind them to Stagebox L 6–13, 15–25. Removed 1. <button type="button" class="btn">Put back</button>'});
+/* edges */
+S('#e1',{only:diag(22,27,22,32),sel:row(24,25),mv:{end:'to',d:2},open:['sb'],rh:150});
+S('#e2',{only:(l,d)=>d==='>'?l.box==='lo'&&l.num<7:l.box==='ch'&&l.num>24,sel:['pb'],mv:{end:'to',d:1},rh:110});
+const e3=S('#e3',{only:diag(27,32,27,32),sel:p=>row(31,32)(p),mv:{end:'from',d:0},open:['sb'],rh:150});e3.note='Stagebox L ends at 32. The block stops here.';e3.paint();
+S('#e4',{only:(l,d)=>d==='>'?l.box==='sb'&&l.num>20&&l.num<26:(l.box==='ch'&&l.num>28)||(l.box==='mo'&&l.num<7),sel:row(22,24),mv:{end:'to',d:-30,box:'mo',over:'mo'},prep:p=>{p.K=p.K.filter(k=>!(p.L[k.from].box==='sb'&&p.L[k.from].num>21&&p.L[k.from].num<25)&&k.to!=='ch<31'&&k.to!=='ch<32'&&!['sy'].includes(k.g));for(const i of[22,23,24])p.K.push({id:900+i,g:'z'+i,sh:'mono',from:'sb>'+i,to:'ch<'+(i+8)});p.L['ch<30'].sh=p.L['ch<29'].sh='mono';p.L['ch<29'].role=p.L['ch<30'].role=undefined},rh:150});
+S('#e5',{make:outputs,table:'cab',only:(l,d)=>d==='>'?['cu','hp'].includes(l.box)||l.box==='sb'&&l.num<9&&l.num>4:['ie','cu','hp','dp'].includes(l.box),sel:p=>p.K.filter(k=>k.from==='sb>7').map(k=>k.g),mv:{end:'to',d:0,box:'hp'},rh:150});
+S('#e6',{only:diag(22,31,22,28),sel:row(23,25),mv:{end:'from',d:2},open:['sb'],rh:150});
+/* one click */
+S('#c1',{only:diag(21,28,21,28),prep:p=>{p.K=p.K.filter(k=>!row(22,22)(p).includes(k.g))},hover:{r:'sb>22',c:'ch<22'},rh:150});
+S('#dp',{only:diag(10,15),rh:200,msg:'Stagebox L 12 now feeds ch 12 Bass clean and ch 13 Bass dirty.'});
+S('#c5',{only:(l,d)=>d==='>'?l.box==='lo'&&l.num<6:l.box==='ch'&&l.num>25,rh:150,ask:p=>({...p.unpatch(new Set([p.K.find(k=>k.to==='ch<27').id])),verb:'Unpatch'})});
+S('#c6',{table:'cab',only:(l,d)=>d==='>'?l.box==='s'&&l.i>9&&l.i<14||l.box==='bd':l.box==='bd'||l.box==='sb'&&l.num>9&&l.num<16,rh:150,ask:p=>({...p.unpatch(new Set([p.K.find(k=>k.to==='sb<12').id])),verb:'Unpatch'})});
+S('#c2',{only:diag(21,28,21,28),open:['sb'],rh:150,ask:p=>({...p.put([[{from:'sb>26',to:'ch<25',sh:'mono'}]]),verb:'Replace'})});
+S('#c3',{table:'cab',only:(l,d)=>d==='>'?l.box==='s'&&l.i>17&&l.i<24:l.box==='sb'&&l.num>18&&l.num<27,open:['sb'],rh:150,ask:p=>({...p.put([[{from:'s>23',to:'sb<25',sh:'mono'}]]),verb:'Replace'})});
+const c4=S('#c4',{only:diag(21,28,21,28),prep:p=>{p.K=p.K.filter(k=>!row(22,25)(p).includes(k.g))},open:['sb'],rh:150});c4.box=c4.boxed({x:21,y:41},{x:99,y:119});c4.paint();
+/* stereo and devices */
+S('#d1',{table:'cab',only:(l,d)=>d==='>'?['bd','ba','ld'].includes(l.box)||l.box==='s'&&(l.i===11||l.i>23&&l.i<26):['bd','ba','ld'].includes(l.box)||l.box==='sb'&&l.num>10&&l.num<15||l.box==='lo'&&l.num<6,hover:{r:'bd>2',c:'ba<1'},rh:200});
+S('#d2',{table:'cab',only:(l,d)=>d==='>'?['bd','ba','ld'].includes(l.box)||l.box==='s'&&(l.i===11||l.i>23&&l.i<26):['bd','ba','ld'].includes(l.box)||l.box==='sb'&&l.num>10&&l.num<15||l.box==='lo'&&l.num<6,hover:{r:'bd>1',c:'ld<1'},rh:200});
+S('#d3',{table:'cab',only:(l,d)=>d==='>'?['ld'].includes(l.box)||l.box==='s'&&l.i>23&&l.i<26:['ld'].includes(l.box)||l.box==='lo'&&l.num<7,prep:p=>{p.K=p.K.filter(k=>k.from!=='s>26')},y:{from:'s>26',to:'lo<3',text:'Y cable from <b>Synth</b>: L is on LOCAL 3. Click a mono jack for R.'},rh:200});
+S('#d4',{only:(l,d)=>d==='>'?l.box==='lo'&&l.num<7:l.box==='ch'&&l.num>25,hover:{r:'lo>1',c:'ch<27'},rh:200});
+/* outputs live */
+const OL=new Grid('#outs',O,{h:560});
+/* fold, hide, search */
+const F=(id,o)=>new Grid(id,fresh(inputs),{still:1,...o});
+F('#f1',{table:'cab',crop:1,fold:['mu','sb','ax','s'],h:340});
+F('#f2',{table:'cab',crop:1,q:'bass'});
+F('#f3',{table:'desk',crop:1,only:(l,d)=>d==='>'?l.box==='sb'&&l.num>22:l.box==='ch'&&l.num>22});
+new Grid('#v1',fresh(inputs),{ro:1,table:'desk',h:420,fold:['mo','ax']});
+new Grid('#n1',fresh(inputs,p=>{}),{still:1,table:'cab',empty:'Nothing to patch yet. Add sources, stageboxes and devices in the Rig, and their jacks become the lines here. <button type="button" class="btn">Open Rig</button>'});
+new Grid('#n2',fresh(inputs),{still:1,crop:1,table:'desk',only:diag(23,26,23,26),open:['sb'],err:'The patch changed while this was open, so nothing was moved. Check the block and move it again.'});
+/* phone */
+const hand=new Hand('#p1',I);$$('[data-full]').forEach(b=>b.onclick=()=>full(1));
+const H=(id,init,o={})=>new Hand(id,fresh(inputs),{still:1,...o,init}),sb=n=>'sb>'+n,chn=n=>'ch<'+n;
+const hold=(h,a,b)=>{h.sm=true;h.ca={r:sb(a),c:chn(a)};h.cb={r:sb(b),c:chn(b)};h.rebox()};
+H('#h1',h=>h.seeAll());
+H('#h2',h=>{h.ms.scrollTop=32*3;h.ms.scrollLeft=32*3});
+H('#h3',h=>h.aim(sb(22),chn(26)));
+H('#h4',h=>{h.hover={r:sb(12),c:chn(13)};h.ensure([sb(12)],[chn(13)],1);h.paint()});
+H('#h5',h=>{h.ms.scrollTop=32*1.5;h.ms.scrollLeft=32*2;hold(h,5,9)});
+H('#h6',h=>{hold(h,5,24);h.nudge('from',1);h.ensure([sb(24),sb(14)],[chn(24),chn(12)],1)},{cell:16});
+H('#h7',h=>{hold(h,5,24);h.nudge('from',1);h.along=true;h.paint();h.dropIt();h.ensure([sb(24),sb(14)],[chn(24),chn(12)],1)},{cell:16});
+H('#h8',h=>{h.toggle('mu','>',null);h.ms.scrollTop=h.ms.scrollLeft=0},{table:'cab',fold:['s','ax'],cell:32});
+H('#h11',h=>{h.seeAll();h.toggle('sb','>',null)});
+H('#h9',h=>{h.aim(sb(12),chn(12))},{ro:1});
+H('#h10',h=>{h.aim(sb(22),chn(26))},{land:1});
+/* the sizes, measured from the live panel rather than typed */
+const fit=()=>{const m=live.ms,e=$('#fit');if(e&&m.clientWidth)e.textContent=`Measured in the live panel above, at its current width: ${Math.floor((m.clientHeight-CH-1)/C)} lines down and ${Math.floor((m.clientWidth-RH)/C)} across.`};
+new ResizeObserver(fit).observe(live.ms);
+$('#sz').innerHTML=[[18,'Flow’s port row'],[20,'Flow’s source rail'],[24,'Desk Routing’s cell']].map(([c,w])=>`<tr><td>${c} px</td><td>${w}</td><td>${Math.floor((672-120-117)/c)}</td><td>${Math.floor((672-152-117)/c)}</td><td>${Math.floor((1134-200)/c)}</td><td>${32*c+200} × ${32*c+117+c}</td></tr>`).join('');
+/* the phone's sizes: what its bars and heads leave, from the live specimen's own bars */
+{const top=hand.tp.offsetHeight||49,bot=hand.el.querySelector('.bt').offsetHeight||105,nx=hand.X.size/C,ny=hand.Y.size/C;$('#psz').innerHTML=[['See all',0],...ZS.map(z=>[Math.round(z/WORK*100)+'%'+(z===WORK?', working size':''),z])].map(([n,z])=>`<tr><td>${n}</td>${[[375,667,0],[390,844,81],[667,375,-1]].map(([w,h,ins])=>{const W=ins<0?w-216:w,H=ins<0?h:h-ins-top-bot;if(!z){const c=Math.min((W-SW)/nx,(H-SH)/ny);return `<td>${c.toFixed(1)} px, all ${ny} × ${nx}</td>`}return `<td>${Math.floor((H-HH)/z)} × ${Math.floor((W-HW)/z)}</td>`}).join('')}</tr>`).join('');$('#pbar').textContent=`Bars: ${top} px above, ${bot} px below.`}
+console.log('lines',(()=>{const n=d=>Object.values(I.B).flatMap(b=>b[d]);const r=n('out'),c=n('in');let bad=0;for(const a of r)for(const b of c){const box=['sb','lo','ax'].includes(a.box),ch=['ch','mo'].includes(b.box);if(box!==ch)bad++}return[r.length,c.length,r.length*c.length,bad].join()})());
+}
+</script></body></html>

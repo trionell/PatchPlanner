@@ -133,8 +133,8 @@ func TestInputCableRoundTrip(t *testing.T) {
 		t.Errorf("second source into fed channel: status %d body %s, want 409", status, raw)
 	}
 
-	// A non-Source from-port already in use is rejected (stagebox port 0
-	// already feeds channel 1).
+	// A stagebox jack feeds a second channel: the desk's own routing fans out
+	// (matrix-view). Port 0 already feeds channel 1.
 	if status, raw = doJSON(t, http.MethodPost, channelsURL, map[string]any{"channel_number": 3}); status != http.StatusCreated {
 		t.Fatalf("POST third channel: status %d body %s", status, raw)
 	}
@@ -142,8 +142,8 @@ func TestInputCableRoundTrip(t *testing.T) {
 	if status, raw = doJSON(t, http.MethodPost, cablesURL, map[string]any{
 		"from_kind": "stagebox", "from_id": stagebox.ID, "from_port": 0,
 		"to_kind": "channel", "to_id": channel3.ID, "to_port": 0,
-	}); status != http.StatusConflict {
-		t.Errorf("reused non-source from-port: status %d body %s, want 409", status, raw)
+	}); status != http.StatusCreated {
+		t.Errorf("second channel on one jack: status %d body %s, want 201", status, raw)
 	}
 
 	// Out-of-bounds port index.

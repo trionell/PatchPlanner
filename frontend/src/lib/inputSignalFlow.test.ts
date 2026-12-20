@@ -146,6 +146,23 @@ describe('buildInputChannelFlow', () => {
   })
 })
 
+describe('two channels on one jack (matrix-view)', () => {
+  it('traces both through the same jack and DI to the same source', () => {
+    const cables = [
+      cable({ id: 1, to_kind: 'device', to_id: 1, to_port: 0 }),
+      cable({ id: 2, from_kind: 'device', from_id: 1, to_kind: 'stagebox', to_id: 1, to_port: 11 }),
+      cable({ id: 3, from_kind: 'stagebox', from_id: 1, from_port: 11, to_id: 1 }),
+      cable({ id: 4, from_kind: 'stagebox', from_id: 1, from_port: 11, to_id: 2 }),
+    ]
+    const context = inputContext([source({ name: 'Bass' })], [device({})], cables)
+    const [clean, dirty] = buildInputChannelFlows([channel({ id: 1, channel_number: 12 }), channel({ id: 2, channel_number: 13 })], context)
+    expect(clean.paths[0].sourceName).toBe('Bass')
+    expect(clean.paths[0].hops.map((hop) => hop.kind)).toEqual(['source', 'device', 'stagebox'])
+    expect(dirty.paths[0].hops.map((hop) => hop.label)).toEqual(clean.paths[0].hops.map((hop) => hop.label))
+    expect(dirty.hasGap).toBe(false)
+  })
+})
+
 describe('buildInputChannelFlows', () => {
   it('sorts by channel number and maps every channel', () => {
     const flows = buildInputChannelFlows(
