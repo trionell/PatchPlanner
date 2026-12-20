@@ -151,6 +151,19 @@ height, so the 18 px pitch holds. Choosing the footer selects the box. The app n
 picks a limit and never hides a jack by itself: an early mockup's `⋯ N more` was
 overruled for that. Sources, desks and the boxes for rows on no desk hide nothing.
 
+### `event/matrix/` — the matrix
+
+[patterns.md](patterns.md) §4d is how it behaves; values are in [tokens.md](tokens.md) §3 and §5.
+
+| Export | Notes |
+|---|---|
+| `MatrixView` | Builds the model for either graph and says *Nothing to patch yet* when there is none. |
+| `MatrixGrid` | The desk form: the table row, sticky heads on both axes, the squares, and the pointer and keyboard. |
+| `MatrixMarks` | `Ground`, `Squares`, `Mark` and `Legend`. Every length is a count of lines times `--s`, so a desk sets one number and a pinch changes one. |
+| `MatrixLine` | The line under the grid. `amber-500` top border while it holds a block or a Y. |
+| `MatrixQuestion` | §5's question, in the form of `CascadePrompt`: `border-amber-500/40 bg-amber-500/[0.06]`, the heading *This also changes*, a word and its entries per line, the answer `outline`. `roomy` is the phone's. |
+| `MatrixCablePicker` | One item for many cables, in a `Dialog`. |
+
 ### `event/ChainCell` — a signal chain
 
 `flex flex-wrap items-center gap-x-1.5 font-mono text-[11px] text-zinc-300`.

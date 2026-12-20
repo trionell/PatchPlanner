@@ -29,6 +29,7 @@ import { Boxes, Download, FileDown } from 'lucide-react'
 import { MobileEntityList } from '../mobile/MobileEntityList'
 import { MobileSegmented } from '../mobile/MobileSegmented'
 import { AudioPatchShell } from './AudioPatchShell'
+import { MatrixView } from './matrix/MatrixView'
 import { ZoomControl, ZOOM_MAX, ZOOM_STEP } from './graph/ZoomControl'
 import { stepZoomAdditive } from '../../lib/canvasFit'
 import type { InputFlowSelection } from './InputFlowInspector'
@@ -622,6 +623,19 @@ export function AudioInputsTab({ eventId, readOnly = false }: { eventId: number;
             onOpenRig={readOnly ? undefined : () => setDrawer('rig')}
             readOnly={readOnly}
           />
+        ) : view === 'matrix' ? (
+          audioQuery.data && (
+            <MatrixView
+              eventId={eventId}
+              graph="input"
+              data={audioQuery.data}
+              cableItems={cableItems}
+              itemLabelById={itemLabelById}
+              search={search}
+              readOnly={readOnly}
+              onOpenRig={readOnly ? undefined : () => setDrawer('rig')}
+            />
+          )
         ) : (
           <InputGraphCanvas
                 ready={audioQuery.isSuccess}

@@ -1,3 +1,5 @@
+import type { CableBatch } from '../lib/matrix'
+import type { PatchCable } from '../lib/matrixModel'
 import type { SourceMove } from '../lib/sourceOrder'
 import type { AudioPatchOutput, AudioPatchResponse, Console, DeskMapping, DeskMix, DeskModel, DeskRoute, InputCable, InputChannel, InputDevice, InputSource, MixKind, OutputCable, OutputDevice, PortChange, RowMove, Stagebox, StageMulti } from '../types'
 import { get, request } from './client'
@@ -77,6 +79,10 @@ export const updateInputDevice = (eventId: number, deviceId: number, data: Omit<
   request<InputDevice>(`/events/${eventId}/input-devices/${deviceId}${confirm ? '?confirm=1' : ''}`, { method: 'PATCH', body: JSON.stringify(data) })
 export const deleteInputDevice = (eventId: number, deviceId: number) =>
   request<void>(`/events/${eventId}/input-devices/${deviceId}`, { method: 'DELETE' })
+
+/** Many cables in one save, all or none (matrix-view). Answers with the graph's cables. */
+export const applyCableBatch = (eventId: number, graph: 'input' | 'output', batch: CableBatch) =>
+  request<PatchCable[]>(`/events/${eventId}/${graph}-cables/batch`, { method: 'POST', body: JSON.stringify(batch) })
 
 export const createInputCable = (eventId: number, data: Omit<InputCable, 'id' | 'event_id'>) =>
   request<InputCable>(`/events/${eventId}/input-cables`, { method: 'POST', body: JSON.stringify(data) })
