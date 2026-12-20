@@ -4,7 +4,7 @@ import { Plus } from 'lucide-react'
 import { createStageMulti, deleteStageMulti, updateStageMulti } from '../../api/audioPatch'
 import { useCopyNames } from '../../hooks/useCopyNames'
 import { usedPorts } from '../../lib/patchCapacity'
-import { itemLabel, parseChannels } from '../../lib/utils'
+import { itemLabel, parseChannels, parseMultiPairs } from '../../lib/utils'
 import type { InputCable, InventoryItem, OutputCable, StageMulti } from '../../types'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
@@ -20,24 +20,26 @@ interface StageMultiSectionProps {
   stageMultis: StageMulti[]
   stageboxCount: number
   audioItems: InventoryItem[]
-  cables: (InputCable | OutputCable)[]
+  inputCables: InputCable[]
+  outputCables: OutputCable[]
   readOnly?: boolean
 }
 
 /**
  * Stage multis in the Rig drawer — the other half of the retired
  * `StageboxMultiManager` (Slice 24, research.md R13). Same shape as
- * `StageboxSection`; the differences are real ones, a length in metres and one
- * channel count instead of two.
+ * `StageboxSection`; the differences are real ones, a length in metres, and
+ * channels and returns where a stagebox has inputs and outputs.
  */
-export function StageMultiSection({ eventId, stageMultis, stageboxCount, audioItems, cables, readOnly = false }: StageMultiSectionProps) {
+export function StageMultiSection({ eventId, stageMultis, stageboxCount, audioItems, inputCables, outputCables, readOnly = false }: StageMultiSectionProps) {
+  const cables = [...inputCables, ...outputCables]
   const queryClient = useQueryClient()
   const [editingId, setEditingId] = useState<number | null>(null)
   const [adding, setAdding] = useState(false)
   /* The multi, never a boolean — the count in the sentence is this multi's, and it is
      recomputed from `cables` at render so an open confirm cannot state a stale one. */
   const [pendingMulti, setPendingMulti] = useState<StageMulti | null>(null)
-  const [draft, setDraft] = useState({ name: '', inventory_item_id: '', channels: '24', connector_type: 'xlr', length_m: '', show_in_output_graph: false })
+  const [draft, setDraft] = useState({ name: '', inventory_item_id: '', channels: '24', connector_type: 'xlr', length_m: '', returns: '0' })
 
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: ['audio-patch', eventId] })
@@ -47,7 +49,7 @@ export function StageMultiSection({ eventId, stageMultis, stageboxCount, audioIt
     mutationFn: (data: Omit<StageMulti, 'id'>) => createStageMulti(eventId, data),
     onSuccess: async () => {
       setAdding(false)
-      setDraft({ name: '', inventory_item_id: '', channels: '24', connector_type: 'xlr', length_m: '', show_in_output_graph: false })
+      setDraft({ name: '', inventory_item_id: '', channels: '24', connector_type: 'xlr', length_m: '', returns: '0' })
       await invalidate()
     },
   })
@@ -102,7 +104,9 @@ export function StageMultiSection({ eventId, stageMultis, stageboxCount, audioIt
 
       {stageMultis.map((multi) => {
         const editing = editingId === multi.id && !readOnly
-        const used = usedPorts('stage_multi', multi.id, cables)
+        // Channels are the input graph's pairs and returns the output graph's, so each side counts its own cables.
+        const usedCh = usedPorts('stage_multi', multi.id, inputCables)
+        const usedRet = usedPorts('stage_multi', multi.id, outputCables)
         const item = multi.inventory_item_id ? audioItems.find((candidate) => candidate.id === multi.inventory_item_id) : undefined
         return (
           <GearCard key={multi.id}>
@@ -124,9 +128,14 @@ export function StageMultiSection({ eventId, stageMultis, stageboxCount, audioIt
             />
             <GearSpecs>
               <Spec label="ch" value={multi.channels || '—'} />
+              <Spec label="ret" value={multi.returns || '—'} />
               <Spec label="length" value={multi.length_m ? `${multi.length_m} m` : '—'} />
               <Spec label="conn" value={multi.connector_type.toUpperCase()} />
-              <Spec label="used" value={`${used} of ${multi.channels || '—'}`} tone={multi.channels > 0 && used > multi.channels ? 'warning' : undefined} />
+              <Spec
+                label="used"
+                value={multi.returns > 0 ? `${usedCh} ch · ${usedRet} ret` : `${usedCh} of ${multi.channels || '—'}`}
+                tone={usedCh > multi.channels || usedRet > multi.returns ? 'warning' : undefined}
+              />
             </GearSpecs>
 
             {editing && (
@@ -148,13 +157,14 @@ export function StageMultiSection({ eventId, stageMultis, stageboxCount, audioIt
                     value={multi.inventory_item_id ?? ''}
                     onChange={(event) => {
                       const picked = multiItems.find((candidate) => String(candidate.id) === event.target.value)
-                      const channels = picked ? parseChannels(picked.description ?? '') : null
+                      const pairs = picked ? parseMultiPairs(`${picked.name} ${picked.description ?? ''}`) : null
                       update.mutate({
                         id: multi.id,
                         data: {
                           ...multi,
                           inventory_item_id: event.target.value ? Number(event.target.value) : undefined,
-                          channels: channels ?? multi.channels,
+                          channels: pairs?.channels ?? multi.channels,
+                          returns: pairs?.returns ?? multi.returns,
                         },
                       })
                     }}
@@ -179,6 +189,18 @@ export function StageMultiSection({ eventId, stageMultis, stageboxCount, audioIt
                     }}
                   />
                 </FieldStack>
+                <FieldStack label="Returns" width="count">
+                  <Input
+                    size="sm"
+                    type="number"
+                    min={0}
+                    defaultValue={multi.returns}
+                    onBlur={(event) => {
+                      const value = Math.max(0, Math.floor(Number(event.target.value)) || 0)
+                      if (value !== multi.returns) update.mutate({ id: multi.id, data: { ...multi, returns: value } })
+                    }}
+                  />
+                </FieldStack>
                 <FieldStack label="Length m" width="count">
                   <Input
                     size="sm"
@@ -200,17 +222,6 @@ export function StageMultiSection({ eventId, stageMultis, stageboxCount, audioIt
                       </option>
                     ))}
                   </Select>
-                </FieldStack>
-                <FieldStack label="Output graph" width="short">
-                  <label className="flex items-center gap-2 text-[11px] text-zinc-400">
-                    <input
-                      type="checkbox"
-                      checked={multi.show_in_output_graph}
-                      onChange={(event) => update.mutate({ id: multi.id, data: { ...multi, show_in_output_graph: event.target.checked } })}
-                      className="h-3.5 w-3.5 accent-red-500"
-                    />
-                    {multi.show_in_output_graph ? 'shown' : 'hidden'}
-                  </label>
                 </FieldStack>
                 <FormActions>
                   <Button
@@ -239,12 +250,13 @@ export function StageMultiSection({ eventId, stageMultis, stageboxCount, audioIt
               value={draft.inventory_item_id}
               onChange={(event) => {
                 const picked = multiItems.find((candidate) => String(candidate.id) === event.target.value)
-                const channels = picked ? parseChannels(picked.description ?? '') : null
+                const pairs = picked ? parseMultiPairs(`${picked.name} ${picked.description ?? ''}`) : null
                 setDraft((d) => ({
                   ...d,
                   inventory_item_id: event.target.value,
                   name: d.name || picked?.name || '',
-                  channels: channels ? String(channels) : d.channels,
+                  channels: pairs ? String(pairs.channels) : d.channels,
+                  returns: pairs?.returns != null ? String(pairs.returns) : d.returns,
                 }))
               }}
             >
@@ -259,6 +271,9 @@ export function StageMultiSection({ eventId, stageMultis, stageboxCount, audioIt
           <FieldStack label="Channels" width="count">
             <Input size="sm" type="number" min={1} value={draft.channels} onChange={(event) => setDraft((d) => ({ ...d, channels: event.target.value }))} />
           </FieldStack>
+          <FieldStack label="Returns" width="count">
+            <Input size="sm" type="number" min={0} value={draft.returns} onChange={(event) => setDraft((d) => ({ ...d, returns: event.target.value }))} />
+          </FieldStack>
           <FieldStack label="Length m" width="count">
             <Input size="sm" type="number" min={0} step={0.5} value={draft.length_m} onChange={(event) => setDraft((d) => ({ ...d, length_m: event.target.value }))} />
           </FieldStack>
@@ -270,17 +285,6 @@ export function StageMultiSection({ eventId, stageMultis, stageboxCount, audioIt
                 </option>
               ))}
             </Select>
-          </FieldStack>
-          <FieldStack label="Output graph" width="short">
-            <label className="flex items-center gap-2 text-[11px] text-zinc-400">
-              <input
-                type="checkbox"
-                checked={draft.show_in_output_graph}
-                onChange={(event) => setDraft((d) => ({ ...d, show_in_output_graph: event.target.checked }))}
-                className="h-3.5 w-3.5 accent-red-500"
-              />
-              {draft.show_in_output_graph ? 'shown' : 'hidden'}
-            </label>
           </FieldStack>
           <FormActions>
             <Button
@@ -295,7 +299,7 @@ export function StageMultiSection({ eventId, stageMultis, stageboxCount, audioIt
                   connector_type: draft.connector_type,
                   length_m: Number(draft.length_m) || 0,
                   inventory_item_id: draft.inventory_item_id ? Number(draft.inventory_item_id) : undefined,
-                  show_in_output_graph: draft.show_in_output_graph,
+                  returns: Math.max(0, Math.floor(Number(draft.returns)) || 0),
                   // Offset past the stageboxes so a new multi doesn't open under one.
                   ...nextPosition(stageboxCount + stageMultis.length),
                 })

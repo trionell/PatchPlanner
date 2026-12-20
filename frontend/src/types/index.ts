@@ -187,8 +187,8 @@ export interface StageMulti {
   /** This same stage multi's separate canvas placement in the Input graph's Processing zone — see Stagebox's own note above. */
   input_position_x: number
   input_position_y: number
-  /** Opts this multi into the output flow graph (canvas and exported PDF); ignored (treated as shown) when it has a real output cable connected. */
-  show_in_output_graph: boolean
+  /** The loom's FOH -> stage pairs. On the output graph they are its only ports, and a multi with none is not drawn there. */
+  returns: number
 }
 
 export type MixKind = 'main' | 'subgroup' | 'monitor' | 'fx' | 'matrix' | 'dca' | 'mute'

@@ -165,6 +165,8 @@ interface JackBox {
   key: string
   name: string
   kind: BoxKind
+  /** What a line is named after, where it is not the box's own name. */
+  lineName?: string
   outs: PortLike[]
   ins: PortLike[]
   many: boolean
@@ -195,7 +197,8 @@ function jackBox(graph: FlowGraphName, marks: HiddenPort[], box: JackBox): Box {
           /* A device's jacks count only when they are one plain row of them. */
           const counted = own === undefined || isPlain(own, port.port)
           const tag = counted ? `${port.port + 1}` : own
-          const name = small && own !== undefined ? `${box.name} ${own}` : `${box.name} ${tag}`
+          const named = box.lineName ?? box.name
+          const name = small && own !== undefined ? `${named} ${own}` : `${named} ${tag}`
           return {
             many,
             name,
@@ -252,8 +255,10 @@ function deviceBox(graph: FlowGraphName, marks: HiddenPort[], device: InputDevic
 const stageboxKey = (id: number) => `stagebox:${id}`
 
 function multiBox(graph: FlowGraphName, marks: HiddenPort[], multi: StageMulti): Box {
-  const { inputs, outputs } = stageMultiPorts(multi)
-  return jackBox(graph, marks, { key: `stage_multi:${multi.id}`, name: multi.name, kind: 'multi', ins: inputs, outs: outputs, many: false, mark: { kind: 'stage_multi', id: multi.id, apart: false } })
+  const { inputs, outputs } = stageMultiPorts(multi, graph)
+  /* On the output side its lines are the loom's returns, "Loom Ret 3", under the box's own name. */
+  const lineName = graph === 'output' ? `${multi.name} Ret` : undefined
+  return jackBox(graph, marks, { key: `stage_multi:${multi.id}`, name: multi.name, lineName, kind: 'multi', ins: inputs, outs: outputs, many: false, mark: { kind: 'stage_multi', id: multi.id, apart: false } })
 }
 
 const deskName = (desk: Console) => desk.name || 'Console'
@@ -382,7 +387,7 @@ export interface OutputRig {
 
 export function buildOutputMatrix(rig: OutputRig): MatrixModel {
   const marks = rig.hiddenPorts
-  const multis = rig.stageMultis.filter((multi) => isStageMultiVisibleInOutputGraph(multi, rig.cables as OutputCable[])).map((multi) => multiBox('output', marks, multi))
+  const multis = rig.stageMultis.filter((multi) => isStageMultiVisibleInOutputGraph(multi)).map((multi) => multiBox('output', marks, multi))
   const devices = rig.devices.map((device) => deviceBox('output', marks, device))
   const stageboxes = rig.stageboxes.map((box) => {
     const { inputs, outputs } = stageboxPorts(box)

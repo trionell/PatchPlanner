@@ -14,12 +14,12 @@ const box: Stagebox = {
 }
 const multi: StageMulti = {
   id: 1, event_id: 1, name: 'Multi A', length_m: 30, channels: 24, connector_type: 'xlr',
-  show_in_output_graph: false, position_x: 0, position_y: 0, input_position_x: 0, input_position_y: 0,
+  returns: 0, position_x: 0, position_y: 0, input_position_x: 0, input_position_y: 0,
 }
 const boxes = (readOnly: boolean) =>
   render(<StageboxSection eventId={1} stageboxes={[box]} audioItems={[]} inputCables={[]} outputCables={[]} readOnly={readOnly} />)
 const multis = (readOnly: boolean) =>
-  render(<StageMultiSection eventId={1} stageMultis={[multi]} stageboxCount={0} audioItems={[]} cables={[]} readOnly={readOnly} />)
+  render(<StageMultiSection eventId={1} stageMultis={[multi]} stageboxCount={0} audioItems={[]} inputCables={[]} outputCables={[]} readOnly={readOnly} />)
 
 describe('Duplicate on stageboxes and stage multis (device-duplicate)', () => {
   it('is offered before Edit to a planner', () => {

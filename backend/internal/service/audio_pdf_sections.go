@@ -442,6 +442,10 @@ func outputDestinations(data audioGraphData) map[int64]outputEnd {
 			nextVia := via
 			if nextVia == "" {
 				nextVia = fmt.Sprintf("%s, out %d", boxName[target], cable.ToPort+1)
+				// On the output side a multi's port is one of its returns.
+				if strings.HasPrefix(target, "stage_multi:") {
+					nextVia = fmt.Sprintf("%s Ret %d", boxName[target], cable.ToPort+1)
+				}
 				if label := misleadingJackLabel(boxProfile[target], domain.SideOut, cable.ToPort); label != "" {
 					nextVia = fmt.Sprintf("%s, %s", boxName[target], label)
 				}

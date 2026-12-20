@@ -182,8 +182,9 @@ func TestOutputDestinationsNameTheFarEndAndTheRoute(t *testing.T) {
 		if end.destination != "d&b V-Series SL" {
 			t.Errorf("destination = %q, want the speaker at the far end", end.destination)
 		}
-		if !strings.Contains(end.via, "Stage multi A") {
-			t.Errorf("via = %q, want the box it leaves the desk through", end.via)
+		// The box it leaves the desk through; a multi names its return.
+		if !strings.HasPrefix(end.via, "Stage multi A Ret ") {
+			t.Errorf("via = %q, want the multi's return it leaves the desk through", end.via)
 		}
 	}
 }

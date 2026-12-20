@@ -110,9 +110,11 @@ function walkFromPort(port: PortRef, context: OutputFlowContext): FlowHop[][] {
       label:
         cable.to_kind === 'console_local'
           ? `${destName} local out ${cable.to_port + 1}`
-          : deviceIn
+          : cable.to_kind === 'stage_multi'
+            ? `${destName} Ret ${cable.to_port + 1}`
+            : deviceIn
             ? `${destName} ${deviceIn}`
-            : `${destName} ch ${cable.to_port + 1}${boxJack ? ` › ${boxJack}` : ''}`,
+              : `${destName} ch ${cable.to_port + 1}${boxJack ? ` › ${boxJack}` : ''}`,
       kind: cable.to_kind === 'stage_multi' ? 'multi' : cable.to_kind === 'device' ? 'device' : 'stagebox',
       missing: false,
       node: { kind: cable.to_kind, id: cable.to_id, port: cable.to_port },
@@ -159,7 +161,7 @@ function walkFromPort(port: PortRef, context: OutputFlowContext): FlowHop[][] {
       })
     } else if (cable.to_kind === 'stage_multi') {
       const multi = context.stageMultis.find((sm) => sm.id === cable.to_id)
-      if (multi) outPorts = stageMultiPorts(multi).outputs.filter(sameJack)
+      if (multi) outPorts = stageMultiPorts(multi, 'output').outputs.filter(sameJack)
     } else if (cable.to_kind === 'console_local') {
       const desk = context.consoles?.find((c) => c.id === cable.to_id)
       if (desk) outPorts = consoleLocalPorts(desk).outputs.filter(sameJack)

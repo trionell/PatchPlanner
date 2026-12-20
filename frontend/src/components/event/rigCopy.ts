@@ -77,7 +77,7 @@ export function duplicateStageMulti(multi: StageMulti, name: string, index: numb
     channels: multi.channels,
     connector_type: multi.connector_type,
     inventory_item_id: multi.inventory_item_id,
-    show_in_output_graph: multi.show_in_output_graph,
+    returns: multi.returns,
     position_x: at.x,
     position_y: at.y,
     input_position_x: at.x,

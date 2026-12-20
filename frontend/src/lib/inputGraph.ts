@@ -171,7 +171,7 @@ export function resolvePortRef(
   if (kind === 'stage_multi') {
     const stageMulti = context.stageMultis.find((sm) => sm.id === id)
     if (!stageMulti) return undefined
-    const { inputs, outputs } = stageMultiPorts(stageMulti)
+    const { inputs, outputs } = stageMultiPorts(stageMulti, 'input')
     const found = (direction === 'in' ? inputs : outputs).find((p) => p.port === port)
     return found ? { ...found, kind } : undefined
   }
