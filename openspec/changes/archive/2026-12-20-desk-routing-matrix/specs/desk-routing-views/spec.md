@@ -38,6 +38,40 @@ hidden lines that the box's "N hidden" shows. Recorder SHALL stay a list of trac
 - **WHEN** the Matrices table of an M32 is shown
 - **THEN** its rows are LR, M/C and the buses, with no channel rows
 
+### Requirement: The canvas draws one desk's inside
+
+Flow on Desk Routing SHALL draw only the selected desk: columns of channels, groups or buses, mains,
+matrices, outputs and the recorder in signal order; LV1 groups by feed-forward depth so edges run left
+to right. Mix → mix and mix → output edges SHALL always be drawn; channel edges only for the selection.
+Routes SHALL NOT be drawn by dragging; the inspector rail SHALL list a selection's sources and feeds
+and open the mix's table in the Matrix. The Audio Inputs and Outputs Flow canvases SHALL keep showing every desk.
+
+#### Scenario: Selecting a channel
+
+- **WHEN** a planner selects Kick on the canvas
+- **THEN** every route from Kick is drawn and the other channels' routes are not
+
+### Requirement: Phone and read-only
+
+On the phone the selected table's mixes SHALL be rows under the desk picker title, with a table picker
+and Sheet | Matrix in the bar; tapping a mix SHALL open a bottom sheet of 44 px tick rows. Matrix SHALL
+fill the screen as the audio Matrix in a hand does (patterns.md §7i), with the table picker in its top
+bar and Leave returning to the list; it SHALL also apply on any screen under 500 px high. Viewers SHALL
+see every table, the Matrix and the phone sheets with no + Mix, no Record every preamp, no control that
+changes a route, and column heads as labels.
+
+#### Scenario: A viewer on Desk Routing
+
+- **WHEN** a viewer opens Desk Routing
+- **THEN** the tables are shown with no control that changes a route
+
+#### Scenario: Routing on a phone
+
+- **WHEN** a planner on a phone opens Matrix on Groups, aims at ch 3 → Drums and presses Patch
+- **THEN** ch 3 is routed to Drums
+
+## ADDED Requirements
+
 ### Requirement: Routes are edited in the Matrix
 
 A click on a routable square SHALL route it, and a click on a route SHALL unroute it, each saved at once
@@ -74,38 +108,6 @@ time. + Mix SHALL ask the type first and take the first legal free slot.
 
 - **WHEN** a planner clicks the Bus 3 head, types Drums and saves
 - **THEN** the column reads Drums and its routes are unchanged
-
-### Requirement: The canvas draws one desk's inside
-
-Flow on Desk Routing SHALL draw only the selected desk: columns of channels, groups or buses, mains,
-matrices, outputs and the recorder in signal order; LV1 groups by feed-forward depth so edges run left
-to right. Mix → mix and mix → output edges SHALL always be drawn; channel edges only for the selection.
-Routes SHALL NOT be drawn by dragging; the inspector rail SHALL list a selection's sources and feeds
-and open the mix's table in the Matrix. The Audio Inputs and Outputs Flow canvases SHALL keep showing every desk.
-
-#### Scenario: Selecting a channel
-
-- **WHEN** a planner selects Kick on the canvas
-- **THEN** every route from Kick is drawn and the other channels' routes are not
-
-### Requirement: Phone and read-only
-
-On the phone the selected table's mixes SHALL be rows under the desk picker title, with a table picker
-and Sheet | Matrix in the bar; tapping a mix SHALL open a bottom sheet of 44 px tick rows. Matrix SHALL
-fill the screen as the audio Matrix in a hand does (patterns.md §7i), with the table picker in its top
-bar and Leave returning to the list; it SHALL also apply on any screen under 500 px high. Viewers SHALL
-see every table, the Matrix and the phone sheets with no + Mix, no Record every preamp, no control that
-changes a route, and column heads as labels.
-
-#### Scenario: A viewer on Desk Routing
-
-- **WHEN** a viewer opens Desk Routing
-- **THEN** the tables are shown with no control that changes a route
-
-#### Scenario: Routing on a phone
-
-- **WHEN** a planner on a phone opens Matrix on Groups, aims at ch 3 → Drums and presses Patch
-- **THEN** ch 3 is routed to Drums
 
 ## REMOVED Requirements
 
