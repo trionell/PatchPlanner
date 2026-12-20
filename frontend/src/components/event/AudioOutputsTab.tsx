@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Boxes, Download, FileDown, Unplug } from 'lucide-react'
+import { Boxes, Download, FileDown, Plus, Unplug } from 'lucide-react'
 import { audioExportPdfUrl } from '../../api/audio'
 import {
   createAudioOutput,
@@ -22,6 +22,7 @@ import { listEventInventoryItems } from '../../api/inventory'
 import { listOwnedItems } from '../../api/owned'
 import { useDraftState } from '../../hooks/useDraftState'
 import { useDeskModels } from '../../hooks/useDeskModels'
+import { useHandForm } from '../../hooks/useHandForm'
 import { useIsMobile } from '../../hooks/useIsMobile'
 import { useSelectedDesk } from '../../hooks/useSelectedDesk'
 import { deskLabel } from '../../lib/deskStrips'
@@ -32,7 +33,7 @@ import { usePinchZoom } from '../../hooks/usePinchZoom'
 import { fitScale } from '../../lib/canvasFit'
 import { firstMatch, focusOffset } from '../../lib/canvasFocus'
 import { originShift, planeExtent, planeOrigin } from '../../lib/canvasPlane'
-import { usePatchView } from '../../hooks/usePatchView'
+import { usePatchView, type PatchView } from '../../hooks/usePatchView'
 import { buildMobileOutputList } from '../../lib/mobileOutputList'
 import { outputPatchStatus, type SelectedDesk } from '../../lib/patchCapacity'
 import { matchesSearch } from '../../lib/patchSearch'
@@ -63,6 +64,7 @@ import { outputDeviceProfile, stageboxProfile } from '../../lib/outputGraph'
 import { itemLabel } from '../../lib/utils'
 import type { AudioPatchOutput, Console, HiddenPort, InventoryItem, OutputCable, OutputDevice, OwnedItem, StageMulti, Stagebox } from '../../types'
 import { AudioPatchShell } from './AudioPatchShell'
+import { MatrixView } from './matrix/MatrixView'
 import { OutputFlowInspector, type OutputFlowSelection } from './OutputFlowInspector'
 import { NodeShell as SharedNodeShell } from './graph/NodeShell'
 import { unwiredDevices } from '../../lib/jacks'
@@ -88,6 +90,7 @@ import { ProcessingDeviceSection } from './ProcessingDeviceSection'
 import { RigDrawer } from './RigDrawer'
 import { useInfoNote } from '../../hooks/useInfoNote'
 import { InfoPanel, InfoToggle } from '../ui/InfoNote'
+import type { PanelAction } from '../ui/MobilePanel'
 import { TrueOutputDeviceSection } from './TrueOutputDeviceSection'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -119,7 +122,7 @@ export function AudioOutputsTab({ eventId, readOnly = false }: { eventId: number
   const [outputs] = useDraftState(audioQuery.data, (data) => data.outputs, [] as AudioPatchOutput[])
   const isMobile = useIsMobile()
   const [editingOutputId, setEditingOutputId] = useState<number | 'new' | null>(null)
-  const [view, setView] = usePatchView(eventId, 'outputs')
+  const [view, setView, leaveMatrix] = usePatchView(eventId, 'outputs')
   const [search, setSearch] = useState('')
   const [rigOpen, setRigOpen] = useState(false)
   /*
@@ -255,7 +258,42 @@ export function AudioOutputsTab({ eventId, readOnly = false }: { eventId: number
     )
   }
 
-  if (isMobile) {
+  /* The phone's overflow, and the rows of the Matrix's. */
+  const overflow: PanelAction[] = [
+    ...(readOnly
+      ? []
+      : [
+          {
+            label: 'Open Rig',
+            hint: String(consoles.length + stageboxes.length + stageMultis.length + outputDevices.length),
+            icon: <Boxes className="h-4 w-4" />,
+            onClick: () => setRigOpen(true),
+          },
+        ]),
+    { label: 'Export PDF', icon: <FileDown className="h-4 w-4" />, onClick: () => window.location.assign(audioExportPdfUrl(eventId)) },
+    ...(selectedDesk ? [{ label: 'Export to console', icon: <Download className="h-4 w-4" />, onClick: () => setExportOpen(true) }] : []),
+  ]
+
+  /* A phone turned on its side may be wider than the phone branch's limit. The Matrix
+     stays in that branch both ways up, so turning it keeps what is aimed at or held. */
+  const { hand } = useHandForm()
+  const matrix = audioQuery.data && (
+    <MatrixView
+      eventId={eventId}
+      graph="output"
+      data={audioQuery.data}
+      cableItems={cableItems}
+      itemLabelById={itemLabelById}
+      search={search}
+      readOnly={readOnly}
+      onOpenRig={readOnly ? undefined : () => setRigOpen(true)}
+      title="Audio outputs"
+      actions={[...(readOnly || !selectedConsole ? [] : [{ label: 'Add output', icon: <Plus className="h-4 w-4" />, onClick: () => setEditingOutputId('new') }]), ...overflow]}
+      onBack={leaveMatrix}
+    />
+  )
+
+  if (isMobile || (hand && view === 'matrix')) {
     const listed = buildMobileOutputList(listedOutputs, { stageboxes, stageMultis, devices: outputDevices, cables: outputCables, itemLabelById })
     const deskOptions = [
       ...deskEntries.map((entry) => ({ id: entry.desk.id, label: deskLabel(entry.desk, modelOf(entry.desk)), hint: String(outputs.filter((output) => output.console_id === entry.desk.id).length) })),
@@ -288,6 +326,7 @@ export function AudioOutputsTab({ eventId, readOnly = false }: { eventId: number
       {/* A column, because it is a flex item of the shell's column and the panel
           inside it fills what this gives it (Wave 6c). */}
       <div className="flex min-h-0 flex-1 flex-col print:hidden">
+        {view === 'matrix' ? matrix : (
         <MobileEntityList
           title={
             deskOptions.length > 1 ? (
@@ -317,20 +356,7 @@ export function AudioOutputsTab({ eventId, readOnly = false }: { eventId: number
           /* The rig, in the hand (audit.md M5) — `ui/Drawer` has had a phone form since
              6a and this branch simply returned before reaching it. The export is the audio
              PDF, as on desktop: this tab has no print sheet since Slice 40 (§7h). */
-          overflow={[
-            ...(readOnly
-              ? []
-              : [
-                  {
-                    label: 'Open Rig',
-                    hint: String(consoles.length + stageboxes.length + stageMultis.length + outputDevices.length),
-                    icon: <Boxes className="h-4 w-4" />,
-                    onClick: () => setRigOpen(true),
-                  },
-                ]),
-            { label: 'Export PDF', icon: <FileDown className="h-4 w-4" />, onClick: () => window.location.assign(audioExportPdfUrl(eventId)) },
-            ...(selectedDesk ? [{ label: 'Export to console', icon: <Download className="h-4 w-4" />, onClick: () => setExportOpen(true) }] : []),
-          ]}
+          overflow={overflow}
           /* Two views, one frame — identical to Audio Inputs by decision, not by
              coincidence: a phone branch built at one call site and copied to the second
              is how the two canvases drifted the first time (Slice 36 R10). */
@@ -342,8 +368,10 @@ export function AudioOutputsTab({ eventId, readOnly = false }: { eventId: number
                 options={[
                   { value: 'sheet', label: 'Sheet' },
                   { value: 'flow', label: 'Flow' },
+                  { value: 'matrix', label: 'Matrix' },
                 ]}
-                value={view}
+                // Typed wide: in this branch the matrix is not showing, which is not a limit on what can be chosen.
+                value={view as PatchView}
               />
               {view === 'flow' && (
                 <ZoomControl
@@ -399,8 +427,11 @@ export function AudioOutputsTab({ eventId, readOnly = false }: { eventId: number
                   The same sentence Audio Inputs shows, and the same note id: it is one
                   fact about one canvas, so reading it on one tab reads it on both. */}
               <InfoPanel className="flex-none border-b border-zinc-800/60 bg-zinc-950/35 px-3 py-2.5" note={patchingIsADeskJob}>
-                <span className="font-medium text-zinc-300">Patching is a desk job</span> — open this event on a
-                computer. Tap any box to read or edit what it is.
+                <span className="font-medium text-zinc-300">Dragging cables is a desk job</span>
+                {/* A viewer patches nowhere, so Matrix is offered to read, not to patch in. */}
+                {readOnly ? ' — read every route in ' : ' — patch in '}
+                <button type="button" className="-my-3 py-3 font-medium text-amber-400" onClick={() => setView('matrix')}>Matrix</button>
+                {readOnly ? '. Tap any box to read what it is.' : ' instead. Tap any box to read or edit what it is.'}
               </InfoPanel>
               <OutputGraphCanvas
                 ready={audioQuery.isSuccess}
@@ -426,6 +457,7 @@ export function AudioOutputsTab({ eventId, readOnly = false }: { eventId: number
             </div>
           ) : undefined}
         </MobileEntityList>
+        )}
         {editingOutputId != null && (
           <MobileOutputEditSheet
             eventId={eventId}
@@ -582,6 +614,8 @@ export function AudioOutputsTab({ eventId, readOnly = false }: { eventId: number
             onOpenRig={readOnly ? undefined : () => setRigOpen(true)}
             readOnly={readOnly}
           />
+        ) : view === 'matrix' ? (
+          matrix
         ) : (
           <OutputGraphCanvas
                 ready={audioQuery.isSuccess}

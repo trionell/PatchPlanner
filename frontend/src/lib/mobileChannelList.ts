@@ -121,8 +121,12 @@ export function computeRoutingSave(channelId: number, cables: InputCable[], desi
         cablesToDelete.push(currentToChannel.id)
         // Moving off a jack orphans whatever fed *that* jack (a physical
         // unplug) — remove it too, or the vacated jack keeps showing a
-        // source that's no longer actually feeding anything.
-        if (isJackPanel(currentToChannel.from_kind)) {
+        // source that's no longer actually feeding anything. Unless another
+        // channel listens to the jack too (matrix-view): then the plug is its.
+        const shared = cables.some(
+          (c) => c.id !== currentToChannel.id && c.from_kind === currentToChannel.from_kind && c.from_id === currentToChannel.from_id && c.from_port === currentToChannel.from_port,
+        )
+        if (!shared && isJackPanel(currentToChannel.from_kind)) {
           const oldFeed = cables.find((c) => c.to_kind === currentToChannel.from_kind && c.to_id === currentToChannel.from_id && c.to_port === currentToChannel.from_port)
           if (oldFeed) cablesToDelete.push(oldFeed.id)
         }
@@ -149,4 +153,23 @@ export function computeRoutingSave(channelId: number, cables: InputCable[], desi
   }
 
   return { cablesToDelete, cablesToCreate }
+}
+
+/**
+ * The other channels a save would give a new source, because they listen to the jack
+ * whose plug it changes (matrix-view: one jack may feed several). A first plug into an
+ * empty jack changes nobody, so it is not counted (patterns.md §5).
+ */
+export function sharedListeners(channelId: number, cables: InputCable[], desired: ChannelRouting): number[] {
+  const panel = desired.panel
+  if (!panel || desired.port == null || desired.sourceId == null) return []
+  const plug = cables.find((c) => c.to_kind === panel.kind && c.to_id === panel.id && c.to_port === desired.port)
+  if (!plug || (plug.from_kind === 'source' && plug.from_id === desired.sourceId)) return []
+  return [
+    ...new Set(
+      cables
+        .filter((c) => c.to_kind === 'channel' && c.to_id !== channelId && c.from_kind === panel.kind && c.from_id === panel.id && c.from_port === desired.port)
+        .map((c) => c.to_id),
+    ),
+  ]
 }

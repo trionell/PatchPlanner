@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Console, InputCable, InputChannel, InputSource, OutputCable } from '../types'
-import { buildMobileChannelList, computeRoutingSave, resolveChannelRouting } from './mobileChannelList'
+import { buildMobileChannelList, computeRoutingSave, resolveChannelRouting, sharedListeners } from './mobileChannelList'
 import { buildMobileOutputList, computeOutputRoutingSave, resolveOutputRouting } from './mobileOutputList'
 
 function inputCable(overrides: Partial<InputCable>): InputCable {
@@ -37,6 +37,16 @@ describe('resolveChannelRouting', () => {
 })
 
 describe('computeRoutingSave', () => {
+  it('leaves the plug in a jack another channel listens to as well', () => {
+    const cables = [
+      inputCable({ id: 1, from_kind: 'source', from_id: 9, to_kind: 'stagebox', to_id: 5, to_port: 6 }),
+      inputCable({ id: 2, from_kind: 'stagebox', from_id: 5, from_port: 6, to_kind: 'channel', to_id: 1, to_port: 0 }),
+      inputCable({ id: 3, from_kind: 'stagebox', from_id: 5, from_port: 6, to_kind: 'channel', to_id: 2, to_port: 0 }),
+    ]
+    expect(computeRoutingSave(1, cables, { panel: { kind: 'stagebox', id: 5 }, port: 7 }).cablesToDelete).toEqual([2])
+    expect(computeRoutingSave(1, cables.slice(0, 2), { panel: { kind: 'stagebox', id: 5 }, port: 7 }).cablesToDelete).toEqual([2, 1])
+  })
+
   it('is a no-op when the desired routing already matches', () => {
     const cables = [
       inputCable({ id: 1, from_kind: 'source', from_id: 9, to_kind: 'stagebox', to_id: 5, to_port: 6 }),
@@ -174,5 +184,23 @@ describe('buildMobileChannelList · desk jacks (D9)', () => {
 
   it('names a local jack the same way', () => {
     expect(list('console_local', 4).routingLabel).toBe('FOH local in 5')
+  })
+})
+
+describe('sharedListeners', () => {
+  const jack = { kind: 'stagebox' as const, id: 5 }
+  const cable = (id: number, from_kind: string, from_id: number, from_port: number, to_kind: string, to_id: number, to_port = 0) =>
+    ({ id, event_id: 1, from_kind, from_id, from_port, to_kind, to_id, to_port }) as InputCable
+  const shared = [cable(1, 'source', 9, 0, 'stagebox', 5, 6), cable(2, 'stagebox', 5, 6, 'channel', 1), cable(3, 'stagebox', 5, 6, 'channel', 2)]
+
+  it('names the other channel when a new source replaces the shared plug', () => {
+    expect(sharedListeners(2, shared, { panel: jack, port: 6, sourceId: 4 })).toEqual([1])
+  })
+  it('asks nobody when the source stays, or the jack was empty', () => {
+    expect(sharedListeners(2, shared, { panel: jack, port: 6, sourceId: 9 })).toEqual([])
+    expect(sharedListeners(2, shared.slice(1), { panel: jack, port: 6, sourceId: 4 })).toEqual([])
+  })
+  it('names the channels on a jack this one moves onto', () => {
+    expect(sharedListeners(7, shared, { panel: jack, port: 6, sourceId: 4 })).toEqual([1, 2])
   })
 })

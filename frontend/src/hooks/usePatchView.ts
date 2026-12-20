@@ -1,13 +1,15 @@
 import { useCallback, useState } from 'react'
 
-export type PatchView = 'sheet' | 'flow'
+export type PatchView = 'sheet' | 'flow' | 'matrix'
 export type PatchTab = 'inputs' | 'outputs'
 
 const storageKey = (eventId: number, tab: PatchTab | 'routing') => `patchplanner.patchView.${eventId}.${tab}`
 
 function read(eventId: number, tab: PatchTab | 'routing'): PatchView {
   try {
-    return window.localStorage.getItem(storageKey(eventId, tab)) === 'flow' ? 'flow' : 'sheet'
+    const stored = window.localStorage.getItem(storageKey(eventId, tab))
+    // Desk Routing has a grid of its own and no Matrix.
+    return stored === 'flow' || (stored === 'matrix' && tab !== 'routing') ? stored : 'sheet'
   } catch {
     // Private-mode Safari throws on access; the default is not worth a crash.
     return 'sheet'
@@ -21,13 +23,17 @@ function read(eventId: number, tab: PatchTab | 'routing'): PatchView {
  * the event, so it needs neither a migration nor a round trip
  * (research.md R12). The search term and the selection are *not* persisted —
  * a stale filter on return would read as data loss.
+ *
+ * The third value leaves the Matrix, which fills a phone's screen, for the view before it.
  */
-export function usePatchView(eventId: number, tab: PatchTab | 'routing'): [PatchView, (view: PatchView) => void] {
+export function usePatchView(eventId: number, tab: PatchTab | 'routing'): [PatchView, (view: PatchView) => void, () => void] {
   const [view, setViewState] = useState<PatchView>(() => read(eventId, tab))
+  const [other, setOther] = useState<PatchView>(view === 'matrix' ? 'sheet' : view)
 
   const setView = useCallback(
     (next: PatchView) => {
       setViewState(next)
+      if (next !== 'matrix') setOther(next)
       try {
         window.localStorage.setItem(storageKey(eventId, tab), next)
       } catch {
@@ -37,5 +43,5 @@ export function usePatchView(eventId: number, tab: PatchTab | 'routing'): [Patch
     [eventId, tab],
   )
 
-  return [view, setView]
+  return [view, setView, () => setView(other)]
 }

@@ -7,7 +7,7 @@ import { deskModelOf } from '../../hooks/useDeskModels'
 import { channelLane, LIST_CHANGED, moveQuestion } from '../../lib/cascade'
 import { deskLabel, poolOf, stripLabel, stripWidth } from '../../lib/deskStrips'
 import { auxJackCount, localJackCount } from '../../lib/inputGraph'
-import { computeRoutingSave, resolveChannelRouting, type ChannelRouting, type JackPanel, type JackPanelKind } from '../../lib/mobileChannelList'
+import { computeRoutingSave, resolveChannelRouting, sharedListeners, type ChannelRouting, type JackPanel, type JackPanelKind } from '../../lib/mobileChannelList'
 import { toOptionalNumber } from '../../lib/utils'
 import type { Console, DeskModel, InputCable, InputChannel, InputSource, Stagebox, StripPool, StripRefusal } from '../../types'
 import { CascadePrompt } from '../event/CascadePrompt'
@@ -19,6 +19,7 @@ import { Select } from '../ui/Select'
 import { Sheet } from '../ui/Sheet'
 import { NumberInput } from './NumberInput'
 import { useScrollIntoView } from '../../hooks/useScrollIntoView'
+import { MatrixQuestion } from '../event/matrix/MatrixQuestion'
 
 /**
  * On-site edit form for one audio input channel — name, color, notes, and
@@ -110,8 +111,32 @@ export function MobileChannelEditSheet({
   })()
   const jackPrefix = panel?.kind === 'console_local' ? 'Local' : panel?.kind === 'console_aux' ? 'Aux' : 'In'
   const panelValue = panel ? `${panel.kind}:${panel.id}` : ''
+  /* A jack that already feeds another channel says which, since a source picked here reaches it too. Under the field, since a short select would cut it. */
+  const feeding = (jack: number) => {
+    if (!panel) return ''
+    const numbers = cables
+      .filter((c) => c.to_kind === 'channel' && c.to_id !== channel?.id && c.from_kind === panel.kind && c.from_id === panel.id && c.from_port === jack)
+      .map((c) => channels.find((candidate) => candidate.id === c.to_id)?.channel_number)
+      .filter((n): n is number => n != null)
+    return numbers.length > 0 ? `${jackPrefix} ${jack + 1} also feeds ch ${numbers.join(', ')}.` : ''
+  }
 
-  const noticeRef = useScrollIntoView(asking && question != null)
+  /* Other channels on the same jack hear whatever is plugged into it (matrix-view). */
+  const sharing = (() => {
+    if (!channel && !panel) return []
+    const sourceName = (id: number | undefined) => sources.find((s) => s.id === id)?.name || 'its source'
+    const plug = panel ? cables.find((c) => c.to_kind === panel.kind && c.to_id === panel.id && c.to_port === port) : undefined
+    return sharedListeners(channel?.id ?? -1, cables, { panel, port, sourceId }).map((id) => {
+      const other = channels.find((candidate) => candidate.id === id)
+      const label = other ? `ch ${other.channel_number}${other.channel_name ? ` ${other.channel_name}` : ''}` : 'another channel'
+      // A DI between source and jack is followed back to the source, which is what the channel hears.
+      const heard = plug?.from_kind === 'source' ? plug : cables.find((c) => c.from_kind === 'source' && c.to_kind === plug?.from_kind && c.to_id === plug?.from_id)
+      return `${label} gets ${sourceName(sourceId)} instead of ${heard ? sourceName(heard.from_id) : 'what it has now'}`
+    })
+  })()
+  const asks = question != null || sharing.length > 0
+
+  const noticeRef = useScrollIntoView(asking && asks)
 
   async function handleSave(accepted = false) {
     setError(null)
@@ -120,7 +145,7 @@ export function MobileChannelEditSheet({
       setError('Pick the desk this channel is on.')
       return
     }
-    if (question && !accepted) {
+    if (asks && !accepted) {
       setAsking(true)
       return
     }
@@ -211,7 +236,7 @@ export function MobileChannelEditSheet({
         )
       }
     >
-      {error && !(asking && question && !stale) && (
+      {error && !(asking && asks && !stale) && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-red-800 bg-red-950/50 px-3 py-2 text-sm text-red-300">
           {error}
           {fix && (
@@ -232,9 +257,24 @@ export function MobileChannelEditSheet({
           )}
         </div>
       )}
-      {asking && question && (
-        <div ref={noticeRef}>
-          <CascadePrompt question={question} roomy pending={saving} onAccept={() => void handleSave(true)} onBack={() => setAsking(false)} />
+      {asking && asks && (
+        <div ref={noticeRef} className="flex flex-col gap-2">
+          {/* One question even when both apply (patterns.md §5): the shared jack's lines ride above the cascade's answer. */}
+          {question ? (
+            <>
+              {sharing.length > 0 && <SharedNote lines={sharing} />}
+              <CascadePrompt question={question} roomy pending={saving} onAccept={() => void handleSave(true)} onBack={() => setAsking(false)} />
+            </>
+          ) : (
+            <MatrixQuestion
+              question={{ verb: 'Save channel', effects: { what: 'channel', removed: [], moved: [], changed: sharing, items: [], gone: [] } }}
+              itemLabel={() => ''}
+              roomy
+              pending={saving}
+              onAccept={() => void handleSave(true)}
+              onBack={() => setAsking(false)}
+            />
+          )}
         </div>
       )}
       {/* Inert rather than absent: the values are the point of opening it. */}
@@ -281,6 +321,7 @@ export function MobileChannelEditSheet({
             value={panelValue}
             onChange={(e) => {
               const [kind, id] = e.target.value.split(':')
+              setAsking(false)
               setPanel(kind ? { kind: kind as JackPanelKind, id: Number(id) } : undefined)
               setPort(undefined)
             }}
@@ -307,7 +348,7 @@ export function MobileChannelEditSheet({
           </Select>
         </FieldStack>
         <FieldStack label="Jack" width="short">
-          <Select value={port ?? ''} onChange={(e) => setPort(toOptionalNumber(e.target.value))} disabled={jackCount === 0}>
+          <Select value={port ?? ''} onChange={(e) => { setAsking(false); setPort(toOptionalNumber(e.target.value)) }} disabled={jackCount === 0}>
             <option value="">—</option>
             {Array.from({ length: jackCount }, (_, i) => (
               <option key={i} value={i}>{jackPrefix} {i + 1}</option>
@@ -315,8 +356,9 @@ export function MobileChannelEditSheet({
           </Select>
         </FieldStack>
       </div>
+      {port != null && feeding(port) && <p className="-mt-2 text-xs text-zinc-400">{feeding(port)}</p>}
       <FieldStack label="Source" width="full">
-        <Select value={sourceId ?? ''} onChange={(e) => setSourceId(toOptionalNumber(e.target.value))}>
+        <Select value={sourceId ?? ''} onChange={(e) => { setAsking(false); setSourceId(toOptionalNumber(e.target.value)) }}>
           <option value="">— none —</option>
           {sources.map((s) => (
             <option key={s.id} value={s.id}>{s.name}</option>
@@ -328,5 +370,19 @@ export function MobileChannelEditSheet({
       </FieldStack>
       </fieldset>
     </Sheet>
+  )
+}
+
+/** The shared jack's lines when the number also moves, so the cascade's one answer covers both. */
+function SharedNote({ lines }: { lines: string[] }) {
+  return (
+    <div className="rounded-md border border-amber-500/40 bg-amber-500/[0.06] px-2.5 py-2 text-sm text-zinc-300">
+      <strong className="font-semibold text-amber-100">This also changes</strong>
+      {lines.map((line) => (
+        <p key={line}>
+          <span className="font-medium text-amber-300">Changed</span> {line}
+        </p>
+      ))}
+    </div>
   )
 }

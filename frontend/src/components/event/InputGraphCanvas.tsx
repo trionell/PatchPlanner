@@ -25,6 +25,7 @@ import {
   localJackCount,
   derivedPortColor,
   derivedSourceColor,
+  feedsSeveral,
   devicePorts,
   isCablelessEdge,
   isPortConnected,
@@ -916,7 +917,9 @@ export function InputGraphCanvas({
     // A Source's port is a physical origin, not a physical jack that can
     // carry only one run — clicking it always starts (or completes) a
     // connection, even if it already carries a cable (fan-out). Every
-    // other kind shows the existing cable's info on a plain click instead.
+    // other kind shows the existing cable's info on a plain click instead, but
+    // for the desk's side of a jack, which may feed several channels: those
+    // routes are read and taken out at the channel.
     // A Y with R not landed is taken up again from its stereo jack — a one-jack
     // source's too, though a source otherwise fans out.
     const half = readOnly ? undefined : halfLandedY(port, cables, gesture.isPair(port))
@@ -929,7 +932,7 @@ export function InputGraphCanvas({
       return
     }
     // A stereo jack is both of its ports: either carrying a cable makes it taken.
-    const taken = port.kind === 'source' ? undefined : jackPortsOf(port).map((p) => cableAtPort(port.kind, port.id, p, port.direction, cables)).find(Boolean)
+    const taken = port.kind === 'source' || (feedsSeveral(port) && !readOnly) ? undefined : jackPortsOf(port).map((p) => cableAtPort(port.kind, port.id, p, port.direction, cables)).find(Boolean)
     if (taken) {
       if (gesture.open) {
         setError(`${port.jack?.label ?? port.label} already has a cable. A jack takes one.`)
@@ -951,7 +954,7 @@ export function InputGraphCanvas({
     // Not stopped, and not handled: the press belongs to the pan.
     if (!spatial) return
     event.stopPropagation()
-    if (port.kind !== 'source' && jackPortsOf(port).some((p) => isPortConnected(port.kind, port.id, p, port.direction, cables))) {
+    if (!feedsSeveral(port) && jackPortsOf(port).some((p) => isPortConnected(port.kind, port.id, p, port.direction, cables))) {
       handlePortClick(port)
       return
     }
@@ -981,7 +984,7 @@ export function InputGraphCanvas({
       const target = findPortAtPoint(upEvent.clientX, upEvent.clientY)
       if (!target || target.direction === port.direction) return
       if (target.kind === port.kind && target.id === port.id && target.port === port.port) return
-      if (target.kind !== 'source' && jackPortsOf(target).some((p) => isPortConnected(target.kind, target.id, p, target.direction, cables))) {
+      if (!feedsSeveral(target) && jackPortsOf(target).some((p) => isPortConnected(target.kind, target.id, p, target.direction, cables))) {
         setError(`${target.jack?.label ?? target.label} is already connected — disconnect it first.`)
         return
       }
