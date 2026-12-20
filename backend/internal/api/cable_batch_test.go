@@ -301,3 +301,20 @@ func TestSharedJackCableIsBilledOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestCableBatchRefusesOneCableTwice(t *testing.T) {
+	rig := seedMatrixRig(t)
+	one := post[domain.InputCable](t, rig.base+"/input-cables", rig.route(0, 0))
+	seen := rig.cables(t)
+	for name, body := range map[string]map[string]any{
+		"set twice":    {"seen": seen, "set": []any{one, one}},
+		"remove twice": {"seen": seen, "remove": []any{one.ID, one.ID}},
+	} {
+		if status, raw := rig.batch(t, body); status != http.StatusBadRequest {
+			t.Errorf("%s: %d %s, want 400", name, status, raw)
+		}
+	}
+	if got := rig.routes(t); got != "0>0" {
+		t.Errorf("a refused batch wrote: %s", got)
+	}
+}

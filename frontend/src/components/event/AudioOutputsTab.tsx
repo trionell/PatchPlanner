@@ -427,9 +427,11 @@ export function AudioOutputsTab({ eventId, readOnly = false }: { eventId: number
                   The same sentence Audio Inputs shows, and the same note id: it is one
                   fact about one canvas, so reading it on one tab reads it on both. */}
               <InfoPanel className="flex-none border-b border-zinc-800/60 bg-zinc-950/35 px-3 py-2.5" note={patchingIsADeskJob}>
-                <span className="font-medium text-zinc-300">Dragging cables is a desk job</span> — patch in{' '}
-                <button type="button" className="-my-3 py-3 font-medium text-amber-400" onClick={() => setView('matrix')}>Matrix</button> instead. Tap any box to
-                read or edit what it is.
+                <span className="font-medium text-zinc-300">Dragging cables is a desk job</span>
+                {/* A viewer patches nowhere, so Matrix is offered to read, not to patch in. */}
+                {readOnly ? ' — read every route in ' : ' — patch in '}
+                <button type="button" className="-my-3 py-3 font-medium text-amber-400" onClick={() => setView('matrix')}>Matrix</button>
+                {readOnly ? '. Tap any box to read what it is.' : ' instead. Tap any box to read or edit what it is.'}
               </InfoPanel>
               <OutputGraphCanvas
                 ready={audioQuery.isSuccess}

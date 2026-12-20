@@ -45,6 +45,6 @@
 
 - [x] 7.1 Gates, and golangci-lint from the scratchpad
 - [x] 7.2 Browser walk on a copy of the database: desk, phone by touch emulation, viewer, both tabs
-- [ ] 7.3 Independent review; fix what it finds
-- [ ] 7.4 Record the change in `ROADMAP.md`
+- [x] 7.3 Independent review; fix what it finds
+- [x] 7.4 Record the change in `ROADMAP.md`
 - [ ] 7.5 Field test on a real phone (the user)
