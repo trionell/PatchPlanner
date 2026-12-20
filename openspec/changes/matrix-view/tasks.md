@@ -47,4 +47,4 @@
 - [x] 7.2 Browser walk on a copy of the database: desk, phone by touch emulation, viewer, both tabs
 - [x] 7.3 Independent review; fix what it finds
 - [x] 7.4 Record the change in `ROADMAP.md`
-- [ ] 7.5 Field test on a real phone (the user)
+- [x] 7.5 Field test on a real phone (the user)
