@@ -37,6 +37,16 @@ describe('resolveChannelRouting', () => {
 })
 
 describe('computeRoutingSave', () => {
+  it('leaves the plug in a jack another channel listens to as well', () => {
+    const cables = [
+      inputCable({ id: 1, from_kind: 'source', from_id: 9, to_kind: 'stagebox', to_id: 5, to_port: 6 }),
+      inputCable({ id: 2, from_kind: 'stagebox', from_id: 5, from_port: 6, to_kind: 'channel', to_id: 1, to_port: 0 }),
+      inputCable({ id: 3, from_kind: 'stagebox', from_id: 5, from_port: 6, to_kind: 'channel', to_id: 2, to_port: 0 }),
+    ]
+    expect(computeRoutingSave(1, cables, { panel: { kind: 'stagebox', id: 5 }, port: 7 }).cablesToDelete).toEqual([2])
+    expect(computeRoutingSave(1, cables.slice(0, 2), { panel: { kind: 'stagebox', id: 5 }, port: 7 }).cablesToDelete).toEqual([2, 1])
+  })
+
   it('is a no-op when the desired routing already matches', () => {
     const cables = [
       inputCable({ id: 1, from_kind: 'source', from_id: 9, to_kind: 'stagebox', to_id: 5, to_port: 6 }),

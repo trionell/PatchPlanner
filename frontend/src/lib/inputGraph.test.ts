@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Console, InputCable, InputChannel, InputDevice, InputSource, StageMulti, Stagebox } from '../types'
-import { auxJackCount, consoleAuxPorts, consoleLocalPorts, derivedPortColor, derivedSourceColor, isCablelessEdge, nodeKindLabel, portsConnectable, resolvePortRef, type PortRef } from './inputGraph'
+import { auxJackCount, consoleAuxPorts, consoleLocalPorts, derivedPortColor, derivedSourceColor, isCablelessEdge, nodeKindLabel, portsConnectable, resolvePortRef, type PortRef, feedsSeveral } from './inputGraph'
 
 const stageboxes: Stagebox[] = [
   { id: 1, event_id: 1, name: 'SB Stage L', model: '', input_count: 16, output_count: 8, connection_type: 'analog', position_x: 0, position_y: 0, input_position_x: 0, input_position_y: 0 },
@@ -242,5 +242,16 @@ describe('aux sockets (D9)', () => {
     expect(auxJackCount(core, [cable({ to_kind: 'console_aux', to_id: 3, to_port: 1 })])).toBe(2)
     // Local jack cables never size the aux node.
     expect(auxJackCount(core, [cable({ to_kind: 'console_local', to_id: 3, to_port: 9 })])).toBe(0)
+  })
+})
+
+describe('feedsSeveral', () => {
+  it('holds for sources and the desk side of a jack, never for a plug or another box', () => {
+    for (const kind of ['stagebox', 'console_local', 'console_aux'] as const) {
+      expect(feedsSeveral({ kind, direction: 'out' })).toBe(true)
+      expect(feedsSeveral({ kind, direction: 'in' })).toBe(false)
+    }
+    expect(feedsSeveral({ kind: 'source', direction: 'out' })).toBe(true)
+    for (const kind of ['stage_multi', 'device', 'device_link'] as const) expect(feedsSeveral({ kind, direction: 'out' })).toBe(false)
   })
 })

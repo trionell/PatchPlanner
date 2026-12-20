@@ -121,8 +121,12 @@ export function computeRoutingSave(channelId: number, cables: InputCable[], desi
         cablesToDelete.push(currentToChannel.id)
         // Moving off a jack orphans whatever fed *that* jack (a physical
         // unplug) — remove it too, or the vacated jack keeps showing a
-        // source that's no longer actually feeding anything.
-        if (isJackPanel(currentToChannel.from_kind)) {
+        // source that's no longer actually feeding anything. Unless another
+        // channel listens to the jack too (matrix-view): then the plug is its.
+        const shared = cables.some(
+          (c) => c.id !== currentToChannel.id && c.from_kind === currentToChannel.from_kind && c.from_id === currentToChannel.from_id && c.from_port === currentToChannel.from_port,
+        )
+        if (!shared && isJackPanel(currentToChannel.from_kind)) {
           const oldFeed = cables.find((c) => c.to_kind === currentToChannel.from_kind && c.to_id === currentToChannel.from_id && c.to_port === currentToChannel.from_port)
           if (oldFeed) cablesToDelete.push(oldFeed.id)
         }
