@@ -133,7 +133,8 @@ export function rangeName(patch: Patch, ids: string[]): string {
       if (lines.length < 3 && lines[0].count === undefined) return lines.map((line) => line.name).join(', ')
       if (box.kind === 'sources') return plural(lines.length, 'source')
       if (box.kind === 'mixer') return plural(lines.length, 'output')
-      if (lines.some((line) => line.count === undefined)) return `${box.name}, ${plural(lines.length, box.kind === 'desk' ? 'channel' : 'jack')}`
+      if (box.kind === 'mixes') return `${box.name}, ${lines.length} mix${lines.length === 1 ? '' : 'es'}`
+      if (lines.some((line) => line.count === undefined)) return `${box.name}, ${plural(lines.length, box.kind === 'desk' || box.kind === 'strips' ? 'channel' : 'jack')}`
       const runs: [number, number][] = []
       for (const line of lines) {
         const count = line.count as number
@@ -217,6 +218,8 @@ const NEUTRAL = '#a1a1aa'
  * when it reaches none, which is drawn hollow; neutral where channels disagree.
  */
 export function pointColor(patch: Patch, point: Pick<Point, 'from' | 'to'>): string | undefined {
+  // A route is the tape of what it carries: the channel, or the mix that feeds.
+  if (patch.model.graph === 'routing') return lineOf(patch, point.from).color || AMBER
   if (patch.model.graph === 'output') {
     const origin = originOf(patch, lineOf(patch, point.from))
     return origin && (origin.color || AMBER)
@@ -245,7 +248,10 @@ export function feedNames(patch: Patch, from: string): string[] {
 
 /** Why two lines can never be joined, in Flow's words. */
 export function refusal(patch: Patch, from: Line, to: Line): string | undefined {
-  const rule = joinRefusal(patch.model.graph, { kind: from.kind, direction: 'out', label: from.name }, { kind: to.kind, direction: 'in', label: to.name })
+  const { graph, refuse } = patch.model
+  if (refuse) return refuse(from, to)
+  if (graph === 'routing') return undefined
+  const rule = joinRefusal(graph, { kind: from.kind, direction: 'out', label: from.name }, { kind: to.kind, direction: 'in', label: to.name })
   if (rule) return rule
   if (from.shape === 'mono' && to.shape === 'jack') {
     return `${from.name} is mono and ${to.name} is a stereo jack. A stereo jack takes a stereo cable from a stereo jack or a desk's stereo output; to feed it from mono, put a device between them.`
@@ -265,7 +271,10 @@ function inTheWay(patch: Patch, landing: Pick<Point, 'from' | 'to'>[], moving: R
   const groups = new Set<string>()
   for (const point of patch.points) {
     if (moving.has(point.id)) continue
-    if (landing.some((leg) => point.to === leg.to || (point.from === leg.from && !lineOf(patch, point.from).many))) groups.add(point.group)
+    const into = lineOf(patch, point.to)
+    /* A mix takes many sources, so only the same route stands in its way; landing there merges. */
+    const taken = (leg: Pick<Point, 'from' | 'to'>) => point.to === leg.to && (!into.gathers || point.from === leg.from)
+    if (landing.some((leg) => taken(leg) || (point.from === leg.from && !lineOf(patch, point.from).many))) groups.add(point.group)
   }
   return [...groups]
 }
@@ -325,7 +334,8 @@ export function sideEffects(before: Patch, after: Patch, acted: ReadonlySet<stri
   const added = after.points.filter((point) => !had.has(point.id))
   const gone = before.points.filter((point) => !next.has(point.id))
 
-  const unasked = gone.filter((point) => !acted.has(point.id) && !added.some((other) => other.from === point.from && other.to === point.to))
+  /* A square still joined after, by whichever point, is not news: a route moved onto its twin merges. */
+  const unasked = gone.filter((point) => !acted.has(point.id) && !after.points.some((other) => other.from === point.from && other.to === point.to))
   const removed = [...new Set(unasked.map((point) => point.group))].map((group) => cableName(before, unasked.filter((point) => point.group === group)))
 
   const items = new Map<number, number>()

@@ -140,14 +140,12 @@ that wrap, confirm at `ml-auto`, delete kept apart from confirm.
   lists the differences in a `Note`, and *Reset to catalog* asks through
   `ConfirmDialog` first. An edit that would strand cables names them and asks before
   removing them.
-- **A grid edits one column at a time, the way a row opens** (Slice 48, C3). Where the
-  rows are sources and the columns are destinations — Desk Routing's tables — clicking a
-  column head opens it: its fields sit above the grid as a `GearForm`, its cells become
-  controls, and Save writes the fields and the routes together. One column at a time. A
-  membership is a **square**, never a circle (P5: a circle is a port). A cell the container
-  can never hold is **hatched with no control** — neither absent, which would misalign the
-  grid, nor disabled, which would read as *not yet*. Where a column takes **one** mark
-  there is nothing to open: a click on a square is the whole change and is saved at once (§4d).
+- **A grid of sources and destinations is the matrix** (§4d). Desk Routing's tables were
+  edited a column at a time behind a Save (Slice 48, C3) until desk-routing-matrix made them
+  the Matrix: a square is saved when it is clicked, and a column head opens only the mix's
+  fields. A membership is a **square**, never a circle (P5: a circle is a port). A cell the
+  container can never hold is **hatched with no control** — neither absent, which would
+  misalign the grid, nor disabled, which would read as *not yet*.
 - **A row that leaves the list says where it went** (Slice 47, B7). When saving moves
   the row out of the container being looked at, one line takes the editor's place
   above the rows — *Kick is now on Monitor · LV1 64, as 37.* — with one action to go
@@ -430,17 +428,22 @@ the instance.
 ## 4d · The matrix
 
 A grid where every square is one possible connection. Senders are rows, receivers are
-columns. The audio tabs' Matrix is the instance: the same cables as Flow, under the same
-rules, for when there are many of them. `lib/matrixSession` holds what each act means, so
-the desk and the phone (§7i) cannot disagree.
+columns. The audio tabs' Matrix is the first instance: the same cables as Flow, under the same
+rules, for when there are many of them. Desk Routing's tables are the second: a desk's routes
+into its mixes, with the desk's rules as the hatching (desk-routing-matrix). `lib/matrixSession`
+holds what each act means, so the desk, the phone (§7i) and both tabs cannot disagree.
 
 - **Two tables per tab, one at a time** (§1's index row), because a whole event in one grid
-  is mostly squares that can never join. Each name carries its count.
+  is mostly squares that can never join. Each name carries its count. Desk Routing has a table
+  per kind of mix, and its own index row with each pool's fill picks it; the Matrix draws no
+  second row there.
 - **A click patches or unpatches, and is saved.** A square that cannot join is hatched with
   no control, and the line under the grid says why when it is pointed at.
 - **A drag has three meanings and no mode.** Over patched squares it selects them. Over empty
   ones it patches a run, one to one from the top left. From a held block it moves the block.
-  The line says which while the box is drawn.
+  The line says which while the box is drawn. Where every column in the box takes many
+  sources and every row feeds many (a mix and what may feed it), the run is **every** square
+  in the box that can join, not the diagonal, and a route landing on its twin merges without asking.
 - **A block moves along one axis and lands whole or not at all.** It is never clipped or split.
   Where it cannot land, the line says why and offers the next place that fits. Arrows stop at
   the end of the box; only a drag crosses to another. The grid scrolls to keep its leading
@@ -465,6 +468,9 @@ the desk and the phone (§7i) cannot disagree.
   patching a run do not, because lines between these are hidden.
 - **Keys:** arrows move a cursor, Space patches, Shift with arrows draws the box. With a block
   held, arrows move it, Enter drops it, Delete unpatches it, Escape steps back.
+- **A column head may open what the column is.** On Desk Routing a click on a mix's head opens
+  its fields above the grid as a `GearForm` (slot, name, width, tape, Delete); its Save writes
+  only the fields, because the routes were saved square by square. A viewer's heads are labels.
 
 ## 5 · States
 
@@ -969,7 +975,8 @@ downloads are the one thing a phone does as well as a desk.
 
 - **It fills the screen** (`fixed inset-0`, under `Dialog` and `Sheet`), because the
   panel's header, switcher, bar and the bottom menu would leave about four rows. `‹`
-  returns to Sheet or Flow, whichever was before.
+  returns to Sheet or Flow, whichever was before. Desk Routing's `‹` returns to its mix list
+  on a phone and to Flow on a short screen at the desk, which has no list.
 - **A tap aims, at every zoom, and a button changes the patch.** If a tap patched at one
   zoom and aimed at another, the zoom would have to be known before the grid could be
   touched. After a save the button leaves its place until the next aim, so a double tap
