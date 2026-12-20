@@ -10,19 +10,67 @@ import type { AudioPatchResponse } from '../types'
 export type Act = (patch: Patch, session: Session, table: MatrixTable) => Step
 
 /**
+ * Where a matrix's rows are saved (desk-routing-matrix D1): the audio tabs send
+ * cables, Desk Routing sends routes written as cable rows.
+ */
+export interface MatrixSaver {
+  apply: (batch: CableBatch) => Promise<PatchCable[]>
+  /** Puts the saved rows in the cache before the refetch lands. */
+  stored: (saved: PatchCable[]) => void
+  /** Refetches what a save can change, even after a refusal. */
+  refresh: () => void
+}
+
+/** The audio tabs' saver: the graph's cables. */
+export function useCableSaver(eventId: number, graph: 'input' | 'output'): MatrixSaver {
+  const queryClient = useQueryClient()
+  return useMemo(
+    () => ({
+      apply: (batch) => applyCableBatch(eventId, graph, batch),
+      stored: (saved) => queryClient.setQueryData<AudioPatchResponse>(['audio-patch', eventId], (old) => old && { ...old, [`${graph}_cables`]: saved }),
+      refresh: () => {
+        /* The stored marks change with a patch, since a patched jack is shown. */
+        void queryClient.invalidateQueries({ queryKey: ['audio-patch', eventId] })
+        void queryClient.invalidateQueries({ queryKey: ['rental-summary', eventId] })
+      },
+    }),
+    [eventId, graph, queryClient],
+  )
+}
+
+/**
  * The matrix's state and its one way to save (matrix-view D6). What an act means is
  * in lib/matrixSession; this holds the result, sends the batch and remembers what
  * Put back returns to.
  */
-export function useMatrix({ eventId, model, cables: stored, readOnly, hand }: { eventId: number; model: MatrixModel; cables: PatchCable[]; readOnly: boolean; hand: boolean }) {
+export function useMatrix({
+  eventId,
+  model,
+  cables: stored,
+  readOnly,
+  hand,
+  saver,
+  tableId: heldTable,
+  onTable,
+}: {
+  eventId: number
+  model: MatrixModel
+  cables: PatchCable[]
+  readOnly: boolean
+  hand: boolean
+  saver: MatrixSaver
+  /** A table the page picks; the matrix's own choice otherwise. */
+  tableId?: TableId
+  onTable?: (id: TableId) => void
+}) {
   const queryClient = useQueryClient()
-  const graph = model.graph
   /* A save answers with the cables before the query that holds them has re-rendered. */
   const [answer, setAnswer] = useState<{ over: PatchCable[]; cables: PatchCable[] } | null>(null)
   const cables = answer?.over === stored ? answer.cables : stored
   const patch = useMemo(() => readPatch(model, cables), [model, cables])
 
-  const [tableId, setTableId] = useState<TableId>(model.tables[0].id)
+  const [ownTable, setOwnTable] = useState<TableId>(model.tables[0].id)
+  const tableId = heldTable ?? ownTable
   const table = tableOf(model, tableId)
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
   const [shown, setShown] = useState<ReadonlySet<string>>(new Set())
@@ -44,7 +92,7 @@ export function useMatrix({ eventId, model, cables: stored, readOnly, hand }: { 
       }
       setSaving(true)
       try {
-        const saved = await applyCableBatch(eventId, graph, batch)
+        const saved = await saver.apply(batch)
         const after = readPatch(model, saved)
         setAnswer({ over: stored, cables: saved })
         setHeld({ session: says(text), patch: after })
@@ -52,7 +100,7 @@ export function useMatrix({ eventId, model, cables: stored, readOnly, hand }: { 
         const made = new Set(undoable ? newGroups(batch.seen, saved) : [])
         setFresh([...new Set(after.points.filter((point) => made.has(point.group) && point.item === undefined && isBillable(after, point)).map((point) => point.group))])
         await queryClient.cancelQueries({ queryKey: ['audio-patch', eventId] })
-        queryClient.setQueryData<AudioPatchResponse>(['audio-patch', eventId], (old) => old && { ...old, [`${graph}_cables`]: saved })
+        saver.stored(saved)
       } catch (error) {
         waiting.current = []
         const stale = error instanceof ApiError && (error.body as { stale?: boolean } | undefined)?.stale
@@ -60,22 +108,25 @@ export function useMatrix({ eventId, model, cables: stored, readOnly, hand }: { 
         setHeld((now) => ({ ...now, session: { ...now.session, ask: null, message: '', note } }))
       } finally {
         setSaving(false)
-        /* Refetched after a refusal too: that is what shows the patch as it is now.
-           The stored marks change with a patch, since a patched jack is shown. */
-        void queryClient.invalidateQueries({ queryKey: ['audio-patch', eventId] })
-        void queryClient.invalidateQueries({ queryKey: ['rental-summary', eventId] })
+        /* Refetched after a refusal too: that is what shows the patch as it is now. */
+        saver.refresh()
       }
     },
-    [eventId, graph, model, queryClient, setSession, stored],
+    [eventId, model, queryClient, saver, setSession, stored],
   )
 
   const run = useCallback(
     (act: Act) => {
       const step = act(patch, session, table)
+      const refused = step.save && model.check?.(step.save.next)
+      if (refused) {
+        setSession({ ...step.session, ask: null, message: '', note: refused })
+        return
+      }
       setSession(step.session)
       if (step.save) void send(cableChanges(cables, writePatch(step.save.next, patch, cables)), step.save.text, true)
     },
-    [cables, patch, send, session, setSession, table],
+    [cables, model, patch, send, session, setSession, table],
   )
 
   /* Quick clicks wait for the save before them: each is worked out on the patch it lands on. */
@@ -121,8 +172,11 @@ export function useMatrix({ eventId, model, cables: stored, readOnly, hand }: { 
     patch,
     table,
     tables: model.tables,
+    /** The page picks the table, so the matrix has no tabs of its own. */
+    tablesHeld: heldTable !== undefined,
     selectTable: (id: TableId) => {
-      setTableId(id)
+      if (onTable) onTable(id)
+      else setOwnTable(id)
       setSession(IDLE_SESSION)
     },
     session,

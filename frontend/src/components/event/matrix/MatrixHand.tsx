@@ -409,7 +409,7 @@ export function MatrixHand({ m, eventId, title, actions, sideways, itemLabel, on
             autoFocus
             type="search"
             aria-label="Find"
-            placeholder={patch.model.graph === 'input' ? 'Find a channel or a jack…' : 'Find an output or a jack…'}
+            placeholder={patch.model.graph === 'input' ? 'Find a channel or a jack…' : patch.model.graph === 'routing' ? 'Find a channel or a mix…' : 'Find an output or a jack…'}
             className="h-11 min-w-0 flex-[1_1_100%] rounded-md border border-zinc-700 bg-zinc-900 px-2 text-base text-zinc-100"
             value={search}
             onChange={(event) => {
@@ -459,7 +459,7 @@ export function MatrixHand({ m, eventId, title, actions, sideways, itemLabel, on
                 <>
                   <div className="pointer-events-none absolute border-2 border-amber-500 bg-amber-500/15" style={{ ...place(box.x, box.y), width: `calc(${box.w} * var(--s))`, height: `calc(${box.h} * var(--s))` }} />
                   {box.run.map((leg) => (
-                    <div key={leg.to} className="pointer-events-none absolute flex h-[var(--s)] w-[var(--s)] items-center justify-center" style={place(cols.at.get(leg.to) as number, rows.at.get(leg.from) as number)}>
+                    <div key={`${leg.from} ${leg.to}`} className="pointer-events-none absolute flex h-[var(--s)] w-[var(--s)] items-center justify-center" style={place(cols.at.get(leg.to) as number, rows.at.get(leg.from) as number)}>
                       <Mark free />
                     </div>
                   ))}

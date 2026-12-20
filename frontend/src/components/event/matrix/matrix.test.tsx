@@ -80,7 +80,7 @@ describe('the matrix in a hand', () => {
     const { buildAxis } = await import('../../../lib/matrixAxis')
     const model = buildInputMatrix({ sources: FILLED.input_sources, channels: FILLED.input_channels, devices: [], stageboxes: FILLED.stageboxes, stageMultis: [], consoles: [], cables: FILLED.input_cables, hiddenPorts: [], modelOf: () => GENERIC })
     const Bar = ({ readOnly }: { readOnly: boolean }) => {
-      const m = useMatrix({ eventId: 1, model, cables: FILLED.input_cables, readOnly, hand: true })
+      const m = useMatrix({ eventId: 1, model, cables: FILLED.input_cables, readOnly, hand: true, saver: { apply: async () => [], stored: () => {}, refresh: () => {} } })
       const view = { folded: new Set<string>(), opened: new Set<string>(), search: '' }
       const desk = model.tables.find((table) => table.id === 'desk')!
       m.table = desk

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useDeskModels, deskModelOf } from '../../../hooks/useDeskModels'
 import { useHandForm } from '../../../hooks/useHandForm'
-import { useMatrix } from '../../../hooks/useMatrix'
+import { useCableSaver, useMatrix } from '../../../hooks/useMatrix'
 import { buildInputMatrix, buildOutputMatrix, isEmptyMatrix, type MatrixModel } from '../../../lib/matrixModel'
 import type { AudioPatchResponse, InventoryItem } from '../../../types'
 import { cn } from '../../../lib/utils'
@@ -83,7 +83,8 @@ export function MatrixView(props: MatrixViewProps) {
 
 function FilledMatrix({ eventId, graph, data, model, cableItems, itemLabelById, search, readOnly, title, actions, onBack }: MatrixViewProps & { model: MatrixModel }) {
   const { hand, sideways } = useHandForm()
-  const m = useMatrix({ eventId, model, hand, cables: graph === 'input' ? data.input_cables : data.output_cables, readOnly })
+  const saver = useCableSaver(eventId, graph)
+  const m = useMatrix({ eventId, model, hand, cables: graph === 'input' ? data.input_cables : data.output_cables, readOnly, saver })
   const [picking, setPicking] = useState<string[] | null>(null)
   const nameOf = (id: number) => itemLabelById.get(id) ?? 'Unknown item'
   return (

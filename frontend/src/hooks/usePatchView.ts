@@ -8,8 +8,8 @@ const storageKey = (eventId: number, tab: PatchTab | 'routing') => `patchplanner
 function read(eventId: number, tab: PatchTab | 'routing'): PatchView {
   try {
     const stored = window.localStorage.getItem(storageKey(eventId, tab))
-    // Desk Routing has a grid of its own and no Matrix.
-    return stored === 'flow' || (stored === 'matrix' && tab !== 'routing') ? stored : 'sheet'
+    // Desk Routing's Sheet became its Matrix: at the desk anything but Flow is the Matrix.
+    return stored === 'flow' || stored === 'matrix' ? stored : 'sheet'
   } catch {
     // Private-mode Safari throws on access; the default is not worth a crash.
     return 'sheet'

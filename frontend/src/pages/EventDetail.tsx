@@ -152,7 +152,7 @@ export function EventDetailPage() {
 
         <TabPanel value="overview"><OverviewTab eventId={eventId} readOnly={readOnly} /></TabPanel>
         <TabPanel className="flex grow flex-col" value="audio-inputs"><AudioInputsTab eventId={eventId} readOnly={readOnly} /></TabPanel>
-        <TabPanel value="desk-routing"><DeskRoutingTab eventId={eventId} readOnly={readOnly} /></TabPanel>
+        <TabPanel className="flex grow flex-col" value="desk-routing"><DeskRoutingTab eventId={eventId} readOnly={readOnly} /></TabPanel>
         <TabPanel className="flex grow flex-col" value="audio-outputs"><AudioOutputsTab eventId={eventId} readOnly={readOnly} /></TabPanel>
         <TabPanel value="lighting-rig"><LightingTab eventId={eventId} readOnly={readOnly} /></TabPanel>
         <TabPanel value="stage-plots"><StagePlotTab eventId={eventId} readOnly={readOnly} /></TabPanel>

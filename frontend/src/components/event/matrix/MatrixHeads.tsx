@@ -31,7 +31,8 @@ interface HeadProps {
 const hiddenWord = (group: AxisGroup, shown: ReadonlySet<string>, searching: boolean) =>
   searching ? undefined : shown.has(group.box.key) ? 'hide again' : group.hidden > 0 ? `${group.hidden} hidden` : undefined
 
-export const ColumnHeads = memo(function ColumnHeads({ patch, axis, lit, held, shown, searching, onFold, onHidden }: HeadProps & { searching: boolean }) {
+/** `onLine` makes each head a button: Desk Routing opens its mix there; `open` is the one opened. */
+export const ColumnHeads = memo(function ColumnHeads({ patch, axis, lit, held, shown, searching, onFold, onHidden, onLine, open }: HeadProps & { searching: boolean; onLine?: (line: Line) => void; open?: string }) {
   return (
     <div className="relative flex-none bg-zinc-950" style={{ width: axis.size * LINE, height: COL_HEAD }}>
       {axis.groups.map((group) => {
@@ -74,31 +75,35 @@ export const ColumnHeads = memo(function ColumnHeads({ patch, axis, lit, held, s
       })}
       {axis.items.map((item) =>
         item.line ? (
-          <ColumnHead key={item.line.id} patch={patch} line={item.line} left={item.pos * LINE} small={item.group.small} first={!!item.first} lit={lit === item.line.id} held={held.has(item.line.id)} />
+          <ColumnHead key={item.line.id} patch={patch} line={item.line} left={item.pos * LINE} small={item.group.small} first={!!item.first} lit={lit === item.line.id || open === item.line.id} held={held.has(item.line.id)} onLine={onLine} />
         ) : null,
       )}
     </div>
   )
 })
 
-const ColumnHead = memo(function ColumnHead({ patch, line, left, small, first, lit, held }: { patch: Patch; line: Line; left: number; small: boolean; first: boolean; lit: boolean; held: boolean }) {
+const ColumnHead = memo(function ColumnHead({ patch, line, left, small, first, lit, held, onLine }: { patch: Patch; line: Line; left: number; small: boolean; first: boolean; lit: boolean; held: boolean; onLine?: (line: Line) => void }) {
   const head = headOf(patch, line)
+  const Head = onLine ? 'button' : 'span'
   return (
-    <span
+    <Head
       data-col={line.id}
       title={head.text}
+      {...(onLine ? { type: 'button' as const, onClick: () => onLine(line) } : {})}
       className={cn(
         'absolute flex w-5 items-center gap-[5px] overflow-hidden whitespace-nowrap border-r pb-[3px] pt-[5px] text-[11px] leading-5',
         upright,
         first ? 'border-zinc-700' : 'border-zinc-800/60',
-        lit ? 'bg-zinc-800 text-zinc-100' : head.derived ? 'text-zinc-500' : 'text-zinc-300',
+        lit ? 'bg-zinc-800 text-zinc-100' : line.warn ? 'text-red-400' : head.derived ? 'text-zinc-500' : 'text-zinc-300',
+        onLine && 'hover:bg-zinc-800/60 hover:text-zinc-100',
       )}
       style={{ left, top: small ? 0 : BAND, height: small ? COL_HEAD : COL_HEAD - BAND }}
     >
       {line.num && <b className={cn(NUM, 'font-normal', held && 'text-amber-300')}>{line.num}</b>}
       {line.shape === 'jack' && <JackRing />}
       <span>{head.text}</span>
-    </span>
+      {line.warn && <span className="font-mono text-[10px]">over</span>}
+    </Head>
   )
 })
 

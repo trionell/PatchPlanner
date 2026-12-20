@@ -81,6 +81,9 @@ export const deleteInputDevice = (eventId: number, deviceId: number) =>
   request<void>(`/events/${eventId}/input-devices/${deviceId}`, { method: 'DELETE' })
 
 /** Many cables in one save, all or none (matrix-view). Answers with the graph's cables. */
+export const applyRouteBatch = (eventId: number, consoleId: number, batch: { seen: DeskRoute[]; remove: number[]; set: DeskRoute[]; add: Omit<DeskRoute, 'id' | 'console_id'>[] }) =>
+  request<DeskRoute[]>(`/events/${eventId}/consoles/${consoleId}/routes/batch`, { method: 'POST', body: JSON.stringify(batch) })
+
 export const applyCableBatch = (eventId: number, graph: 'input' | 'output', batch: CableBatch) =>
   request<PatchCable[]>(`/events/${eventId}/${graph}-cables/batch`, { method: 'POST', body: JSON.stringify(batch) })
 

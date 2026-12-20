@@ -1,6 +1,7 @@
 import { memo, type CSSProperties } from 'react'
 import { cn } from '../../../lib/utils'
 import type { Axis } from '../../../lib/matrixAxis'
+import type { MatrixGraph } from '../../../lib/matrixModel'
 import { place, type Square } from '../../../lib/matrixSquares'
 
 const HATCH = 'bg-[repeating-linear-gradient(135deg,transparent_0_3px,rgba(113,113,122,0.22)_3px_4px)]'
@@ -84,8 +85,16 @@ export const Ground = memo(function Ground({ cols, rows, closed }: { cols: Axis;
 })
 
 /** What the marks mean, once, at the end of the line or in the phone's menu. */
-export function Legend({ graph, stereo = true, className }: { graph: 'input' | 'output'; stereo?: boolean; className?: string }) {
+export function Legend({ graph, stereo = true, className }: { graph: MatrixGraph; stereo?: boolean; className?: string }) {
   const entry = 'flex items-center gap-1.5'
+  if (graph === 'routing') {
+    return (
+      <div className={className} style={{ '--s': '20px' } as CSSProperties}>
+        <span className={entry}><Mark color="#f59e0b" />Patched, in the tape of what it carries</span>
+        <span className={entry}><i className={cn('block h-3.5 w-3.5', HATCH)} />Cannot route</span>
+      </div>
+    )
+  }
   return (
     <div className={className} style={{ '--s': '20px' } as CSSProperties}>
       <span className={entry}><Mark color="#f59e0b" />Patched</span>

@@ -114,7 +114,7 @@ export function readSquare(patch: Patch, from: string, to: string) {
     to: t,
     closed: refusal(patch, f, t),
     point,
-    takenBy: !point && other ? patch.model.lines.get(other.from)?.name : undefined,
+    takenBy: !point && other && !t.gathers ? patch.model.lines.get(other.from)?.name : undefined,
     alsoFeeds: feedNames(patch, from).filter((name) => name !== t.name),
     halfLanded: point?.shape === 'y' && patch.units.get(point.group)?.length === 1,
   }
@@ -128,6 +128,7 @@ export function squareText(patch: Patch, table: MatrixTable, from: string, to: s
   if (read.point) {
     if (read.point.item !== undefined) return itemLabel(read.point.item)
     if (isBillable(patch, read.point)) return 'No cable picked'
+    if (patch.model.graph === 'routing') return 'Routed'
     return table.noun === 'route' ? 'The desk’s routing, no cable' : 'A built-in run, no cable'
   }
   return read.takenBy ? `Taken by ${read.takenBy}` : 'Free'
