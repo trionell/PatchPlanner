@@ -46,7 +46,8 @@ export interface Session {
   along: boolean
   /** A Y with L chosen, waiting for R. Nothing is saved yet. */
   half: { from: string; to: string; stereo: string; left: string; end: 'from' | 'to'; note?: string } | null
-  ask: (Question & { save: Save }) | null
+  /** `at` is the square a click asked from, so a second click there answers it. */
+  ask: (Question & { save: Save; at?: string }) | null
   /** Why something did not happen; amber. */
   note: string
   /** What just happened. */
@@ -109,7 +110,15 @@ function patchAs(patch: Patch, table: MatrixTable, session: Session, cables: New
 
 /** What a click on a square does, which is also what the phone's button does to the aimed one. */
 export function pressSquare(patch: Patch, table: MatrixTable, session: Session, from: string, to: string): Step {
+  const at = `${from} ${to}`
+  // The same square again is the question's button, where the mouse already is.
+  if (session.ask?.at === at) return accept(session)
   if (session.block || session.ask) return { session: IDLE_SESSION }
+  const step = pressOne(patch, table, session, from, to)
+  return step.session.ask ? { ...step, session: { ...step.session, ask: { ...step.session.ask, at } } } : step
+}
+
+function pressOne(patch: Patch, table: MatrixTable, session: Session, from: string, to: string): Step {
   const quiet: Session = { ...session, message: '', note: '' }
   const f = line(patch, from)
   const t = line(patch, to)

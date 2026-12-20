@@ -449,6 +449,8 @@ the desk and the phone (§7i) cannot disagree.
   what is on the other side along, unticked, and names the first channel that goes wrong
   without it.
 - **It asks when more changes than was acted on** (§5), and saves everything else at once.
+  A question a click raised is also answered by clicking that square again, where the mouse
+  already is; a click anywhere else is *Back*. On a phone a tap only aims, so this is the desk's.
   **Put back** returns the last save whole, and is offered until anybody changes the patch.
 - **New cables have no item.** *Pick cable…* is offered once for the whole run, and says what
   the rental order loses before it is picked.
