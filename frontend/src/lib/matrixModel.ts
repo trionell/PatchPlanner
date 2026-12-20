@@ -106,8 +106,8 @@ export interface MatrixModel {
   graph: MatrixGraph
   /** Why two lines can never join, where Flow's rules are not the ones that say. */
   refuse?: (from: Line, to: Line) => string | undefined
-  /** Why the patch a save would leave cannot be saved; checked before it is sent. */
-  check?: (next: { points: { from: string; to: string }[] }) => string | undefined
+  /** Why the patch a save would leave cannot be saved, given the one it leaves; checked before it is sent. */
+  check?: (next: { points: { from: string; to: string }[] }, before: { points: { from: string; to: string }[] }) => string | undefined
   tables: MatrixTable[]
   boxes: Map<string, Box>
   lines: Map<string, Line>

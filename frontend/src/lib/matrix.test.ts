@@ -166,6 +166,15 @@ describe('what asks', () => {
     expect(hasEffects(effects(cables, (p) => patchPoints(p, [[{ from: src(5), to: into(5), shape: 'mono' }]])))).toBe(false)
   })
 
+  it('a cable moved onto another one’s square does, and names it', () => {
+    // Stagebox L 1 feeds ch 1 and ch 2; the ch 2 route moved left lands on ch 1's.
+    const cables = [...seed().filter((c) => c.to_kind !== 'channel' || c.to_id > 2), cable('stagebox', 5, 0, 'channel', 1, 0), cable('stagebox', 5, 0, 'channel', 2, 0)]
+    const { patch, desk: table } = rig(cables)
+    const mine = patch.points.find((p) => p.to === ch(2))!
+    const step = dropBlock(patch, table, stepBlock(patch, hold({ groups: [mine.group], unasked: [] }), 'to', -1, false))
+    expect(step.session.ask?.effects.removed).toEqual(['Stagebox L 1 → ch 1 Kick'])
+  })
+
   it('a taken channel does, and names the route', () => {
     expect(effects(seed(), (p) => patchPoints(p, [[{ from: jack(7), to: ch(1), shape: 'mono' }]]))).toMatchObject({ removed: ['Stagebox L 1 → ch 1 Kick'], changed: [], items: [] })
   })

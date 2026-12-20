@@ -124,16 +124,22 @@ export function buildRoutingMatrix({ model, channels, mixes, routes }: RoutingDe
   }
   const limit = model.engine === 'lv1' ? 12 : 0
   if (limit > 0) {
-    matrix.check = (next) => {
+    const count = (patch: { points: { to: string }[] }) => {
       const counts = new Map<number, number>()
-      for (const point of next.points) {
+      for (const point of patch.points) {
         const line = matrix.lines.get(point.to)
         if (line?.kind === 'mix' && byId.get(line.ref)?.kind === 'matrix') counts.set(line.ref, (counts.get(line.ref) ?? 0) + 1)
       }
       // Routes the matrix does not draw (a stereo mix's R side) count too.
       for (const route of routes) if (route.dst_kind === 'mix' && route.src_port !== 0 && byId.get(route.dst_id)?.kind === 'matrix') counts.set(route.dst_id, (counts.get(route.dst_id) ?? 0) + 1)
-      for (const [id, n] of counts) {
-        if (n > limit) return `An ${model.label} matrix takes ${limit} sources; ${mixLabel(byId.get(id) as DeskMix)} would have ${n}. Nothing was saved.`
+      return counts
+    }
+    /* Only a matrix this save gives more sources is refused: one already over, as a model switch
+       can leave it, must stay editable and be emptied one route at a time. */
+    matrix.check = (next, before) => {
+      const was = count(before)
+      for (const [id, n] of count(next)) {
+        if (n > limit && n > (was.get(id) ?? 0)) return `An ${model.label} matrix takes ${limit} sources; ${mixLabel(byId.get(id) as DeskMix)} would have ${n}. Nothing was saved.`
       }
       return undefined
     }
@@ -170,12 +176,30 @@ const asRoute = (consoleId: number, row: Pick<PatchCable, 'from_kind' | 'from_id
   dst_port: row.to_port,
 })
 
-/** A cable batch as the routes it changes. */
+/**
+ * A cable batch as the routes it changes. A stereo mix's R side is not drawn, so it
+ * goes where its L side goes: out with it, or on to the mix it moved to.
+ */
 export function routeBatch(consoleId: number, batch: CableBatch) {
+  const byId = new Map(batch.seen.map((row) => [row.id, row]))
+  const twinOf = (row: PatchCable | undefined) =>
+    row && row.from_kind === 'mix' && row.from_port === 0 ? batch.seen.find((other) => other.from_kind === 'mix' && other.from_id === row.from_id && other.from_port === 1 && other.to_id === row.to_id) : undefined
+  const remove = new Set(batch.remove)
+  const set = [...batch.set]
+  for (const id of batch.remove) {
+    const twin = twinOf(byId.get(id))
+    if (twin) remove.add(twin.id)
+  }
+  for (const row of batch.set) {
+    const twin = twinOf(byId.get(row.id))
+    if (!twin) continue
+    if (row.from_kind === 'mix' && row.from_id === twin.from_id) set.push({ ...twin, to_id: row.to_id })
+    else remove.add(twin.id)
+  }
   return {
     seen: batch.seen.map((row) => asRoute(consoleId, row)),
-    remove: batch.remove,
-    set: batch.set.map((row) => asRoute(consoleId, row)),
+    remove: [...remove],
+    set: set.map((row) => asRoute(consoleId, row)),
     add: batch.add.flatMap((cable) =>
       cable.legs.map((leg) => ({ src_kind: leg.from_kind as DeskRoute['src_kind'], src_id: leg.from_id, src_port: leg.from_port, dst_kind: leg.to_kind as DeskRoute['dst_kind'], dst_id: leg.to_id, dst_port: leg.to_port })),
     ),

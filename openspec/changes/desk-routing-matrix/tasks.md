@@ -24,5 +24,5 @@
 
 - [x] 4.1 Gates and golangci-lint
 - [x] 4.2 Browser walk on a copy of the DB: desk and phone, editor and viewer
-- [ ] 4.3 Reviewer subagent; fix findings
-- [ ] 4.4 ROADMAP Slice 56 entry
+- [x] 4.3 Reviewer subagent; fix findings
+- [x] 4.4 ROADMAP Slice 56 entry

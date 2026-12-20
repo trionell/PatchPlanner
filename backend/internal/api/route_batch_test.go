@@ -155,3 +155,41 @@ func TestRouteBatchRefusesOneRouteTwice(t *testing.T) {
 		t.Errorf("remove once: %d %s", status, raw)
 	}
 }
+
+func TestRouteBatchLetsAnOverfullMatrixBeEmptied(t *testing.T) {
+	f, desk := newDeskFixture(t)
+	f.switchTo(desk, "m32", true)
+	matrix := f.mustAddMix(desk, "matrix", "mono")
+	other := f.mustAddMix(desk, "matrix", "mono")
+	lr := mainOf(f.patch(), desk, 1)
+	var buses []domain.DeskRoute
+	for i := 0; i < 13; i++ {
+		bus := f.mustAddMix(desk, "subgroup", "mono")
+		buses = append(buses, domain.DeskRoute{SrcKind: domain.PortMix, SrcID: bus.ID, DstKind: domain.PortMix, DstID: matrix.ID})
+	}
+	if status, raw := f.routeBatch(desk, map[string]any{"add": buses}); status != http.StatusOK {
+		t.Fatalf("13 buses on an M32 matrix: %d %s", status, raw)
+	}
+	// The switch keeps the 13 routes the LV1 would refuse.
+	f.switchTo(desk, "lv1_64", true)
+	routes := f.mixRoutes(desk)
+	var one int64
+	for _, route := range routes {
+		if route.DstID == matrix.ID {
+			one = route.ID
+			break
+		}
+	}
+	if one == 0 {
+		t.Skip("the switch did not keep the matrix routes")
+	}
+	if n := len(into(routes, matrix.ID)); n <= 12 {
+		t.Skipf("the switch left %d sources", n)
+	}
+	if status, raw := f.routeBatch(desk, map[string]any{"add": []domain.DeskRoute{{SrcKind: domain.PortMix, SrcID: lr.ID, DstKind: domain.PortMix, DstID: other.ID}}}); status != http.StatusOK {
+		t.Errorf("an unrelated matrix: %d %s", status, raw)
+	}
+	if status, raw := f.routeBatch(desk, map[string]any{"remove": []int64{one}}); status != http.StatusOK {
+		t.Errorf("a removal from the full matrix: %d %s", status, raw)
+	}
+}

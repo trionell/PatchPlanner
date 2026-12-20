@@ -118,7 +118,7 @@ export function useMatrix({
   const run = useCallback(
     (act: Act) => {
       const step = act(patch, session, table)
-      const refused = step.save && model.check?.(step.save.next)
+      const refused = step.save && model.check?.(step.save.next, patch)
       if (refused) {
         setSession({ ...step.session, ask: null, message: '', note: refused })
         return
