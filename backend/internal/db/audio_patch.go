@@ -1127,6 +1127,20 @@ func StageMultiReturnCount(db *sql.DB, id int64) (int, error) {
 	return count, nil
 }
 
+// StageMultiHighestPatchedReturn returns the highest return index an output
+// cable uses on this multi, or -1 when none is patched.
+func StageMultiHighestPatchedReturn(db *sql.DB, id int64) (int, error) {
+	var port int
+	err := db.QueryRow(`SELECT COALESCE(MAX(port), -1) FROM (
+		SELECT from_port AS port FROM output_cables WHERE from_kind = 'stage_multi' AND from_id = ?
+		UNION ALL
+		SELECT to_port FROM output_cables WHERE to_kind = 'stage_multi' AND to_id = ?)`, id, id).Scan(&port)
+	if err != nil {
+		return 0, fmt.Errorf("stage multi highest patched return: %w", err)
+	}
+	return port, nil
+}
+
 // OutputDevicePortCounts returns a device's live input/output port counts.
 func OutputDevicePortCounts(db *sql.DB, id int64) (inputCount, outputCount int, err error) {
 	err = db.QueryRow(`SELECT input_port_count, output_port_count FROM output_devices WHERE id = ?`, id).Scan(&inputCount, &outputCount)

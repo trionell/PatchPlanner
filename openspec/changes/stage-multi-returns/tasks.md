@@ -31,5 +31,5 @@
 - [x] 5.1 Run the Gates (and `golangci-lint` per memory)
 - [x] 5.2 Migrate a `/tmp` copy of the DB with `PATCHPLANNER_DB`; confirm both multis get 0 returns and the app loads the Outputs tab
 - [x] 5.3 Browser walk: set 24/8 on a multi, patch a return on the output flow and Matrix, check the signal path and the output PDF
-- [ ] 5.4 Reviewer agent against the specs; fix findings
-- [ ] 5.5 Record the slice in `ROADMAP.md`
+- [x] 5.4 Reviewer agent against the specs; fix findings
+- [x] 5.5 Record the slice in `ROADMAP.md`

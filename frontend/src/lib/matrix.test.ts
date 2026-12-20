@@ -75,6 +75,7 @@ describe('the matrix model', () => {
     const multi = boxes.find((b) => b.key === 'stage_multi:7')
     expect(multi?.in).toHaveLength(8)
     expect(multi?.out).toHaveLength(8)
+    expect(multi?.name).toBe('Loom')
     expect(multi?.in[2].name).toBe('Loom Ret 3')
     expect(boxes.some((b) => b.key === 'stage_multi:8')).toBe(false)
     const input = buildInputMatrix({ sources: [], channels: [], devices: [], stageboxes: [], stageMultis: [loom], consoles: [desk], cables: [], hiddenPorts: [], modelOf: () => GENERIC })

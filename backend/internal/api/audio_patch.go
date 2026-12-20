@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -459,6 +460,20 @@ func (h AudioPatchHandler) updateStageMulti(w http.ResponseWriter, r *http.Reque
 	}
 	if !h.validItemRef(w, inventoryID, "inventory_item_id", payload.InventoryItemID) {
 		return
+	}
+	// A multi with no returns leaves the output side, so lowering the count
+	// under a patched return would strand that cable with no node to draw it
+	// on. Refuse rather than delete it: the planner unpatches it first.
+	if payload.Returns < existing.Returns {
+		highest, err := dbstore.StageMultiHighestPatchedReturn(h.DB, smID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if highest >= payload.Returns {
+			writeError(w, http.StatusConflict, fmt.Sprintf("Ret %d on %s is patched. Unpatch it before lowering the returns to %d.", highest+1, existing.Name, payload.Returns))
+			return
+		}
 	}
 	updated, err := dbstore.UpdateStageMulti(h.DB, smID, payload)
 	if err != nil {
