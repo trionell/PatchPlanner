@@ -28,16 +28,17 @@ have zero returns. Both directions SHALL share the multi's single connector type
 - **WHEN** a request sets a stage multi's return count below zero
 - **THEN** the request fails with a validation error and nothing is saved
 
-### Requirement: A catalog item's N/M description fills channels and returns
+### Requirement: A catalog item's N/M count fills channels and returns
 
-When a planner picks a catalog item for a stage multi and the item's description
-contains an `N/M` count, the form SHALL fill channels with N and returns with M. The
-planner SHALL be able to change either value afterwards. When the description has no
-`N/M` count, the form SHALL leave returns unchanged.
+When a planner picks a catalog item for a stage multi and the item's name or
+description contains an `N/M` count, the form SHALL fill channels with N and returns
+with M. Catalogs often write the count in the name ("EWI 16/4 30m. Fanout."), so the
+form reads both. The planner SHALL be able to change either value afterwards. When
+neither has an `N/M` count, the form SHALL leave returns unchanged.
 
 #### Scenario: Picking a 24/8 loom
 
-- **WHEN** a planner picks the catalog item described "Peavey 24/8 30m vinda"
+- **WHEN** a planner picks the catalog item named "Peavey 24/8 30m vinda. Multidon."
 - **THEN** the form shows 24 channels and 8 returns
 
 #### Scenario: Picking an item with only a channel count
@@ -51,8 +52,9 @@ On the audio output flow graph, in the output Matrix and in the exported output-
 PDF, a stage multi SHALL appear if and only if it has at least one return. It SHALL
 offer exactly one pass-through per return. The FOH end takes the return's input from
 the desk or a stagebox, and the stage end is the onward cable to a device. Wherever a
-port is named in text (the inspector, the signal path, the Matrix), a return SHALL be
-named `Ret N`, numbered from 1. On the canvas a return's row SHALL keep the plain
+port is named in text (the inspector, the signal path, the output sheet's chain, the
+Matrix), a return SHALL be named `Ret N`, numbered from 1, after the multi's name
+(`Drums multi Ret 3`). On the canvas a return's row SHALL keep the plain
 number that every pass-through row uses. The multi's send channels SHALL
 NOT appear on the output side. An output cable to or from a stage multi SHALL be
 rejected when its port does not name one of the multi's returns.
@@ -61,7 +63,7 @@ rejected when its port does not name one of the multi's returns.
 
 - **WHEN** a stage multi has 24 channels and 8 returns
 - **THEN** the output flow graph shows it with 8 ports on each side, rows 1 to 8
-- **AND** the output Matrix offers the same 8 returns, named `Ret 1` to `Ret 8`
+- **AND** the output Matrix offers the same 8 returns, named `<multi> Ret 1` to `<multi> Ret 8`
 
 #### Scenario: A multi with no returns is absent from the output side
 
@@ -75,7 +77,7 @@ rejected when its port does not name one of the multi's returns.
 
 - **WHEN** a mix is routed into a stagebox jack, cabled into return 3 of a multi, and
   return 3's stage end is cabled to a wedge
-- **THEN** the output's signal path reads through the multi to the wedge
+- **THEN** the output's signal path reads through `<multi> Ret 3` to the wedge
 
 #### Scenario: A cable beyond the last return is rejected
 

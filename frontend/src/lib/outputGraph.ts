@@ -131,22 +131,16 @@ export function stageboxPorts(stagebox: Stagebox, count: number = stagebox.outpu
   return { inputs, outputs }
 }
 
-/** A stage multi's ports: `channels` on each side, independently connectable (FR-012). */
-export function stageMultiPorts(stageMulti: StageMulti): { inputs: PortRef[]; outputs: PortRef[] } {
-  const inputs = Array.from({ length: stageMulti.channels }, (_, i) => ({
-    kind: 'stage_multi' as const,
-    id: stageMulti.id,
-    port: i,
-    direction: 'in' as const,
-    label: `In ${i + 1}`,
-  }))
-  const outputs = Array.from({ length: stageMulti.channels }, (_, i) => ({
-    kind: 'stage_multi' as const,
-    id: stageMulti.id,
-    port: i,
-    direction: 'out' as const,
-    label: `Out ${i + 1}`,
-  }))
+/**
+ * A stage multi's ports on one graph, the same count on each side: its send
+ * channels on the input graph, its returns on the output graph. A port index
+ * is the channel's or the return's, so the two never share a number space.
+ */
+export function stageMultiPorts(stageMulti: StageMulti, graph: 'input' | 'output'): { inputs: PortRef[]; outputs: PortRef[] } {
+  const count = graph === 'input' ? stageMulti.channels : stageMulti.returns
+  const port = (i: number, direction: 'in' | 'out', label: string): PortRef => ({ kind: 'stage_multi', id: stageMulti.id, port: i, direction, label })
+  const inputs = Array.from({ length: count }, (_, i) => port(i, 'in', graph === 'input' ? `In ${i + 1}` : `Ret ${i + 1}`))
+  const outputs = Array.from({ length: count }, (_, i) => port(i, 'out', graph === 'input' ? `Out ${i + 1}` : `Ret ${i + 1}`))
   return { inputs, outputs }
 }
 
@@ -257,7 +251,7 @@ export function resolvePortRef(
   if (kind === 'stage_multi') {
     const stageMulti = context.stageMultis.find((sm) => sm.id === id)
     if (!stageMulti) return undefined
-    const { inputs, outputs } = stageMultiPorts(stageMulti)
+    const { inputs, outputs } = stageMultiPorts(stageMulti, 'output')
     return (direction === 'in' ? inputs : outputs).find((p) => p.port === port)
   }
   const device = context.devices.find((d) => d.id === id)
@@ -447,19 +441,9 @@ export function isCablelessToKind(kind: PortRef['kind']): boolean {
   return kind === 'stagebox' || kind === 'stage_multi' || kind === 'console_local'
 }
 
-/**
- * Whether a stage multi belongs on the output flow graph. A stage multi is
- * normally input-only; showing it here is a secondary, connector-adapter use,
- * so it defaults to hidden — but a multi with a real output cable stays
- * visible regardless of the flag, so that cable's edge never goes missing.
- */
-export function isStageMultiVisibleInOutputGraph(stageMulti: StageMulti, cables: OutputCable[]): boolean {
-  if (stageMulti.show_in_output_graph) return true
-  return cables.some(
-    (cable) =>
-      (cable.from_kind === 'stage_multi' && cable.from_id === stageMulti.id) ||
-      (cable.to_kind === 'stage_multi' && cable.to_id === stageMulti.id),
-  )
+/** Whether a stage multi belongs on the output flow graph: only when it has returns. */
+export function isStageMultiVisibleInOutputGraph(stageMulti: StageMulti): boolean {
+  return stageMulti.returns > 0
 }
 
 /**

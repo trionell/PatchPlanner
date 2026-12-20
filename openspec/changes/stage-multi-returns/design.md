@@ -66,8 +66,9 @@ when the backfill already keeps them valid.
 
 In `StageMultiSection`, a `Returns` `FieldStack` at `width="count"` sits next to
 Channels, in both the edit and the add rows, and takes the slot of the removed
-toggle. The card's spec line gains `ret` after `ch`. The catalog pick uses
-`parseInOut` first (`N/M` → channels, returns) and falls back to `parseChannels`
+toggle. The card's spec line gains `ret` after `ch`. The catalog pick reads the
+item's name and description together (the walk found the catalog writes `16/4`
+in the name) and uses `parseInOut` first (`N/M` → channels, returns) and falls back to `parseChannels`
 for channels only, so returns stay as they were. The API rejects `returns < 0` with
 400, and `channels` keeps its existing default of 24.
 
@@ -79,7 +80,9 @@ returns > 0, and keeps `%g m %d-pair loom` otherwise.
 ## Risks / Trade-offs
 
 - [`Ret N` is wider than the plain number the canvas pass-through rows use today]
-  → Use `Ret N` for the port label (inspector, signal path, Matrix). The canvas
+  → Use `Ret N` for the port label (inspector, signal path, sheet chain). The
+  Matrix names a line by its box and number, so the multi's output-side box is
+  named `<multi> Ret`, which makes its lines read "Drums multi Ret 3". The canvas
   `SplitPortRow` keeps its plain number, as stagebox rows do. The node's footer or
   badge context already says it is the multi.
 - [A planner who used the adapter path now sees a multi with returns equal to its

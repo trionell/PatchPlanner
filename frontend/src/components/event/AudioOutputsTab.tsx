@@ -981,7 +981,7 @@ function OutputGraphCanvas({
       nodes.push({ kind: 'stagebox', id: sb.id, x: pos.x, y: pos.y, zone: 'processing' })
     }
     for (const sm of stageMultis) {
-      if (!isStageMultiVisibleInOutputGraph(sm, cables)) continue
+      if (!isStageMultiVisibleInOutputGraph(sm)) continue
       const pos = effectivePosition('stage_multi', sm.id, sm.position_x, sm.position_y)
       nodes.push({ kind: 'stage_multi', id: sm.id, x: pos.x, y: pos.y, zone: 'processing' })
     }
@@ -1707,7 +1707,7 @@ function OutputGraphCanvas({
       )}
       </div>
 
-      {devices.length === 0 && stageboxes.length === 0 && !stageMultis.some((sm) => isStageMultiVisibleInOutputGraph(sm, cables)) && (
+      {devices.length === 0 && stageboxes.length === 0 && !stageMultis.some((sm) => isStageMultiVisibleInOutputGraph(sm)) && (
         <p className="text-xs text-zinc-500">No devices yet — add one below, then click or drag from a port here to start cabling.</p>
       )}
 
@@ -2055,8 +2055,8 @@ function StageMultiNode({ x, y, stageMulti, cables, hidden, pendingPort, onPortC
   selected?: boolean
   onSelect?: () => void
 }) {
-  const { inputs, outputs } = stageMultiPorts(stageMulti)
-  const group = portGroup({ graph: 'output', kind: 'stage_multi', id: stageMulti.id }, 'both', stageMulti.channels, cables, hidden)
+  const { inputs, outputs } = stageMultiPorts(stageMulti, 'output')
+  const group = portGroup({ graph: 'output', kind: 'stage_multi', id: stageMulti.id }, 'both', stageMulti.returns, cables, hidden)
   const wiring = wiringFor(cables, pendingPort, colorContext, onPortClick, onPortPointerDown, registerPort)
   return (
     <NodeShell x={x} y={y} title={stageMulti.name} badge="Multi" onDragStart={onDragStart} dimmed={dimmed} selected={selected} onSelect={onSelect} hidden={hiddenSummary([group])}>

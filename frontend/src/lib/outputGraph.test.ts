@@ -9,6 +9,7 @@ import {
   isCablelessToKind,
   isStageMultiVisibleInOutputGraph,
   nodeZone,
+  stageMultiPorts,
 } from './outputGraph'
 
 function output(overrides: Partial<AudioPatchOutput> = {}): AudioPatchOutput {
@@ -27,12 +28,12 @@ function stageMulti(overrides: Partial<StageMulti> = {}): StageMulti {
     name: 'Multi A',
     length_m: 30,
     channels: 16,
+    returns: 0,
     connector_type: 'xlr',
     position_x: 0,
     position_y: 0,
     input_position_x: 0,
     input_position_y: 0,
-    show_in_output_graph: false,
     ...overrides,
   }
 }
@@ -152,30 +153,25 @@ describe('derivedOutputPortColor', () => {
 })
 
 describe('isStageMultiVisibleInOutputGraph', () => {
-  it('is visible when the flag is on', () => {
-    expect(isStageMultiVisibleInOutputGraph(stageMulti({ show_in_output_graph: true }), [])).toBe(true)
+  it('is visible when it has returns', () => {
+    expect(isStageMultiVisibleInOutputGraph(stageMulti({ returns: 8 }))).toBe(true)
   })
 
-  it('is hidden by default (flag off, uncabled) — the fixture default, not an explicit override', () => {
-    expect(isStageMultiVisibleInOutputGraph(stageMulti(), [])).toBe(false)
+  it('is hidden with no returns, whatever its channels', () => {
+    expect(isStageMultiVisibleInOutputGraph(stageMulti({ channels: 24, returns: 0 }))).toBe(false)
   })
+})
 
-  it('stays visible when flagged off but cabled as a from', () => {
-    const multi = stageMulti({ id: 5, show_in_output_graph: false })
-    const wired = cable({ from_kind: 'stage_multi', from_id: 5, to_kind: 'device', to_id: 10 })
-    expect(isStageMultiVisibleInOutputGraph(multi, [wired])).toBe(true)
-  })
-
-  it('stays visible when flagged off but cabled as a to', () => {
-    const multi = stageMulti({ id: 5, show_in_output_graph: false })
-    const wired = cable({ from_kind: 'mixer', from_id: 1, to_kind: 'stage_multi', to_id: 5 })
-    expect(isStageMultiVisibleInOutputGraph(multi, [wired])).toBe(true)
-  })
-
-  it('ignores a cable that belongs to a different stage multi', () => {
-    const multi = stageMulti({ id: 5, show_in_output_graph: false })
-    const wired = cable({ from_kind: 'stage_multi', from_id: 6, to_kind: 'device', to_id: 10 })
-    expect(isStageMultiVisibleInOutputGraph(multi, [wired])).toBe(false)
+describe('stageMultiPorts', () => {
+  it('is the send channels on the input graph and the returns on the output graph', () => {
+    const loom = stageMulti({ id: 5, channels: 24, returns: 8 })
+    const input = stageMultiPorts(loom, 'input')
+    const output = stageMultiPorts(loom, 'output')
+    expect([input.inputs.length, input.outputs.length]).toEqual([24, 24])
+    expect([output.inputs.length, output.outputs.length]).toEqual([8, 8])
+    expect(output.inputs[2]).toMatchObject({ kind: 'stage_multi', id: 5, port: 2, direction: 'in', label: 'Ret 3' })
+    expect(output.outputs[7].label).toBe('Ret 8')
+    expect(input.outputs[0].label).toBe('Out 1')
   })
 })
 

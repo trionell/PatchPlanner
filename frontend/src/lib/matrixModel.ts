@@ -252,8 +252,10 @@ function deviceBox(graph: FlowGraphName, marks: HiddenPort[], device: InputDevic
 const stageboxKey = (id: number) => `stagebox:${id}`
 
 function multiBox(graph: FlowGraphName, marks: HiddenPort[], multi: StageMulti): Box {
-  const { inputs, outputs } = stageMultiPorts(multi)
-  return jackBox(graph, marks, { key: `stage_multi:${multi.id}`, name: multi.name, kind: 'multi', ins: inputs, outs: outputs, many: false, mark: { kind: 'stage_multi', id: multi.id, apart: false } })
+  const { inputs, outputs } = stageMultiPorts(multi, graph)
+  /* On the output side the box is the loom's returns, so its lines read "Loom Ret 3". */
+  const name = graph === 'output' ? `${multi.name} Ret` : multi.name
+  return jackBox(graph, marks, { key: `stage_multi:${multi.id}`, name, kind: 'multi', ins: inputs, outs: outputs, many: false, mark: { kind: 'stage_multi', id: multi.id, apart: false } })
 }
 
 const deskName = (desk: Console) => desk.name || 'Console'
@@ -382,7 +384,7 @@ export interface OutputRig {
 
 export function buildOutputMatrix(rig: OutputRig): MatrixModel {
   const marks = rig.hiddenPorts
-  const multis = rig.stageMultis.filter((multi) => isStageMultiVisibleInOutputGraph(multi, rig.cables as OutputCable[])).map((multi) => multiBox('output', marks, multi))
+  const multis = rig.stageMultis.filter((multi) => isStageMultiVisibleInOutputGraph(multi)).map((multi) => multiBox('output', marks, multi))
   const devices = rig.devices.map((device) => deviceBox('output', marks, device))
   const stageboxes = rig.stageboxes.map((box) => {
     const { inputs, outputs } = stageboxPorts(box)

@@ -37,6 +37,19 @@ export function parseChannels(description: string): number | null {
 }
 
 /**
+ * A stage multi's pairs from its catalog text, name and description together
+ * (catalogs write "EWI 16/4 30m" in the name): "24/8" is 24 channels
+ * and 8 returns; a bare channel count leaves returns unstated, so the form
+ * keeps whatever it had.
+ */
+export function parseMultiPairs(description: string): { channels: number; returns?: number } | null {
+  const inOut = parseInOut(description)
+  if (inOut) return { channels: inOut.inputs, returns: inOut.outputs }
+  const channels = parseChannels(description)
+  return channels === null ? null : { channels }
+}
+
+/**
  * Display label for a catalog item: name plus the distinguishing
  * description ("Mikrofonkabel — 4m") — many items share a bare name.
  */

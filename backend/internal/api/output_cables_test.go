@@ -155,7 +155,7 @@ func TestOutputCableRoundTrip(t *testing.T) {
 	}
 
 	// FR-013: cable_item_id must be null for a cable into a stage multi.
-	status, raw = doJSON(t, http.MethodPost, fmt.Sprintf("%s/events/%d/stage-multis", server.URL, eventID), map[string]any{"name": "Multi 1", "channels": 8, "connector_type": "xlr"})
+	status, raw = doJSON(t, http.MethodPost, fmt.Sprintf("%s/events/%d/stage-multis", server.URL, eventID), map[string]any{"name": "Multi 1", "channels": 8, "returns": 8, "connector_type": "xlr"})
 	if status != http.StatusCreated {
 		t.Fatalf("POST stage multi: status %d body %s", status, raw)
 	}
@@ -234,7 +234,7 @@ func TestStageMultiIndependentChannels(t *testing.T) {
 	cablesURL := fmt.Sprintf("%s/events/%d/output-cables", server.URL, eventID)
 
 	status, raw := doJSON(t, http.MethodPost, fmt.Sprintf("%s/events/%d/stage-multis", server.URL, eventID), map[string]any{
-		"name": "Multi 1", "channels": 8, "connector_type": "xlr", "inventory_item_id": multiItem,
+		"name": "Multi 1", "channels": 8, "returns": 8, "connector_type": "xlr", "inventory_item_id": multiItem,
 	})
 	if status != http.StatusCreated {
 		t.Fatalf("POST stage multi: status %d body %s", status, raw)
@@ -638,5 +638,46 @@ func TestOutputDeviceLinkPorts(t *testing.T) {
 	}
 	if line := byID[subItem]; line.QuantityAudio != 2 {
 		t.Errorf("sub device line audio=%d, want 2", line.QuantityAudio)
+	}
+}
+
+// stage-multi-returns: an output cable lands only on a return, an input cable
+// still on a channel, and a negative return count never saves.
+func TestStageMultiReturnsBoundOutputCables(t *testing.T) {
+	server, database := newTestServer(t)
+	eventID := seedEvent(t, server.URL)
+	wedgeItem := seedItem(t, database, "Wedge", 2, 400)
+	multisURL := fmt.Sprintf("%s/events/%d/stage-multis", server.URL, eventID)
+
+	if status, raw := doJSON(t, http.MethodPost, multisURL, map[string]any{"name": "Bad", "channels": 24, "returns": -1}); status != http.StatusBadRequest {
+		t.Fatalf("POST negative returns: status %d body %s, want 400", status, raw)
+	}
+	status, raw := doJSON(t, http.MethodPost, multisURL, map[string]any{"name": "Loom", "channels": 24, "returns": 8})
+	if status != http.StatusCreated {
+		t.Fatalf("POST 24/8 multi: status %d body %s", status, raw)
+	}
+	multi := decodeJSON[domain.StageMulti](t, raw)
+	if multi.Returns != 8 {
+		t.Fatalf("created returns = %d, want 8", multi.Returns)
+	}
+	multi.Returns = -2
+	if status, raw = doJSON(t, http.MethodPatch, fmt.Sprintf("%s/%d", multisURL, multi.ID), multi); status != http.StatusBadRequest {
+		t.Fatalf("PATCH negative returns: status %d body %s, want 400", status, raw)
+	}
+
+	status, raw = doJSON(t, http.MethodPost, fmt.Sprintf("%s/events/%d/output-devices", server.URL, eventID), map[string]any{"name": "Wedge", "inventory_item_id": wedgeItem, "input_port_count": 1, "input_connector_type": "speakon"})
+	if status != http.StatusCreated {
+		t.Fatalf("POST device: status %d body %s", status, raw)
+	}
+	wedge := decodeJSON[domain.OutputDevice](t, raw)
+
+	cablesURL := fmt.Sprintf("%s/events/%d/output-cables", server.URL, eventID)
+	for port, want := range map[int]int{7: http.StatusCreated, 8: http.StatusBadRequest} {
+		if status, raw := doJSON(t, http.MethodPost, cablesURL, map[string]any{
+			"from_kind": "stage_multi", "from_id": multi.ID, "from_port": port,
+			"to_kind": "device", "to_id": wedge.ID, "to_port": 0,
+		}); status != want {
+			t.Errorf("output cable from return index %d: status %d body %s, want %d", port, status, raw, want)
+		}
 	}
 }

@@ -97,7 +97,10 @@ export function boxUsage(
 ): BoxUsage[] {
   return [
     ...stageboxes.map((box) => ({ name: box.name, used: usedPorts('stagebox', box.id, cables), declared: side === 'input' ? box.input_count : box.output_count })),
-    ...stageMultis.map((multi) => ({ name: multi.name, used: usedPorts('stage_multi', multi.id, cables), declared: multi.channels })),
+    // A multi's output-graph ports are its returns; one without any has none there.
+    ...stageMultis
+      .filter((multi) => side === 'input' || multi.returns > 0)
+      .map((multi) => ({ name: multi.name, used: usedPorts('stage_multi', multi.id, cables), declared: side === 'input' ? multi.channels : multi.returns })),
   ]
 }
 

@@ -129,20 +129,22 @@ func buildRig(data audioGraphData) rigSummary {
 	multis := append([]domain.StageMulti(nil), data.stageMultis...)
 	sort.SliceStable(multis, func(i, j int) bool { return multis[i].Name < multis[j].Name })
 	for _, multi := range multis {
-		key := "stage_multi:" + itoa(multi.ID)
 		item := data.itemName(multi.InventoryItemID)
 		if item == "" && multi.LengthM > 0 {
 			item = fmt.Sprintf("%g m %d-pair loom", multi.LengthM, multi.Channels)
+			if multi.Returns > 0 {
+				item = fmt.Sprintf("%g m %d/%d loom", multi.LengthM, multi.Channels, multi.Returns)
+			}
 		}
 		summary.Rows = append(summary.Rows, rigRow{
 			Name:         multi.Name,
 			Item:         item,
 			Kind:         "Stage multi",
 			Connection:   multi.ConnectorType,
-			InUsed:       count(key, SideIn),
+			InUsed:       multiPairsUsed(data, multi.ID, true),
 			InInstalled:  multi.Channels,
-			OutUsed:      count(key, SideOut),
-			OutInstalled: multi.Channels,
+			OutUsed:      multiPairsUsed(data, multi.ID, false),
+			OutInstalled: multi.Returns,
 		})
 	}
 
@@ -240,4 +242,29 @@ func max0(v int) int {
 		return 0
 	}
 	return v
+}
+
+// multiPairsUsed counts a multi's pairs in use on one graph: its channels on
+// the input graph, its returns on the output graph. A pair is in use when a
+// cable meets either end of it. The shared per-side count would add the two
+// graphs together, which are different pairs in the same loom.
+func multiPairsUsed(data audioGraphData, multiID int64, input bool) int {
+	used := map[int]bool{}
+	mark := func(kind string, id int64, port int) {
+		if kind == "stage_multi" && id == multiID {
+			used[port] = true
+		}
+	}
+	if input {
+		for _, cable := range data.inCables {
+			mark(cable.FromKind, cable.FromID, cable.FromPort)
+			mark(cable.ToKind, cable.ToID, cable.ToPort)
+		}
+	} else {
+		for _, cable := range data.outCables {
+			mark(cable.FromKind, cable.FromID, cable.FromPort)
+			mark(cable.ToKind, cable.ToID, cable.ToPort)
+		}
+	}
+	return len(used)
 }
