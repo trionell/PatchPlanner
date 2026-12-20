@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Console, InputCable, InputChannel, InputDevice, InputSource, Stagebox } from '../types'
 import { applyPlan, cableChanges, hasEffects, makePatch, missedAlong, newGroups, nextFit, patchPoints, pickItem, planMove, pointColor, readPatch, samePatch, sideEffects, tableOf, unpatchPoints, writePatch, type Patch } from './matrix'
-import { boxAtTap, buildAxis, fitCell, hiddenLines, scrollTo, stepCell } from './matrixAxis'
+import { boxAtTap, buildAxis, fitCell, hiddenLines, linesOf, nameScroll, scrollTo, stepCell, stillShift } from './matrixAxis'
 import { buildInputMatrix, buildOutputMatrix, isEmptyMatrix, type PatchCable } from './matrixModel'
 import { accept, blockWords, boxOver, carryBlock, dropBlock, hold, IDLE_SESSION, leaveHalf, patchRun, planOf, pressSquare, stepBlock, unpatchBlock } from './matrixSession'
 import { GENERIC } from '../hooks/useDeskModels'
@@ -401,5 +401,28 @@ describe('the axes', () => {
     expect(scrollTo(0, 100, 20, 40, 10)).toBe(0)
     expect(scrollTo(0, 100, 90, 110, 10)).toBe(20)
     expect(scrollTo(50, 100, 20, 40, 10)).toBe(10)
+  })
+})
+
+describe('keeping the place', () => {
+  const view = { folded: new Set<string>(), opened: new Set<string>(), search: '' }
+  it('keeps the first line in view where it was when a box above it folds', () => {
+    const { patch, cab } = rig(seed())
+    const before = buildAxis(patch, cab.rows, 'out', view)
+    const after = buildAxis(patch, cab.rows, 'out', { ...view, folded: new Set(['sources']) })
+    const below = linesOf(before).find((line) => line.box !== 'sources')!
+    expect(stillShift(before, after, before.at.get(below.id)!)).toBe(after.at.get(below.id)! - before.at.get(below.id)!)
+    expect(stillShift(before, before, 3)).toBe(0)
+  })
+
+  it('keeps a folded name under the finger, and an open one where it was', () => {
+    const { patch, desk } = rig(seed())
+    const local = 'console_local:1'
+    const folded = buildAxis(patch, desk.rows, 'out', { ...view, folded: new Set([local]) })
+    const group = folded.groups.find((candidate) => candidate.box.key === local)!
+    expect(group.folded).toBe(true)
+    expect(nameScroll(folded, 'out', 32, { key: local, start: 40, tap: 50 })).toBe(group.start * 32 - 40)
+    expect(nameScroll(folded, 'out', 32, { key: local, start: 0, tap: 116 })).toBe(group.start * 32 - 100)
+    expect(nameScroll(folded, 'out', 32, { key: 'nothing', start: 0 })).toBeUndefined()
   })
 })

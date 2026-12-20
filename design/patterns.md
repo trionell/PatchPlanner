@@ -669,8 +669,9 @@ P1 does not have a width condition. A phone surface is one bordered thing:
     `overflow-y-auto` and never `hidden` so what does not fit stays reachable. That
     pairing is what was missing.
 
-  **Every signed-in phone surface is a panel or a canvas**, which is what makes this
-  safe; a surface that is neither is a surface that will collapse.
+  **Every signed-in phone surface is a panel, a canvas or the matrix**, which is what makes
+  this safe; a surface that is none of these is a surface that will collapse. The matrix
+  takes the whole screen (§7i).
 
 ### 7c · The row
 
@@ -788,7 +789,7 @@ the picture of where the signal goes.
 | Select | tap a node or a rail row — the label, never the 7 px dot. A press that moves 3 px was a pan |
 | Inspect **and edit** | the rail's contents in a bottom sheet (`components.md` §5) |
 | Search | dims the rest, and **moves the window to the first match** |
-| Place · patch · drag | **absent** — see 7g |
+| Place · patch · drag | **absent** — see 7g. Patching on a phone is the Matrix's job (§7i) |
 
 The pan is the platform's *because* of that last row: withholding the gestures that
 would compete for the same finger is what leaves one-finger scrolling free, with
@@ -805,7 +806,8 @@ The **lane bands are gone**, at both reaches. They were three tinted regions nam
 a claim about where nodes are. Once nothing constrains where a node may sit, the
 claim is decoration that can be false. The cables already carry direction.
 
-**The canvas is a viewport, and nothing is pinned to its edges.** The graph has one
+**The canvas is a viewport, and nothing is pinned to its edges.** The matrix is not a canvas
+in this sense: its heads are its coordinates, and they stay (§7i). The graph has one
 local coordinate system; pan and zoom move the window onto it and move nothing
 within it. So on a phone there are **no rails** — not the sources rail, not the
 inspector, not a legend anchored to a corner. Panning to the sources means the desk
@@ -909,7 +911,8 @@ The line is the **gesture**, not the object and not the screen. Everything an
 element *is* — its name, its kind, its mic, its stand, its notes, its address — is
 a form over a row, and forms are what a phone is good at. So the same stage plot
 that will not let you move a riser will let you tap it and rename it; the same flow
-canvas that will not let you patch will let you change what is on the end of the
+canvas that will not let you patch — the Matrix will: there a patch is a point you aim at and
+a button you press, not a drag — will let you change what is on the end of the
 cable that is already there.
 
 **But a surface never destroys what it cannot author.** The gesture line says what a
@@ -957,6 +960,34 @@ the easier answer on a phone anyway.
 
 Every phone surface reaches the export it has: PDF and `.xlsx` are downloads, and
 downloads are the one thing a phone does as well as a desk.
+
+### 7i · The matrix in the hand
+
+§4d's matrix, held. It is the one place a phone patches.
+
+- **It fills the screen** (`fixed inset-0`, under `Dialog` and `Sheet`), because the
+  panel's header, switcher, bar and the bottom menu would leave about four rows. `‹`
+  returns to Sheet or Flow, whichever was before.
+- **A tap aims, at every zoom, and a button changes the patch.** If a tap patched at one
+  zoom and aimed at another, the zoom would have to be known before the grid could be
+  touched. After a save the button leaves its place until the next aim, so a double tap
+  cannot undo it. A question's answers are never where the button that raised it was.
+- **The heads are pinned**, because a square means nothing without its two names. This is
+  where it parts from §7f's canvas. A tap on a jack's or channel's name goes to the square
+  it is patched at, then the next.
+- **A tap on a box name folds or opens it at once**, keeping the name under the finger and
+  the other direction still. A box that holds the selection or a held block does not fold,
+  and nothing folds while a question is open; the bar says why. An aim in a folded box is
+  lit again when it opens.
+- **Select** draws a box with two taps for its corners, then handles to change them; the grid
+  scrolls when a handle reaches its edge. A box over patched squares holds them, over empty
+  ones it offers to patch the run.
+- **The arrows move the aim, or the held block, by one.** Everything else the desk's line
+  says is said in the bar, at 44 px.
+- **One finger scrolls with the phone's own momentum, two zoom about the point between them**;
+  the readout's *See all* shows the whole table and *Go back* returns. It opens at 32 px, top
+  left, and after that where it was left, per table, on that device.
+- **On its side** the bars stand in a column beside the grid.
 
 ## 8 · Paper
 

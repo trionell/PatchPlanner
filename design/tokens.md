@@ -265,6 +265,11 @@ a media query**:
 
 > **Is this being read at arm's length, on a screen held in one hand?**
 
+**One surface adds a second test, and only for itself.** The audio Matrix also takes its
+phone form on a screen under 500 px high (`useHandForm`), because a large phone on its
+side is wider than 767 px and 500 px of height is too little for the desk's grid. Every
+other surface keeps the one definition below.
+
 `useIsMobile()` — `(max-width: 767px)`, one definition, sitting on the project's
 existing `md` breakpoint. It returns a boolean a component *branches* on. That is
 deliberate and it is not a shortcut: the phone renders a different composition of
@@ -405,6 +410,19 @@ padding the control needed anyway.
 > the safe area and every `env(safe-area-inset-*)` evaluates to `0`. That was
 > true here from Slice 21 to Slice 33 — two call sites, inert, on the device
 > they were written for ([audit.md](audit.md) M10).
+
+### The matrix in a hand
+
+| | Value | Why |
+|---|---|---|
+| Zoom steps | `16`, `22`, `32`, `44` px a line; `32` is 100 %. Fit is below them when it is smaller | 44 is a finger's square; 32 is where a name can be read |
+| Row head · column head | `108px` · `114px`, both `44px` below `14px` a line | Under 14 px there are no names to show, only boxes and every second to eighth number |
+| Mark | half the line, `4px` to `16px` | |
+| Aim ring | `2px` `amber-500`, never drawn under `16px` | It must be seen at See all too |
+| Corner handle | drawn `22px` in a `44px` target | |
+| Fold mark | `▾` open, `▸` folded, `12px` `zinc-300` | |
+| A box name's target | `44px`, or twice the line where that is less, reaching at most half into each neighbour; of two in reach the smaller wins, then the nearer | |
+| Side column | `216px`, on its side | Height is what is short, so the bars stand beside the grid |
 
 ### What the phone does not re-decide
 

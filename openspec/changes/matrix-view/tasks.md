@@ -31,20 +31,20 @@
 
 ## 5. Phone
 
-- [ ] 5.1 `MatrixHand`: full screen, pinned heads, scroll, pinch, zoom steps, See all, remembered view
-- [ ] 5.2 Aim, patch, nudge, names that jump to their square, Select with handles, held block, question
-- [ ] 5.3 Fold by tap, hidden jacks, search, overflow, landscape, viewer
-- [ ] 5.4 Matrix in the phone's view switch; the Flow note points to it; render tests
+- [x] 5.1 `MatrixHand`: full screen, pinned heads, scroll, pinch, zoom steps, See all, remembered view
+- [x] 5.2 Aim, patch, nudge, names that jump to their square, Select with handles, held block, question
+- [x] 5.3 Fold by tap, hidden jacks, search, overflow, landscape, viewer
+- [x] 5.4 Matrix in the phone's view switch; the Flow note points to it; render tests
 
 ## 6. Design language
 
 - [x] 6.1 With the desk: `tokens.md` §3 and §5, `patterns.md` §1, §2, §4d and §5, `components.md` §2
-- [ ] 6.2 With the phone: `tokens.md` §7 (the 500 px rule included), `patterns.md` §7b, §7f, §7g and §7i, `components.md` §5, `principles.md` P9
+- [x] 6.2 With the phone: `tokens.md` §7 (the 500 px rule included), `patterns.md` §7b, §7f, §7g and §7i, `components.md` §5, `principles.md` P9
 
 ## 7. Close out
 
-- [ ] 7.1 Gates, and golangci-lint from the scratchpad
-- [ ] 7.2 Browser walk on a copy of the database: desk, phone by touch emulation, viewer, both tabs
+- [x] 7.1 Gates, and golangci-lint from the scratchpad
+- [x] 7.2 Browser walk on a copy of the database: desk, phone by touch emulation, viewer, both tabs
 - [ ] 7.3 Independent review; fix what it finds
 - [ ] 7.4 Record the change in `ROADMAP.md`
 - [ ] 7.5 Field test on a real phone (the user)

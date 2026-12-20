@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react'
-import { linesOf, type Axis } from '../lib/matrixAxis'
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { stillShift, type Axis } from '../lib/matrixAxis'
 
 /**
  * Keeps the matrix where it is when lines come or go above what is in view: the
@@ -8,6 +8,17 @@ import { linesOf, type Axis } from '../lib/matrixAxis'
  */
 export function useStillAxes(ref: RefObject<HTMLElement | null>, cols: Axis, rows: Axis, size: number, view: string) {
   const was = useRef({ cols, rows, view })
+  /* Read as it scrolls: once the lines have changed, a shorter table has already been cut to its new end. */
+  const scroll = useRef({ x: 0, y: 0 })
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const read = () => {
+      scroll.current = { x: el.scrollLeft, y: el.scrollTop }
+    }
+    el.addEventListener('scroll', read, { passive: true })
+    return () => el.removeEventListener('scroll', read)
+  }, [ref])
   useLayoutEffect(() => {
     const before = was.current
     was.current = { cols, rows, view }
@@ -17,13 +28,9 @@ export function useStillAxes(ref: RefObject<HTMLElement | null>, cols: Axis, row
       el.scrollTo(0, 0)
       return
     }
-    const shift = (old: Axis, now: Axis, scroll: number) => {
-      if (old === now) return 0
-      const still = linesOf(old).find((line) => (old.at.get(line.id) as number) * size >= scroll && now.at.has(line.id))
-      return still ? ((now.at.get(still.id) as number) - (old.at.get(still.id) as number)) * size : 0
-    }
-    const dx = shift(before.cols, cols, el.scrollLeft)
-    const dy = shift(before.rows, rows, el.scrollTop)
-    if (dx || dy) el.scrollBy(dx, dy)
+    const { x, y } = scroll.current
+    const left = x + stillShift(before.cols, cols, x / size) * size
+    const top = y + stillShift(before.rows, rows, y / size) * size
+    if (left !== x || top !== y) el.scrollTo(left, top)
   }, [ref, cols, rows, size, view])
 }
