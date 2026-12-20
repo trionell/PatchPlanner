@@ -1924,7 +1924,7 @@ function StageMultiNode({ x, y, stageMulti, cables, hidden, pendingPort, onPortC
   selected?: boolean
   onSelect?: () => void
 }) {
-  const { inputs, outputs } = stageMultiPorts(stageMulti)
+  const { inputs, outputs } = stageMultiPorts(stageMulti, 'input')
   const group = portGroup({ graph: 'input', kind: 'stage_multi', id: stageMulti.id }, 'both', stageMulti.channels, cables, hidden)
   const wiring = wiringFor(cables, pendingPort, colorContext, onPortClick, onPortPointerDown, registerPort)
   return (

@@ -114,12 +114,12 @@ func DeleteStagebox(db *sql.DB, id int64) error {
 	return tx.Commit()
 }
 
-const stageMultiColumns = `id, event_id, name, COALESCE(length_m, 0), COALESCE(channels, 24), COALESCE(connector_type, 'xlr'), inventory_item_id, position_x, position_y, input_position_x, input_position_y, show_in_output_graph`
+const stageMultiColumns = `id, event_id, name, COALESCE(length_m, 0), COALESCE(channels, 24), COALESCE(connector_type, 'xlr'), inventory_item_id, position_x, position_y, input_position_x, input_position_y, returns`
 
 func scanStageMulti(row scanner) (domain.StageMulti, error) {
 	var item domain.StageMulti
 	var invID sql.NullInt64
-	if err := row.Scan(&item.ID, &item.EventID, &item.Name, &item.LengthM, &item.Channels, &item.ConnectorType, &invID, &item.PositionX, &item.PositionY, &item.InputPositionX, &item.InputPositionY, &item.ShowInOutputGraph); err != nil {
+	if err := row.Scan(&item.ID, &item.EventID, &item.Name, &item.LengthM, &item.Channels, &item.ConnectorType, &invID, &item.PositionX, &item.PositionY, &item.InputPositionX, &item.InputPositionY, &item.Returns); err != nil {
 		return domain.StageMulti{}, fmt.Errorf("scan stage multi: %w", err)
 	}
 	item.InventoryItemID = int64PtrFromNull(invID)
@@ -149,8 +149,8 @@ func GetStageMulti(db *sql.DB, id int64) (domain.StageMulti, error) {
 }
 
 func CreateStageMulti(db *sql.DB, sm domain.StageMulti) (domain.StageMulti, error) {
-	result, err := db.Exec(`INSERT INTO stage_multis (event_id, name, length_m, channels, connector_type, inventory_item_id, position_x, position_y, input_position_x, input_position_y, show_in_output_graph) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		sm.EventID, sm.Name, sm.LengthM, sm.Channels, sm.ConnectorType, nullInt64(sm.InventoryItemID), sm.PositionX, sm.PositionY, sm.InputPositionX, sm.InputPositionY, sm.ShowInOutputGraph)
+	result, err := db.Exec(`INSERT INTO stage_multis (event_id, name, length_m, channels, connector_type, inventory_item_id, position_x, position_y, input_position_x, input_position_y, returns) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		sm.EventID, sm.Name, sm.LengthM, sm.Channels, sm.ConnectorType, nullInt64(sm.InventoryItemID), sm.PositionX, sm.PositionY, sm.InputPositionX, sm.InputPositionY, sm.Returns)
 	if err != nil {
 		return domain.StageMulti{}, fmt.Errorf("create stage multi: %w", err)
 	}
@@ -159,8 +159,8 @@ func CreateStageMulti(db *sql.DB, sm domain.StageMulti) (domain.StageMulti, erro
 }
 
 func UpdateStageMulti(db *sql.DB, id int64, sm domain.StageMulti) (domain.StageMulti, error) {
-	_, err := db.Exec(`UPDATE stage_multis SET name = ?, length_m = ?, channels = ?, connector_type = ?, inventory_item_id = ?, position_x = ?, position_y = ?, input_position_x = ?, input_position_y = ?, show_in_output_graph = ? WHERE id = ?`,
-		sm.Name, sm.LengthM, sm.Channels, sm.ConnectorType, nullInt64(sm.InventoryItemID), sm.PositionX, sm.PositionY, sm.InputPositionX, sm.InputPositionY, sm.ShowInOutputGraph, id)
+	_, err := db.Exec(`UPDATE stage_multis SET name = ?, length_m = ?, channels = ?, connector_type = ?, inventory_item_id = ?, position_x = ?, position_y = ?, input_position_x = ?, input_position_y = ?, returns = ? WHERE id = ?`,
+		sm.Name, sm.LengthM, sm.Channels, sm.ConnectorType, nullInt64(sm.InventoryItemID), sm.PositionX, sm.PositionY, sm.InputPositionX, sm.InputPositionY, sm.Returns, id)
 	if err != nil {
 		return domain.StageMulti{}, fmt.Errorf("update stage multi: %w", err)
 	}
@@ -1106,12 +1106,23 @@ func StageboxOutputPortCount(db *sql.DB, id int64) (int, error) {
 }
 
 // StageMultiChannelCount returns a stage multi's live channel count,
-// which is also its live port count on each side.
+// which is also its port count on each side of the input graph.
 func StageMultiChannelCount(db *sql.DB, id int64) (int, error) {
 	var count int
 	err := db.QueryRow(`SELECT COALESCE(channels, 0) FROM stage_multis WHERE id = ?`, id).Scan(&count)
 	if err != nil {
 		return 0, fmt.Errorf("stage multi channel count: %w", err)
+	}
+	return count, nil
+}
+
+// StageMultiReturnCount returns a stage multi's live return count, which is
+// its port count on each side of the output graph.
+func StageMultiReturnCount(db *sql.DB, id int64) (int, error) {
+	var count int
+	err := db.QueryRow(`SELECT returns FROM stage_multis WHERE id = ?`, id).Scan(&count)
+	if err != nil {
+		return 0, fmt.Errorf("stage multi return count: %w", err)
 	}
 	return count, nil
 }

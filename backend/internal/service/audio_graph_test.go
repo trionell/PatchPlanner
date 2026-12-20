@@ -394,8 +394,9 @@ func TestBuildRigDerivesEveryFigure(t *testing.T) {
 	if !ok {
 		t.Fatal("no stage multi row")
 	}
-	if multi.InInstalled != 16 || multi.OutInstalled != 16 {
-		t.Errorf("multi = %d / %d pairs, want 16 / 16", multi.InInstalled, multi.OutInstalled)
+	// Its outs are its returns, and the fixture's multi has none.
+	if multi.InInstalled != 16 || multi.OutInstalled != 0 {
+		t.Errorf("multi = %d / %d pairs, want 16 / 0", multi.InInstalled, multi.OutInstalled)
 	}
 
 	if rig.TotalInInstalled == 0 || rig.TotalOutInstalled == 0 {
@@ -421,31 +422,31 @@ func TestBuildOutputGraphWalksToTheDestination(t *testing.T) {
 	}
 }
 
-func TestBuildOutputGraphRespectsStageMultiVisibility(t *testing.T) {
+// stage-multi-returns: on the output graph a multi is its returns, and one
+// with none is not drawn there; the input graph keeps its send channels.
+func TestStageMultiReturnsSizeTheOutputGraph(t *testing.T) {
 	database, eventID, inventoryID := seedAudioEvent(t)
 
-	// Neither multi below sets ShowInOutputGraph — proving the *default* is
-	// hidden (Go's bool zero value), not just that explicitly hiding works.
-	hiddenUncabled, err := db.CreateStageMulti(database, domain.StageMulti{
-		EventID: eventID, Name: "Hidden uncabled", Channels: 8, ConnectorType: "XLR-3",
+	sendsOnly, err := db.CreateStageMulti(database, domain.StageMulti{
+		EventID: eventID, Name: "Sends only", Channels: 8, ConnectorType: "XLR-3",
 	})
 	if err != nil {
-		t.Fatalf("create hidden uncabled multi: %v", err)
+		t.Fatalf("create sends-only multi: %v", err)
 	}
-	hiddenCabled, err := db.CreateStageMulti(database, domain.StageMulti{
-		EventID: eventID, Name: "Hidden but cabled", Channels: 8, ConnectorType: "XLR-3",
+	loom, err := db.CreateStageMulti(database, domain.StageMulti{
+		EventID: eventID, Name: "Loom", LengthM: 30, Channels: 24, Returns: 8, ConnectorType: "XLR-3",
 	})
 	if err != nil {
-		t.Fatalf("create hidden cabled multi: %v", err)
+		t.Fatalf("create 24/8 multi: %v", err)
 	}
 	speaker, err := db.CreateOutputDevice(database, domain.OutputDevice{
-		EventID: eventID, Name: "Fill speaker", InputPortCount: 1,
+		EventID: eventID, Name: "Wedge", InputPortCount: 1,
 	})
 	if err != nil {
 		t.Fatalf("create output device: %v", err)
 	}
 	mustOutCable(t, database, domain.OutputCable{
-		EventID: eventID, FromKind: "stage_multi", FromID: hiddenCabled.ID, FromPort: 0,
+		EventID: eventID, FromKind: "stage_multi", FromID: loom.ID, FromPort: 2,
 		ToKind: "device", ToID: speaker.ID, ToPort: 0,
 	})
 
@@ -455,16 +456,32 @@ func TestBuildOutputGraphRespectsStageMultiVisibility(t *testing.T) {
 	}
 
 	output := buildOutputGraph(data)
-	if _, ok := output.Node("stage_multi:" + itoa(hiddenUncabled.ID)); ok {
-		t.Error("hidden, uncabled stage multi drawn in the output graph")
+	if _, ok := output.Node("stage_multi:" + itoa(sendsOnly.ID)); ok {
+		t.Error("a multi with no returns drawn in the output graph")
 	}
-	if _, ok := output.Node("stage_multi:" + itoa(hiddenCabled.ID)); !ok {
-		t.Error("hidden but cabled stage multi omitted from the output graph")
+	node, ok := output.Node("stage_multi:" + itoa(loom.ID))
+	if !ok {
+		t.Fatal("a multi with returns omitted from the output graph")
+	}
+	if len(node.Inputs) != 8 || len(node.Outputs) != 8 {
+		t.Errorf("output node has %d/%d ports, want its 8 returns on each side", len(node.Inputs), len(node.Outputs))
 	}
 
 	input := buildInputGraph(data)
-	if _, ok := input.Node("stage_multi:" + itoa(hiddenUncabled.ID)); !ok {
-		t.Error("the visibility flag hid a stage multi from the input graph too")
+	if _, ok := input.Node("stage_multi:" + itoa(sendsOnly.ID)); !ok {
+		t.Error("a multi with no returns left off the input graph")
+	}
+	if in, ok := input.Node("stage_multi:" + itoa(loom.ID)); !ok || len(in.Inputs) != 24 {
+		t.Errorf("input node = %v ports (found %v), want the 24 channels", len(in.Inputs), ok)
+	}
+
+	for _, row := range buildRig(data).Rows {
+		if row.Name != "Loom" {
+			continue
+		}
+		if row.Item != "30 m 24/8 loom" || row.InInstalled != 24 || row.OutInstalled != 8 || row.OutUsed != 1 || row.InUsed != 0 {
+			t.Errorf("rig row = %+v, want 30 m 24/8 loom, 0/24 in, 1/8 out", row)
+		}
 	}
 }
 

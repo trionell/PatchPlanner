@@ -65,6 +65,21 @@ describe('the matrix model', () => {
     expect(model.tables.map((t) => t.name)).toEqual(['Out of the desk', 'Stage cabling'])
     expect(model.lines.get('mixer:3>1')).toMatchObject({ name: 'Main R', role: 'R', many: true })
   })
+
+  it('offers a multi its returns on the output side, and leaves one without returns out', () => {
+    const at = { event_id: 1, length_m: 30, connector_type: 'xlr', position_x: 0, position_y: 0, input_position_x: 0, input_position_y: 0 }
+    const loom = { ...at, id: 7, name: 'Loom', channels: 24, returns: 8 }
+    const sendsOnly = { ...at, id: 8, name: 'Sends', channels: 12, returns: 0 }
+    const output = buildOutputMatrix({ outputs: [], devices: [], stageboxes: [box], stageMultis: [loom, sendsOnly], consoles: [desk], cables: [], hiddenPorts: [] })
+    const boxes = output.tables.flatMap((t) => [...t.rows, ...t.cols])
+    const multi = boxes.find((b) => b.key === 'stage_multi:7')
+    expect(multi?.in).toHaveLength(8)
+    expect(multi?.out).toHaveLength(8)
+    expect(multi?.in[2].name).toBe('Loom Ret 3')
+    expect(boxes.some((b) => b.key === 'stage_multi:8')).toBe(false)
+    const input = buildInputMatrix({ sources: [], channels: [], devices: [], stageboxes: [], stageMultis: [loom], consoles: [desk], cables: [], hiddenPorts: [], modelOf: () => GENERIC })
+    expect(input.tables.flatMap((t) => t.rows).find((b) => b.key === 'stage_multi:7')?.out).toHaveLength(24)
+  })
 })
 
 describe('moving a block', () => {
