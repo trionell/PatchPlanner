@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CalendarRange, LayoutDashboard, LogOut, MoreHorizontal, Package2, Settings } from 'lucide-react'
+import { CalendarRange, LayoutDashboard, LogOut, MoreHorizontal, Package2, Settings, Shield } from 'lucide-react'
 import { NavLink } from 'react-router'
 import { logout } from '../../api/auth'
 import { cn } from '../../lib/utils'
@@ -12,7 +12,7 @@ const primaryItems = [
 ]
 
 /** Phone-width replacement for Layout.tsx's fixed sidebar — a persistent bottom tab bar with the 3 primary destinations plus a "More" overflow sheet for My Defaults and sign-out (research.md R2). */
-export function MobileNav() {
+export function MobileNav({ isAdmin = false }: { isAdmin?: boolean }) {
   const [moreOpen, setMoreOpen] = useState(false)
 
   async function handleLogout() {
@@ -69,6 +69,18 @@ export function MobileNav() {
           were both filed under. It is `ui/Sheet` now, and its `border-zinc-800`
           becomes the Frame role's `border-zinc-700` on the way (tokens.md §1). */}
       <Sheet flush open={moreOpen} onClose={() => setMoreOpen(false)} title="More">
+        {/* Only for an admin, above My Defaults: the bar holds three because three
+            fit, so a fifth destination joins the overflow (patterns.md §7a). */}
+        {isAdmin && (
+          <NavLink
+            to="/admin"
+            onClick={() => setMoreOpen(false)}
+            className="flex min-h-[52px] items-center gap-3 border-b border-zinc-800/60 px-4 text-sm text-zinc-200"
+          >
+            <Shield className="h-4 w-4 text-zinc-400" />
+            Admin
+          </NavLink>
+        )}
         <NavLink
           to="/my-defaults"
           onClick={() => setMoreOpen(false)}

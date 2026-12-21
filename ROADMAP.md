@@ -2,22 +2,22 @@
 
 ## What remains
 
-**Slices 0–43 and 46–59 are delivered.** This file is a per-slice record written
-after delivery; everything below this section is history. Two defects are open: D7 and D11.
+**Slices 0–43 and 46–60 are delivered.** This file is a per-slice record written
+after delivery; everything below this section is history. Three defects are open: D7, D11 and D12.
 Slice 46 — the stage plot icon set redrawn by hand — is on
 `redraw-stage-plot-icons` and awaiting the user's decision to merge. Slice 53 —
 device jacks — merged 2026-12-16, and Slice 54 — duplicate in the Rig drawer —
-merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21.
+merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21. Slice 60 — the admin console — merged 2026-12-21.
 
 | | |
 |---|---|
 | **D7** — Resizing an element leaves the third dimension behind | open |
-| **Slice 60** — Admin role, console and the sign-up switch | planned |
 | **Slice 61** — Terms, privacy, account deletion and export | planned |
 | **Slice 62** — Invites by link | planned |
 | **Slice 63** — Operations, and opening sign-up | planned |
 | **Slice 64** — Dependency major versions | planned |
 | **D11** — Loading the audio patch can fail with SQLITE_BUSY | open |
+| **D12** — A catalog with anything in it cannot be deleted | open |
 
 The table is empty because the roadmap is **asking**, not because the tool is
 finished. Slices 40 and 41 — the audio plan and the stage plot as generated
@@ -164,7 +164,24 @@ privacy policy URL. **63** is last.
   - Session rotation at sign-in, and an idle timeout beside the 720 h TTL.
   - `govulncheck` and `npm audit` in CI.
   - Close the slice with `/security-review`.
-- **Slice 60 — Admin role, console and the sign-up switch.** Needs a mockup.
+- **Slice 60 — Admin role, console and the sign-up switch** (`openspec/changes/archive/2026-12-21-admin-console`).
+  **Merged to main 2026-12-21; archived the same day, its specs synced into
+  `account-administration`, `sign-up-control` and `audit-log`.** Mockup approved by the user
+  2026-12-21, with five answers: no admin acts on any admin, self included, and
+  revoking admin stays a manual DB edit; the list gates **new accounts only**, so an
+  existing account signs in whatever the switch says; refused sign-ins are logged,
+  a stranger's email included; the contact address is a constant in the code; delete
+  is offered only on a suspended account. Migration 064. `PATCHPLANNER_ADMIN_EMAILS`
+  must be set on the server before deploy, or nobody is admin;
+  `PATCHPLANNER_ALLOWED_EMAILS` seeds the list on the first start and is then
+  ignored. One deviation from the mockup: a user suspended mid-session lands on a
+  plain `/login`, not `?error=suspended`, because suspension deletes the session the
+  server would need to say whose it was; the suspended message shows at their next
+  sign-in. The review found that an account owning a non-empty catalog could not be
+  deleted (items and categories have no `ON DELETE`), now fixed and checked by
+  deleting every account on a copy of the real DB; and that an email Google has not
+  verified could have named an admin — such an email now neither names an admin nor
+  matches the list. The original brief follows.
   - `users.is_admin`, seeded from a new `PATCHPLANNER_ADMIN_EMAILS` at sign-in
     and kept in the DB afterwards.
   - `users.status` (active | suspended). Suspending deletes the user's sessions,
@@ -2641,6 +2658,41 @@ of a traced fault; neither is yours to grant. Once it is approved, an open defec
 also takes a row in **What remains** at the top of this file, and loses that row
 when it is fixed. The section stays either way: the index is the worklist, the
 sections are the record.
+
+### D12 — A catalog with anything in it cannot be deleted
+
+**Found:** 2026-12-21, by the review of Slice 60, and confirmed with a throwaway
+test: `DeleteInventory` on an inventory with one category and one item, bound to no
+event, returns `FOREIGN KEY constraint failed (787)`. On the page, deleting a
+catalog from its manage drawer fails for any catalog that has been imported or
+filled by hand; only an empty one goes.
+
+**Cause.** `db.DeleteInventory` (`backend/internal/db/inventories.go:156`) checks
+that no event is bound, then runs a bare `DELETE FROM inventories WHERE id = ?`.
+`inventory_items.inventory_id` and `inventory_categories.inventory_id` reference
+`inventories(id)` with no `ON DELETE` action (migration 038), and `foreign_keys(1)`
+is on, so the delete is refused while either has a row. Fixture modes and rent
+factors cascade and are not the problem.
+
+Slice 60's `DeleteAccount` (`backend/internal/db/admin.go`) hit the same constraint
+and fixed it for itself, by deleting the owned inventories' items, then categories,
+then the inventories, in one transaction. `DeleteInventory` was left as it was,
+because it was outside that slice.
+
+**What a fix has to cover:**
+- Deleting an unbound catalog with items and categories succeeds, in one
+  transaction, and leaves no orphaned row (`PRAGMA foreign_key_check` is clean).
+- A catalog still bound to an event is refused as today (`ErrInUse`, 409).
+- A regression test that fails on today's code: a catalog with a category and an
+  item, not an empty one. The empty one is why this was never caught.
+
+**The decision a fix makes first.** Whether an item of the catalog can still be
+referenced by an event row when no event is bound to the catalog: about thirty
+event-side columns reference `inventory_items(id)` with no `ON DELETE` action
+(migrations 003 to 062). If one can, the transaction fails there next, and the fix
+has to choose between refusing with a count, as `CountItemReferences` does for a
+single item, and clearing those references. If none can, deleting items and then
+categories before the inventory is the whole fix, as it was for `DeleteAccount`.
 
 ### D11 — Loading the audio patch can fail with SQLITE_BUSY
 

@@ -16,6 +16,9 @@ type Profile struct {
 	Email      string
 	Name       string
 	PictureURL string
+	// EmailUnverified is set when Google does not vouch for Email. Named for
+	// the exception so the zero value is the ordinary, verified case.
+	EmailUnverified bool
 }
 
 // IdentityProvider abstracts the OAuth code-exchange dance so handler
@@ -77,15 +80,18 @@ func (p *GoogleIdentityProvider) Exchange(ctx context.Context, code string) (Pro
 		Email   string `json:"email"`
 		Name    string `json:"name"`
 		Picture string `json:"picture"`
+		// Absent reads as false, so an answer without it is not trusted.
+		VerifiedEmail bool `json:"verified_email"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 		return Profile{}, fmt.Errorf("decode userinfo: %w", err)
 	}
 
 	return Profile{
-		Sub:        body.ID,
-		Email:      body.Email,
-		Name:       body.Name,
-		PictureURL: body.Picture,
+		Sub:             body.ID,
+		Email:           body.Email,
+		Name:            body.Name,
+		PictureURL:      body.Picture,
+		EmailUnverified: !body.VerifiedEmail,
 	}, nil
 }

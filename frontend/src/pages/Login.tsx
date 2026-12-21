@@ -3,17 +3,16 @@ import { Navigate, useSearchParams } from 'react-router'
 import { loginUrl } from '../api/auth'
 import { useCurrentUser } from '../hooks/useCurrentUser'
 import { buttonClasses } from '../components/ui/buttonVariants'
+import { LoginRefusal } from '../components/LoginRefusal'
 
-const ERROR_MESSAGES: Record<string, string> = {
-  not_allowed: "This Google account isn't authorized for PatchPlanner.",
-  state_mismatch: 'Sign-in failed — please try again.',
-  exchange_failed: 'Sign-in failed — please try again.',
-}
+/** A refusal is about the account, so the way on is another one. */
+const ACCOUNT_REFUSALS = new Set(['not_allowed', 'suspended'])
 
 export function LoginPage() {
   const { user, isLoading } = useCurrentUser()
   const [searchParams] = useSearchParams()
   const error = searchParams.get('error')
+  const refused = error !== null && ACCOUNT_REFUSALS.has(error)
 
   if (!isLoading && user) {
     return <Navigate to="/" replace />
@@ -33,15 +32,17 @@ export function LoginPage() {
         </div>
         {error && (
           <p className="rounded-md border border-red-800 bg-red-950/50 px-4 py-3 text-sm text-red-300">
-            {ERROR_MESSAGES[error] ?? 'Sign-in failed — please try again.'}
+            <LoginRefusal error={error} email={searchParams.get('email')} />
           </p>
         )}
         {/*
           An anchor, because it navigates to an OAuth URL — but wearing the
           primary button's own classes rather than a copy of them (Slice 29).
+          After a refusal it asks Google for the account chooser, or Google would
+          sign the refused account straight back in.
         */}
-        <a href={loginUrl} className={`${buttonClasses()} w-full`}>
-          Sign in with Google
+        <a href={refused ? `${loginUrl}?prompt=select_account` : loginUrl} className={`${buttonClasses()} w-full`}>
+          {refused ? 'Sign in with another Google account' : 'Sign in with Google'}
         </a>
       </div>
     </div>

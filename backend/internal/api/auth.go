@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/base64"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -12,16 +13,20 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/trionell/patchplanner/internal/api/middleware"
 	"github.com/trionell/patchplanner/internal/db"
+	"github.com/trionell/patchplanner/internal/domain"
 	"github.com/trionell/patchplanner/internal/service"
 )
 
 // AuthConfig holds the OAuth/session configuration built from environment
 // variables in cmd/main.go.
 type AuthConfig struct {
-	Provider      service.IdentityProvider
-	AllowedEmails []string
-	FrontendURL   string
-	SessionTTL    time.Duration
+	Provider service.IdentityProvider
+	// AdminEmails, from PATCHPLANNER_ADMIN_EMAILS, makes an account admin at
+	// sign-in and lets it create an account while sign-up is closed. Who
+	// else may sign up is the DB's sign-up list and switch.
+	AdminEmails []string
+	FrontendURL string
+	SessionTTL  time.Duration
 	// SessionIdle ends a session that has not been used for this long.
 	SessionIdle time.Duration
 }
@@ -66,7 +71,13 @@ func (h AuthHandler) login(w http.ResponseWriter, r *http.Request) {
 		Secure:   middleware.RequestIsSecure(r),
 		MaxAge:   600,
 	})
-	http.Redirect(w, r, h.Config.Provider.AuthCodeURL(state), http.StatusFound)
+	target := h.Config.Provider.AuthCodeURL(state)
+	// After a refusal the login page asks for Google's account chooser, or
+	// Google would silently reuse the account that was just refused.
+	if r.URL.Query().Get("prompt") == "select_account" {
+		target += "&prompt=select_account"
+	}
+	http.Redirect(w, r, target, http.StatusFound)
 }
 
 func (h AuthHandler) callback(w http.ResponseWriter, r *http.Request) {
@@ -86,11 +97,38 @@ func (h AuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Allow-list check happens before any users write — a rejected
-	// attempt must leave no trace (FR-003).
-	if !service.IsAllowedEmail(profile.Email, h.Config.AllowedEmails) {
-		h.redirectToLogin(w, r, "not_allowed", profile.Email)
+	// The gate runs before any users write, so a refusal changes no account;
+	// it leaves only its audit row.
+	ip := middleware.ClientIP(r)
+	// An email Google has not verified could be anyone's, so it neither names
+	// an admin nor matches the sign-up list. An existing account still signs
+	// in by google_sub, and open sign-up still lets it make one.
+	isAdminEmail := !profile.EmailUnverified && service.IsAllowedEmail(profile.Email, h.Config.AdminEmails)
+	existing, err := db.GetUserByGoogleSub(h.DB, profile.Sub)
+	isNew := errors.Is(err, sql.ErrNoRows)
+	if err != nil && !isNew {
+		writeError(w, http.StatusInternalServerError, "look up user")
 		return
+	}
+	if !isNew && existing.Status == domain.StatusSuspended {
+		h.audit(db.AuditRecord{ActorUserID: existing.ID, ActorEmail: profile.Email, Kind: domain.AuditRefusedSuspended, IP: ip})
+		h.redirectToLogin(w, r, "suspended", profile.Email)
+		return
+	}
+	// The list gates new accounts only: an existing account signs in
+	// whatever the switch says (Slice 60 ruling), and suspension is how
+	// someone is kept out.
+	if isNew && !isAdminEmail {
+		allowed, err := h.mayCreateAccount(profile.Email, !profile.EmailUnverified)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "check sign-up")
+			return
+		}
+		if !allowed {
+			h.audit(db.AuditRecord{ActorEmail: profile.Email, Kind: domain.AuditRefusedNotListed, IP: ip})
+			h.redirectToLogin(w, r, "not_allowed", profile.Email)
+			return
+		}
 	}
 
 	user, err := db.UpsertUserByGoogleSub(h.DB, profile.Sub, profile.Email, profile.Name, profile.PictureURL)
@@ -98,6 +136,18 @@ func (h AuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "create user")
 		return
 	}
+	// Set, never cleared: the env var names admins, the DB keeps them.
+	if isAdminEmail && !user.IsAdmin {
+		if err := db.MarkAdmin(h.DB, user.ID); err != nil {
+			writeError(w, http.StatusInternalServerError, "mark admin")
+			return
+		}
+	}
+	kind := domain.AuditSignedIn
+	if isNew {
+		kind = domain.AuditSignedUp
+	}
+	h.audit(db.AuditRecord{ActorUserID: user.ID, ActorEmail: user.Email, Kind: kind, IP: ip})
 
 	// A sign-in starts a fresh session rather than leaving the browser's
 	// previous one alive beside it, and is the moment expired rows are
@@ -112,6 +162,9 @@ func (h AuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 	// reason to refuse this one.
 	if err := db.DeleteExpiredSessions(h.DB); err != nil {
 		slog.Warn("could not purge expired sessions", slog.Any("error", err))
+	}
+	if err := db.PurgeOldAudit(h.DB); err != nil {
+		slog.Warn("could not purge old audit rows", slog.Any("error", err))
 	}
 
 	token, err := db.CreateSession(h.DB, user.ID, h.Config.SessionTTL)
@@ -174,6 +227,31 @@ func (h AuthHandler) logout(w http.ResponseWriter, r *http.Request) {
 	}
 	http.SetCookie(w, &http.Cookie{Name: middleware.SessionCookieName, Value: "", Path: "/", MaxAge: -1})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// mayCreateAccount answers for a Google account with no account here: open
+// sign-up lets anyone in, closed lets in only the sign-up list.
+func (h AuthHandler) mayCreateAccount(email string, verified bool) (bool, error) {
+	mode, err := db.GetSignupMode(h.DB)
+	if err != nil {
+		return false, err
+	}
+	if mode == domain.SignupOpen {
+		return true, nil
+	}
+	if !verified {
+		return false, nil
+	}
+	return db.IsOnSignupList(h.DB, email)
+}
+
+// audit records a sign-in outcome. A failed write is logged and the sign-in
+// goes on: the record is for the operator, and refusing someone because it
+// could not be written would turn a busy database into a lockout.
+func (h AuthHandler) audit(rec db.AuditRecord) {
+	if err := db.InsertAudit(h.DB, rec); err != nil {
+		slog.Warn("could not write audit row", slog.String("kind", rec.Kind), slog.Any("error", err))
+	}
 }
 
 func (h AuthHandler) redirectToLogin(w http.ResponseWriter, r *http.Request, errCode, email string) {

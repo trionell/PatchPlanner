@@ -1,4 +1,4 @@
-import { Cable, CalendarRange, LayoutDashboard, LogOut, Package2, Settings } from 'lucide-react'
+import { Cable, CalendarRange, LayoutDashboard, LogOut, Package2, Settings, Shield } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { NavLink, Outlet, useLocation, useMatch } from 'react-router'
 import { getEvent } from '../api/events'
@@ -15,7 +15,13 @@ const navItems = [
   { to: '/my-defaults', label: 'My Defaults', icon: Settings },
 ]
 
+/* Last, and only for an admin: a fifth destination with the other four's values and
+   no rule above it (patterns.md §6). A member gets no item, and App registers no
+   route, so the area does not exist for them. */
+const adminItem = { to: '/admin', label: 'Admin', icon: Shield }
+
 function getPageTitle(pathname: string) {
+  if (pathname === adminItem.to) return adminItem.label
   if (pathname.startsWith('/events/') && pathname !== '/events') return 'Event Detail'
   const item = navItems.find((entry) => entry.to === pathname)
   return item?.label ?? 'PatchPlanner'
@@ -112,7 +118,7 @@ export function Layout() {
         <main className="flex min-h-0 flex-1 flex-col overflow-hidden px-4 py-4 print:block print:overflow-visible print:p-0">
           <Outlet />
         </main>
-        <MobileNav />
+        <MobileNav isAdmin={!!user?.isAdmin} />
       </div>
     )
   }
@@ -136,7 +142,7 @@ export function Layout() {
           </div>
         </div>
         <nav className="space-y-1">
-          {navItems.map((item) => {
+          {(user?.isAdmin ? [...navItems, adminItem] : navItems).map((item) => {
             const Icon = item.icon
             return (
               <NavLink

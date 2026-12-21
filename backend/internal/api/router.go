@@ -17,6 +17,7 @@ func NewRouter(db *sql.DB, auth AuthConfig, limits Limits) http.Handler {
 		r.Use(middleware.LimitWritesByUser(limits.Writes))
 		authHandler.RegisterMe(r)
 		UsersHandler{DB: db}.Register(r)
+		AdminHandler{DB: db, SessionIdle: auth.SessionIdle}.Register(r)
 		EventsHandler{DB: db}.Register(r)
 		OwnedHandler{DB: db}.Register(r)
 		InventoriesHandler{DB: db}.Register(r)

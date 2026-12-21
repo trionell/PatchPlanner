@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<!-- PatchPlanner: mockup for Slice 60, the OpenSpec change admin-console. Revision 1, for approval
+     before the proposal and the specs are written.
+
+     What prompted it: ROADMAP "Slices 59–63". The app is moving from a closed beta, where
+     PATCHPLANNER_ALLOWED_EMAILS decides who gets in, to open sign-up. Before that the operator needs
+     a role, a console and a switch: users.is_admin seeded from PATCHPLANNER_ADMIN_EMAILS,
+     users.status active | suspended, the allowlist moved into the database behind one closed | open
+     setting, /admin with users, the list and an audit log of admin actions and sign-ins.
+
+     Already decided by the user (2026-12-21): the admin sees account data only (email, name,
+     sign-in times, counts, status), never an event's or an inventory's name or content. No view-as,
+     no impersonation, no way for an admin to give itself access to an event. No mail provider. No
+     waitlist or approval queue: sign-up is closed or open. Google is the only sign-in. Deleting an
+     account deletes every event it owns, including events other people are members of. The audit
+     log keeps a deleted account's rows without the email (Slice 61's rule).
+     Everything else here is a proposal.
+
+     The argument: an admin reads accounts, never what is in them; an act that can be undone does
+     not ask and one that cannot asks with its counts; no admin can act on an admin; and the console
+     is the app's own panel, sheet and sheet-row construction, with nothing new in design/ except
+     one nav entry.
+
+     Checked against the running code, not assumed: Login.tsx's not_allowed message, auth.go passing
+     the refused email to /login (which the page never shows), users.last_login_at (migration 036),
+     App.tsx's catch-all route, Layout.tsx's nav and MobileNav's More sheet. The database was not
+     opened.
+
+     Live: the desktop console in §01 and the phone in §09. They share one sample, so an act in one
+     shows in the other, and every act writes its line in the audit log. Everything else is drawn by
+     the same code from a fixed copy of the sample, held still.
+
+     CSS: everything above "ADDITIONS FOR CHANGE admin-console" is carried verbatim from
+     matrix-view's mockup, which carried device-jacks' and its predecessors'. The additions open with
+     their own small token block and reuse the inherited panel, sheet, button, trough and strip.
+
+     Form: a full document, as the previous mockups were, because the publisher refuses content that
+     does not begin with a doctype. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin console mockup</title>
+<meta name="claude:search" content="Interactive design mockup of an admin console for PatchPlanner: a users list with suspend, reactivate and delete, a closed or open sign-up switch with an allowlist of emails, and an audit log of admin actions and sign-ins, drawn for desktop and for a 375 px phone, plus the login page's refusal messages.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f5,#0c0c0e);--ink:light-dark(#18181b,#f4f4f5);--soft:light-dark(#52525b,#a1a1aa);--rule:light-dark(#d4d4d8,#27272a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1080px;margin:auto;padding:36px 20px 80px}
+h1{font-size:34px;line-height:1.1;margin:0 0 10px}h2{font-size:21px;margin:44px 0 6px}p{max-width:68ch;margin:0 0 14px;color:var(--soft)}
+li{max-width:68ch;margin-bottom:8px;color:var(--soft)}li b,p b{color:var(--ink)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px}
+/* app */
+.app{color-scheme:dark;background:#18181b;border:1px solid #27272a;border-radius:8px;color:#e4e4e7;font-size:14px;display:flex;overflow:hidden}
+.scroll{flex:1;overflow:auto}.plane{position:relative;width:620px;height:380px}
+.mono,.lab{font-family:ui-monospace,Menlo,Consolas,monospace}
+.lab{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#a1a1aa;font-weight:500}
+.node{position:absolute;width:200px;background:#1f2028;border:1px solid #3f3f46;border-radius:7px;box-shadow:0 2px 8px #0006}
+.node.desk{border-color:#f59e0b8c}
+.nh{height:20px;display:flex;align-items:center;justify-content:space-between;padding:0 6px;border-bottom:1px solid #27272a;background:#09090b99;border-radius:6px 6px 0 0}
+.nf{height:24px;display:flex;align-items:center;padding:0 6px;border-top:1px solid #27272a;font-size:10px;color:#a1a1aa}
+.row{position:relative;display:flex;align-items:center;gap:5px;padding-right:6px;font-size:11px;border-bottom:1px solid #27272a99}
+.row:last-child{border:0}.row.on,.row.held{background:#f59e0b1a}
+.tape{width:3px;align-self:stretch}
+.grip{width:14px;align-self:stretch;display:grid;place-items:center;color:#52525b;cursor:grab;touch-action:none;margin-left:-1px}
+.row:hover .grip{color:#d4d4d8}.held .grip{color:#fcd34d!important;cursor:grabbing}
+.nm{flex:1;display:flex;gap:6px;align-items:center;background:none;border:0;color:#d4d4d8;font:inherit;padding:0;text-align:left;height:100%;cursor:pointer}
+.nm span:first-child{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.on .nm span:first-child{font-weight:600;color:#fafafa}
+.md{font-size:10px;color:#71717a;white-space:nowrap}
+.pv{width:8px;height:3px;border-radius:2px;background:#3f3f46}.pv.v{background:#ef4444;box-shadow:0 0 5px #ef4444a6}
+.ports span{display:flex;height:20px;align-items:center;justify-content:flex-end;gap:4px;font:9px ui-monospace,monospace;color:#52525b}
+.dot{width:8px;height:8px;border-radius:9px;border:1px solid #71717a;display:block}
+.line{position:absolute;left:0;right:0;height:2px;margin-top:-1px;background:#f59e0b;z-index:3;pointer-events:none}
+svg.c{position:absolute;inset:0;width:620px;height:380px;pointer-events:none}
+.insp{width:240px;flex:none;border-left:1px solid #27272a;padding:10px;display:flex;flex-direction:column;gap:10px}
+.fld{display:grid;grid-template-columns:44px 1fr;gap:8px;align-items:center}
+.box{height:28px;border:1px solid #3f3f46;border-radius:6px;background:#09090b;color:#f4f4f5;font-size:12px;padding:0 8px;display:flex;align-items:center;width:100%;font-family:inherit}
+.ord{display:flex;align-items:center;gap:8px;font-size:11px;color:#71717a}.ord input{width:56px;flex:none;font-family:ui-monospace,monospace}
+input:focus-visible,button:focus-visible{outline:2px solid #f59e0b;outline-offset:1px}
+.phone{flex-direction:column;max-width:340px;background:#1f2028;border-radius:16px 16px 0 0;padding:14px;gap:12px}
+.phone .box{height:40px;font-size:16px}.phone .fld{grid-template-columns:52px 1fr}.phone .ord{font-size:13px}.phone .ord input{width:76px}
+.still{padding:24px}.still .node{position:relative;box-shadow:none}
+@media(max-width:700px){.app.live{flex-direction:column}.insp{width:auto;border-left:0;border-top:1px solid #27272a}}
+/* ADDITIONS FOR SLICE 52 */
+h2 i{font:500 13px ui-monospace,Menlo,Consolas,monospace;color:var(--soft);margin-right:10px}
+.tbl{overflow-x:auto;margin:0 0 14px}table{border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:7px 18px 7px 0;border-bottom:1px solid var(--rule);white-space:nowrap}
+th{font-weight:500;color:var(--soft)}td:nth-child(n+3),th:nth-child(n+3){text-align:right;font-variant-numeric:tabular-nums}
+blockquote{margin:0 0 14px;padding:12px 16px;border:1px solid var(--rule);border-radius:5px;max-width:74ch}blockquote p{color:var(--ink);margin:0}blockquote p+p{margin-top:10px}
+.out{font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--soft);margin:10px 0 0;max-width:none}
+.pg{font:inherit;font-size:14px;padding:6px 12px;border:1px solid var(--soft);border-radius:6px;background:none;color:var(--ink);cursor:pointer;margin:12px 0 0}
+/* the panel at the app's own metrics: graph/tokens.ts */
+.bx{position:absolute;width:200px;background:#1f2028;border:1px solid #3f3f46;border-radius:7px;box-shadow:0 2px 8px #0006;line-height:1.5}
+.bx.desk{border-color:#f59e0b8c}.bx.sel{border-color:#f59e0b;box-shadow:0 0 0 2px #f59e0b4d}
+.bh{display:flex;align-items:center;gap:6px;width:100%;border:0;border-bottom:1px solid #27272a;background:none;padding:4px 6px;font-family:inherit;font-size:11px;font-weight:600;line-height:1.5;color:#f4f4f5;text-align:left}
+button.bh,button.bf{cursor:pointer}.bh b{margin-left:auto;border-radius:3px;background:#27272a;padding:0 4px;font:400 10px/1.5 ui-monospace,Menlo,monospace;color:#a1a1aa}
+.bb{padding:4px 0}.bb.dv{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}.dv>div{display:flex;flex-direction:column;gap:4px}
+.bf{display:block;width:100%;border:0;border-top:1px solid #27272a;background:none;padding:2px 6px 4px;font:10px/1.5 ui-monospace,Menlo,monospace;color:#71717a;text-align:left}button.bf:hover{color:#d4d4d8}
+.bare .bf{border-top:0}
+.pr{position:relative;display:flex;height:18px;align-items:center;gap:6px;padding:0 6px;font-size:11px;color:#d4d4d8}
+.pr.sp{justify-content:space-between}.pr.sp>span{display:flex;align-items:center;gap:6px}.pr.rt{flex-direction:row-reverse}
+.pd{flex:none;width:7px;height:7px;border-radius:9px;border:1px solid #71717a;background:#27272a;display:block}
+/* numbers are missing here: a line between two rows, adding no height */
+.cut::before{content:"";position:absolute;left:20px;right:20px;top:-.5px;height:1px;background:#71717a}.dv .cut::before{top:-2.5px;left:6px;right:6px}
+.pl{position:relative}.pl svg{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.rail{width:240px;flex:none;border-left:1px solid #27272a;padding:10px;display:flex;flex-direction:column;gap:10px;line-height:1.5}
+.rh{display:flex;align-items:center}.rh button{margin-left:auto;border:0;background:none;color:#71717a;padding:0;font-size:14px;line-height:1;cursor:pointer}
+.ti{font-size:14px;font-weight:600;color:#f4f4f5}.lab2{font:500 10px/1.5 ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:#71717a}
+.gh{display:flex;justify-content:space-between;align-items:baseline}.gh .md{font-size:10px}
+.sec{display:flex;flex-direction:column;gap:6px}.act{display:flex;gap:6px}
+.btn{height:28px;padding:0 10px;border:1px solid #3f3f46;border-radius:6px;background:#18181b;color:#f4f4f5;font:500 12px Inter,system-ui,sans-serif;cursor:pointer}.btn:hover{background:#27272a}.btn:disabled{opacity:.5;pointer-events:none}
+.gr{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;touch-action:manipulation;user-select:none}
+.cl{height:24px;padding:0;display:flex;align-items:center;justify-content:center;gap:2px;border-radius:6px;font:10px ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;cursor:pointer}
+.cl.s{border:1px solid #52525b;background:#18181b;color:#f4f4f5}.cl.h{border:1px dashed #52525b;background:none;color:#a1a1aa;text-decoration:line-through}
+.cl.p{border:1px solid transparent;background:#27272a;color:#d4d4d8;cursor:default}.cl .pd{width:5px;height:5px;border:0}
+.cl:hover:not(.p){border-color:#a1a1aa}
+.key{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:10px;color:#a1a1aa}.key span{display:flex;align-items:center;gap:4px}.key .cl{width:20px;height:16px;border-radius:4px;cursor:default;font-size:9px}
+.nt{display:flex;flex-direction:column;gap:4px;border:1px solid #27272a;border-radius:5px;background:#09090b99;padding:6px;font-size:11px;line-height:1.375;color:#a1a1aa}
+.leg{display:flex;align-items:center;gap:8px;font-size:10px}.leg svg{position:static}
+.sheet{width:375px;max-width:100%;background:#18181b;border:1px solid #3f3f46;border-radius:12px 12px 0 0;color:#e4e4e7;color-scheme:dark}
+.sheet .hd{display:flex;align-items:center;border-bottom:1px solid #27272a;padding:8px 16px}.sheet .hd button{margin-left:auto;width:44px;height:44px;border:0;background:none;color:#a1a1aa;font-size:18px}
+.sheet .bd{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.sheet .gr{grid-template-columns:repeat(6,1fr);gap:6px}.sheet .cl{height:44px;font-size:13px;gap:4px}.sheet .cl .pd{width:7px;height:7px}.sheet .btn{height:44px;flex:1;font-size:14px}.sheet .key{font-size:12px}.sheet .key .cl{width:26px;height:20px;font-size:10px}.sheet .gh .md{font-size:12px}
+.fig{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start;padding:24px}.fig .bx{position:relative;box-shadow:none}.fig figure{margin:0;width:200px}.fig figcaption{font-size:12px;line-height:1.45;color:#a1a1aa;margin-bottom:10px}
+@media(max-width:700px){.rail{width:100%;border-left:0;border-top:1px solid #27272a}.gr{max-width:340px}}
+/* ADDITIONS FOR CHANGE device-jacks */
+/* tokens: Tailwind's zinc and amber as the app uses them (design/tokens.md §1, §2, §5) */
+:root{--z950:#09090b;--z900:#18181b;--z850:#1f2028;--z800:#27272a;--z700:#3f3f46;--z600:#52525b;--z500:#71717a;--z400:#a1a1aa;--z300:#d4d4d8;--z200:#e4e4e7;--z100:#f4f4f5;--a500:#f59e0b;--a400:#fbbf24;--a300:#fcd34d;--r400:#f87171;--e400:#34d399;--row:#27272a99;--inset:#09090b99;--edit:#f59e0b0d;--stripe:#ffffff05;--ring:#f59e0b66;--scrim:#09090bcc;--paper:#ffffff;
+ --cR:#ef4444;--cO:#f97316;--cG:#22c55e;--cV:#a78bfa;--cB:#38bdf8;--cK:#f472b6}
+.mono{font-variant-numeric:tabular-nums}
+.app .pl{flex:none}
+/* a stereo jack: one connector, one dot, a second ring. Box-shadow, so the dot stays 7 px in the layout and on the cable's end */
+.hit{display:grid;place-items:center;width:15px;height:15px;margin:-4px;padding:0;border:0;background:none;cursor:pointer;flex:none}
+.hit:hover .pd{border-color:var(--z300)}
+.pd.ring{margin:0 2px;box-shadow:0 0 0 2px var(--z850),0 0 0 3px var(--c,var(--z500))}
+.pd.pn{background:var(--a500)!important;border-color:var(--a500)!important}
+.pd.ring.pn{box-shadow:0 0 0 2px var(--z850),0 0 0 3px var(--a500),0 0 0 5px var(--ring)}
+.lr{display:flex;flex-direction:column;justify-content:space-between;height:28px;font:10px/10px ui-monospace,Menlo,monospace;color:var(--z500);flex:none}
+.jn{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pr.rt .jn{text-align:right}
+.tg{flex:none;font:10px/1 ui-monospace,Menlo,monospace;color:var(--z400)}
+.pr.sp>span{display:flex;align-items:center;gap:6px}
+.pl svg path.in-rt{stroke:var(--z500);stroke-width:1;stroke-dasharray:3 3;opacity:.75}
+.pl svg.ov{z-index:2}.ytag text{font:10px ui-monospace,Menlo,monospace;fill:var(--z300)}
+.col{display:flex;flex-direction:column;gap:4px}
+.runh{display:flex;align-items:center;height:18px;border-top:1px solid var(--z800);padding:0 6px;justify-content:flex-end}
+.bb.rl{padding:0}
+.mo{position:relative;display:flex;align-items:center;gap:6px;padding:0 6px 0 0;border-bottom:1px solid var(--row);font-size:11px;color:var(--z300)}.mo:last-child{border-bottom:0}
+.mo .tape{width:3px;align-self:stretch;flex:none}.mo .nm2{flex:1;padding-left:3px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pair{display:flex;flex-direction:column;gap:13px;padding:0;border:0;background:none;cursor:pointer}
+.pair2{display:flex;flex-direction:column;gap:13px}
+.pl svg path{fill:none;stroke-width:2}
+.status{display:flex;flex-wrap:wrap;gap:4px 14px;border-top:1px solid var(--z800);background:var(--inset);padding:8px 12px;font-size:11px;color:var(--z400)}
+.status b{font-weight:500;color:var(--e400)}
+.app.col1{flex-direction:column}
+.out b{color:var(--ink);font-weight:500}
+kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--rule);border-radius:4px;padding:0 4px}
+/* the catalog sheet and its row editor (components.md §2, patterns.md §2) */
+.st{width:100%;font-size:12px;color:var(--z200)}
+.st th{background:var(--inset);font:500 10px ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--z500);padding:6px 8px;border-bottom:1px solid var(--z800);text-align:left}
+.st td{padding:4px 8px;border-bottom:1px solid var(--row);color:var(--z200);text-align:left;white-space:nowrap}
+.st .sr{cursor:pointer}.st .sr:hover td{background:var(--z800)}.st .zb td{background:var(--stripe)}
+.st .open td{background:var(--edit);border-bottom-color:transparent}.st .edr>td{padding:0 8px 8px;background:var(--edit);white-space:normal}
+.st .num{text-align:right;font-family:ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;color:var(--z400)}.st .mu{color:var(--z500)}.st .wr{white-space:normal}
+.re{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;border-left:2px solid var(--a500);border-radius:0 6px 6px 0;background:var(--edit);padding:10px 12px}
+.fs{display:flex;flex-direction:column;gap:4px}
+.in{height:32px;border:1px solid var(--z700);border-radius:6px;background:var(--z900);color:var(--z100);font:12px Inter,system-ui,sans-serif;padding:0 8px}
+.in.n{width:56px;font-family:ui-monospace,Menlo,monospace}.in.p{width:68px}.in.w{width:220px}.in.w2{width:160px}
+.acts{display:flex;gap:8px;margin-left:auto}
+.btn.pri{height:32px;background:var(--a500);border-color:var(--a500);color:var(--z950)}.btn.pri:hover{background:var(--a400)}
+.btn.gh{height:32px;border-color:transparent;background:none;color:var(--z300)}.btn.red{color:var(--r400)}
+.w100{width:100%}
+.sg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--z700);border-radius:6px;background:var(--z900)}
+.sg button{height:26px;padding:0 8px;border:0;border-radius:4px;background:none;color:var(--z400);font:12px Inter,system-ui,sans-serif;cursor:pointer}
+.sg button[aria-pressed=true]{background:var(--z700);color:var(--z100)}
+/* the connector profile */
+.pf{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--z800);padding-top:10px}
+.pfh{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.pfh .md{margin-left:auto}
+.pfb{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:12px 24px;align-items:start}
+.side{display:flex;flex-direction:column;gap:6px}.side+.side{border-top:1px solid var(--z800);padding-top:8px}
+.run{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:var(--z500)}
+.run .md{margin-left:auto;font-family:ui-monospace,Menlo,monospace}
+.x{width:28px;height:28px;border:0;border-radius:6px;background:none;color:var(--z500);cursor:pointer;font-size:12px}.x:hover{background:var(--z800);color:var(--r400)}
+.add{align-self:flex-start}
+.route{display:flex;flex-direction:column;gap:8px;min-width:0}
+.say{font-size:11px;line-height:1.45;color:var(--z400);max-width:60ch}.say b{color:var(--z200);font-weight:500}
+.mx{border-collapse:collapse;font:10px/1 ui-monospace,Menlo,monospace;color:var(--z500)}
+.mx th,.mx td{padding:0;border-bottom:0;background:none;text-transform:none;letter-spacing:0;text-align:center;white-space:nowrap;font-weight:400}
+.mx thead th{height:16px;padding:0 1px}
+.mx tbody th{text-align:left;padding-right:8px;font:11px Inter,system-ui,sans-serif;color:var(--z300)}
+.mx td{width:24px;height:24px;border-left:1px solid var(--row)}.mx .lk1{border-left:1px solid var(--z700)}
+.mx tbody tr:nth-child(even) td{background:var(--stripe)}
+.mx button{width:24px;height:24px;display:grid;place-items:center;padding:0;border:0;background:none;cursor:pointer}
+.mx button i{display:block;width:10px;height:10px;border:1px solid var(--z600)}
+.mx button:hover i{border-color:var(--z300)}.mx button.on i{background:var(--a400);border-color:var(--a400)}
+.mxk{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:10px;color:var(--z400)}.mxk span{display:flex;align-items:center;gap:5px}.mxk i{display:block;width:10px;height:10px;border:1px solid var(--z600)}.mxk i.on{background:var(--a400);border-color:var(--a400)}
+/* the Rig drawer and a GearCard (patterns.md §3) */
+.drw{position:relative;width:100%;max-width:760px;background:var(--z950);border:1px solid var(--z700);border-radius:8px;color:var(--z200)}
+.drw .dh{padding:16px 20px;border-bottom:1px solid var(--z800)}.drw .dh b{display:block;font-size:18px;font-weight:600;color:var(--z100)}.drw .dh span{font-size:12px;color:var(--z400)}
+.drw .db{padding:14px 20px;display:flex;flex-direction:column;gap:8px}.drw .df{padding:10px 20px;border-top:1px solid var(--z800);font-size:12px;color:var(--z500)}
+.dsh{display:flex;align-items:center;gap:8px}.dsh .md{color:var(--z600)}
+.gc{display:flex;flex-direction:column;gap:6px;border:1px solid var(--z800);background:var(--z900);border-radius:6px;padding:8px 10px}
+.gt{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.gt b{font-size:14px;font-weight:500;color:var(--z100)}.gt>span{font-size:12px;color:var(--z400)}.gt .sp{flex:1}
+.gsp{display:flex;flex-wrap:wrap;gap:2px 12px;font:10px ui-monospace,Menlo,monospace;color:var(--z500)}.gsp b{font-weight:400;color:var(--z300)}
+.chip{display:inline-flex;align-items:center;border-radius:999px;padding:1px 6px;font-size:10px;font-weight:500;background:var(--z800);color:var(--z300)}
+.gf{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;border-left:2px solid var(--a500);border-radius:0 6px 6px 0;background:var(--edit);padding:8px 10px}
+.cp{width:100%;display:flex;flex-direction:column;gap:4px;border:1px solid var(--z800);border-radius:5px;background:var(--inset);padding:6px 8px;font-size:11px;line-height:1.45;color:var(--z400)}
+.cp ul{margin:0;padding-left:16px}.cp li{margin:0;color:var(--z300);font-size:11px;max-width:none}.cp .act{margin-top:2px}
+.dlg{position:absolute;inset:0;display:grid;place-items:center;background:var(--scrim);border-radius:8px;padding:16px}
+.dlg>div{width:100%;max-width:380px;display:flex;flex-direction:column;gap:12px;background:var(--z900);border:1px solid var(--z700);border-radius:8px;padding:16px;font-size:14px;color:var(--z300)}
+.dlg b{color:var(--z100);font-size:16px;font-weight:600}.dlg .acts{justify-content:flex-end}
+/* chains (components.md, event/ChainCell) */
+.chn{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;font:11px/1.6 ui-monospace,Menlo,monospace;color:var(--z300)}
+.chn i{font-style:normal;color:var(--z600)}.chn u{text-decoration:none;border-bottom:1px dotted var(--z600)}.chn .bad{color:var(--r400)}.chn .t{color:var(--z500)}
+.chn em{font-style:normal;color:var(--z100)}
+.paper{background:var(--paper);border-radius:4px;padding:10px;display:inline-block}
+/* the phone (tokens.md §7, components.md §5) */
+.sheet .in{height:40px;font-size:14px;padding:0 12px}.sheet .in.n{width:76px}.sheet .in.p{width:96px}
+.sheet .sg{padding:0;gap:0;width:100%}.sheet .sg button{flex:1;height:42px;border-radius:5px;font-size:14px}
+.sheet .x{width:44px;height:44px;font-size:14px}
+.sheet .pf{border-top:0;padding-top:0;gap:14px}.sheet .side{gap:8px}
+.prun{display:flex;flex-direction:column;gap:8px;border:1px solid var(--z800);background:var(--z900);border-radius:6px;padding:10px 12px}
+.prun .ln{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--z500)}.prun .ln .in:not(.n):not(.p){flex:1}
+.prun .md{font-size:12px}
+.rrow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;border-bottom:1px solid var(--row);font-size:14px;color:var(--z200)}
+.rrow select{width:140px}
+.sheet .btn{height:40px;font-size:14px;flex:none}.sheet .add{width:100%}
+.sheet .bd.sc{max-height:640px;overflow-y:auto}
+.phc{width:375px;max-width:100%;border:1px solid var(--z700);border-radius:18px;overflow:hidden;background:var(--z950);color:var(--z200)}
+.phc .bar{display:flex;align-items:center;gap:8px;height:56px;padding:0 12px;border-bottom:1px solid var(--z800);font-size:14px;font-weight:600;color:var(--z100)}
+.phc .win{height:300px;overflow:auto;background:var(--z900)}
+.phc .sheet{width:100%;border-width:1px 0 0;border-radius:12px 12px 0 0}
+.nt2{display:flex;flex-direction:column;gap:4px;border:1px solid var(--z800);border-radius:5px;background:var(--inset);padding:8px;font-size:12px;line-height:1.45;color:var(--z400)}
+.nt2 .r{display:flex;justify-content:space-between;gap:10px}.nt2 .r span:last-child{color:var(--z200);text-align:right}
+.info{display:flex;gap:8px;font-size:12px;line-height:1.45;color:var(--z400)}.info i{flex:none;width:18px;height:18px;border:1px solid var(--z600);border-radius:9px;display:grid;place-items:center;font:600 11px Inter,system-ui,sans-serif;font-style:normal;color:var(--z400)}
+@media(max-width:700px){.drw .db,.drw .dh{padding-inline:12px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* revision 3: a device that follows instead of racking, the gap foot, the leg buttons */
+.bb.dv2{position:relative;padding:0}.dv2 .c{position:absolute;top:4px;bottom:4px;width:calc(50% - 4px)}.dv2 .l{left:0}.dv2 .r{right:0}
+.dv2 .pr,.dv2 .runh{position:absolute;left:0;right:0}
+.tg{margin:0 0 0 4px}.pr.rt .tg{margin:0 4px 0 0}
+.jn>span{display:inline}
+.bf.gap{color:var(--a300)}
+.status.warn{border-top-color:var(--a500)}.status b.w{color:var(--a300)}
+.pg.sm{margin:4px 6px 0 0;padding:3px 10px;font-size:13px}
+/* ADDITIONS FOR CHANGE matrix-view */
+:root{--a100:#fef3c7;--grid:#27272a99;--boxr:#3f3f46;--sel:#f59e0b26;--aim:#ffffff0d;--ask:#f59e0b0f;--askr:#f59e0b66;--hatch:#71717a38;--cT:#2dd4bf;--errb:#991b1b;--err:#450a0a80;--errt:#fca5a5;--c:20px}
+main{max-width:1176px}
+h1{max-width:none}
+.try{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.try .pg{margin:0}
+/* the panel (patterns.md §1) */
+.mp{display:flex;flex-direction:column;overflow:hidden;color-scheme:dark;background:var(--z950);border:1px solid var(--z700);border-radius:12px;color:var(--z200);font:12px/1.5 Inter,system-ui,sans-serif;margin:0 0 14px}
+.mbar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-bottom:1px solid var(--z800);padding:10px 12px}
+.mbar .t{font-size:14px;font-weight:600;color:var(--z100);margin-right:4px}.mbar .g{flex:1}
+.mbar .sg button{height:24px;font-weight:500}.mbar .sg button[aria-pressed=true]{background:var(--a500);color:var(--z950)}
+.mbar .in{flex:0 1 240px;min-width:140px}
+.ix{flex:none;display:flex;gap:16px;border-bottom:1px solid var(--z800);padding:0 12px}
+.ix button{height:33px;border:0;border-bottom:2px solid transparent;background:none;color:var(--z400);font:12px Inter,system-ui,sans-serif;padding:0;cursor:pointer}
+.ix button[aria-pressed=true]{border-color:var(--a500);color:var(--z100)}.ix span{font:11px ui-monospace,Menlo,monospace;color:var(--z500);margin-left:6px}
+/* the grid: 20 px lines, a 200 px row head, a 116 px column head */
+.ms{flex:1 1 auto;min-height:0;overflow:auto;position:relative;outline:0;overscroll-behavior:contain}
+.mp:has(.ms:focus-visible){border-color:var(--a500);box-shadow:0 0 0 1px var(--a500)}
+.mw{position:relative;min-width:0}
+.mt{position:sticky;top:0;z-index:4;display:flex;background:var(--z950);border-bottom:1px solid var(--z700)}
+.mc{position:sticky;left:0;z-index:5;flex:none;display:flex;flex-direction:column;justify-content:flex-end;padding:0 8px 5px;background:var(--z950);border-right:1px solid var(--z700);font-size:10px;line-height:1.5;color:var(--z500)}
+.mh{position:relative;flex:none;background:var(--z950)}
+.mg{position:absolute;top:0;height:20px;display:flex;align-items:center;gap:5px;padding:0 5px;border:0;border-left:1px solid var(--boxr);background:var(--z900);font:500 11px Inter,system-ui,sans-serif;color:var(--z300);white-space:nowrap;overflow:hidden}
+button.mg{cursor:pointer}button.mg:hover{color:var(--z100)}
+.mg em,.vh em,.rg em{font:10px ui-monospace,Menlo,monospace;color:var(--z500);font-variant-numeric:tabular-nums}
+.mg>i,.rg>i,.vh>i{font-style:normal;font-size:8px;color:var(--z500)}
+.vh{position:absolute;top:20px;width:20px;height:96px;display:flex;align-items:center;gap:5px;writing-mode:vertical-rl;transform:rotate(180deg);padding:5px 0 3px;border:0;border-right:1px solid var(--grid);background:none;font:11px/20px Inter,system-ui,sans-serif;color:var(--z300);white-space:nowrap;overflow:hidden;text-align:left}
+.vh.b{border-right-color:var(--boxr)}.vh.tall{top:0;height:116px}.vh b,.rl b{font:400 11px ui-monospace,Menlo,monospace;color:var(--z500);font-variant-numeric:tabular-nums}
+.vh .d,.rl .d{color:var(--z500)}.vh.on,.rl.on{background:var(--z800);color:var(--z100)}.vh.se b,.rl.se b{color:var(--a300)}
+.vh.fo{background:var(--z900);cursor:pointer}
+.mr{position:sticky;left:0;z-index:3;flex:none;background:var(--z950);border-right:1px solid var(--z700)}
+.rg{position:absolute;left:0;height:20px;width:100%;display:flex;align-items:center;gap:5px;border:0;border-top:1px solid var(--boxr);background:var(--z900);padding:0 8px;font:500 11px Inter,system-ui,sans-serif;color:var(--z300);white-space:nowrap}
+button.rg{cursor:pointer}.rg em{margin-left:auto}.rg u{font:10px ui-monospace,Menlo,monospace;color:var(--z500);text-decoration:underline dotted}
+.rl{position:absolute;left:0;width:100%;height:20px;display:flex;align-items:center;gap:6px;padding-right:6px;border-bottom:1px solid var(--grid);font-size:11px;color:var(--z300);white-space:nowrap}
+.rl.b{border-top:1px solid var(--boxr)}.rl s{width:3px;align-self:stretch;flex:none}.rl b{width:17px;text-align:right;flex:none}.rl .n{overflow:hidden;text-overflow:ellipsis;flex:1}
+.rl .x{width:auto;height:auto;color:var(--a300);font:10px ui-monospace,Menlo,monospace}.rl .ring,.vh .ring{flex:none;width:5px;height:5px;border-radius:9px;background:var(--z500);box-shadow:0 0 0 1px var(--z950),0 0 0 2px var(--z500);margin:2px}
+.mb{position:relative;flex:none;cursor:default;touch-action:pan-x pan-y;user-select:none;background:linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/20px 20px,linear-gradient(transparent 19px,var(--grid) 19px) 0 0/20px 20px}
+.mb>*{position:absolute;pointer-events:none}
+.gr0{left:0;height:20px;background:var(--z900);border-top:1px solid var(--boxr)}.gc0{top:0;width:1px;background:var(--boxr)}
+.cutr{left:0;height:1px;background:var(--z500)}.cutc{top:0;width:1px;background:var(--z500)}
+.ht{background:repeating-linear-gradient(135deg,transparent 0 3px,var(--hatch) 3px 4px),var(--z950)}
+.aim{background:var(--aim)}
+.k{width:20px;height:20px;display:flex;align-items:center;justify-content:center;gap:1px;font:10px/1 ui-monospace,Menlo,monospace;color:var(--z200)}
+.k i{display:block;width:10px;height:10px;background:var(--k,var(--a500));border-radius:1px;flex:none}
+.k.dead i{background:none;border:2px solid var(--z500)}
+.k.st i{box-shadow:0 0 0 2px var(--z950),0 0 0 3px var(--k,var(--a500))}.k.st.dead i{box-shadow:0 0 0 2px var(--z950),0 0 0 3px var(--z500)}
+.k.was{opacity:.28}.k.sel{background:var(--sel);box-shadow:inset 0 0 0 1px var(--a500)}
+.k.gh{background:var(--sel);box-shadow:inset 0 0 0 1px var(--a500)}
+.k.no{box-shadow:inset 0 0 0 1px var(--z400);background:repeating-linear-gradient(135deg,transparent 0 3px,var(--z500) 3px 4px)}.k.no i{display:none}
+.k.way{background:none;box-shadow:inset 0 0 0 1px var(--r400)}.k.way i{opacity:.35}
+.k.way::after{content:"";position:absolute;inset:2px;background:linear-gradient(45deg,transparent 46%,var(--r400) 46% 54%,transparent 54%),linear-gradient(-45deg,transparent 46%,var(--r400) 46% 54%,transparent 54%)}
+.k.can i{background:none;border:1px solid var(--z300)}.k.cur{box-shadow:inset 0 0 0 2px var(--a500)}
+.fd{width:20px;height:20px;text-align:center;font:10px/20px ui-monospace,Menlo,monospace;color:var(--z300);font-variant-numeric:tabular-nums}
+.mq{border:1px dashed var(--a500);background:var(--sel)}
+/* the line that closes the grid: reads a point, holds a block, asks */
+.ml{flex:none;border-top:1px solid var(--z800);background:var(--inset);min-height:33px;padding:7px 12px;font-size:11px;color:var(--z400);display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.ml b{font-weight:500;color:var(--z100)}.ml .sp{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.ml .lg{display:flex;align-items:center;gap:5px;font-size:10px}.ml .lg .k,.ml .lg .ht{position:relative;width:14px;height:14px;display:flex}.ml .lg .k.way{width:16px;height:16px}
+.ml.hold{border-top-color:var(--a500)}
+.ml .btn{height:26px;padding:0 9px;font-size:12px}.ml .btn.pri{height:26px}.ml .btn.gh{height:26px;border-color:transparent;background:none}
+.stp{display:inline-flex;align-items:center;gap:3px}.stp .btn{width:26px;padding:0}.ml .lab2{font-size:10px}
+.ml label{display:flex;align-items:center;gap:6px;color:var(--z300);cursor:pointer}.ml input[type=checkbox]{accent-color:var(--a500)}
+.ml .say2{flex-basis:100%;color:var(--z300)}.ml .why{color:var(--a300)}
+.q{width:100%;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-start;border:1px solid var(--askr);background:var(--ask);border-radius:6px;padding:8px 10px;font-size:12px;color:var(--z300)}
+.q>div:first-child{flex:1 1 320px;display:flex;flex-direction:column;gap:3px}.q strong{font-weight:600;color:var(--a100)}.q .w{font:11px/1.6 ui-monospace,Menlo,monospace}.q .w i{font-style:normal;color:var(--a300)}
+.q .a{display:flex;gap:6px;margin-left:auto}.q summary{cursor:pointer;color:var(--z400)}
+.ml .er{border:1px solid var(--errb);background:var(--err);color:var(--errt);border-radius:6px;padding:6px 10px}
+.emp{padding:28px 16px;font-size:13px;color:var(--z400);display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+/* arrangements of specimens */
+.pair22{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,500px),1fr));gap:18px 22px;margin:0 0 14px}
+.pair22>figure{margin:0}.pair22 figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:62ch}.pair22 figcaption b{color:var(--ink)}
+.small{zoom:.72}
+.tbl td.w2{white-space:normal;min-width:230px;text-align:left}.tbl .l3 td,.tbl .l3 th{text-align:left}
+.tbl table{width:100%}.mono2{font:13px ui-monospace,Menlo,monospace}
+/* the phone: the same grid, held. Every length is a count of lines times --s, so a zoom is one number */
+.phs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,375px),1fr));gap:26px 22px;align-items:start;margin:0 0 14px}.phs figure{margin:0;min-width:0}.phs figure.wide{grid-column:1/-1}
+.phs figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:375px;min-height:81px}.phs figcaption b{color:var(--ink)}.phs .wide figcaption{min-height:0;max-width:62ch}
+.lv{display:flex;flex-wrap:wrap;gap:26px;align-items:flex-start;margin:0 0 22px}.lv>div:last-child{flex:1 1 320px;min-width:0}.lv ol{padding-left:20px;margin:0 0 12px}.lv li{margin:0 0 8px}
+.hm{position:relative;width:375px;max-width:100%;height:667px;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--z700);border-radius:18px;background:var(--z950);color:var(--z200);color-scheme:dark;font:13px/1.35 Inter,system-ui,sans-serif;-webkit-text-size-adjust:none}
+.hm.full{position:fixed;inset:0;z-index:50;width:auto;height:100dvh;border:0;border-radius:0}.lock,.lock body{overflow:hidden}
+.hm *{box-sizing:border-box}.hm button{-webkit-tap-highlight-color:transparent;touch-action:manipulation;cursor:pointer}
+.tp{flex:none;display:flex;flex-wrap:wrap;gap:4px;padding:2px 4px;border-bottom:1px solid var(--z800);align-items:center}
+.ib{flex:none;min-width:44px;height:44px;border:0;border-radius:6px;background:none;color:var(--z300);font:18px Inter,system-ui,sans-serif}.ib.sl{font-size:14px;padding:0 8px;color:var(--a400)}.ib.sl[aria-pressed=true]{background:var(--a500);color:var(--z950);font-weight:500}
+.tp select,.tp .fi{height:44px;min-width:0;border:1px solid var(--z700);border-radius:6px;background:var(--z900);color:var(--z100);font:16px Inter,system-ui,sans-serif;padding:0 6px}.tp select{flex:1 1 0}.tp .fi{flex:1 1 100%}.tp .fi[hidden]{display:none}
+.hm .ms{flex:1 1 0;overflow:auto;touch-action:pan-x pan-y;overscroll-behavior:none;scrollbar-width:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.hm .ms::-webkit-scrollbar{display:none}
+.hm .mw{width:calc(var(--rh) + var(--nx)*var(--s) + var(--tx,0px));height:calc(var(--hh) + var(--ny)*var(--s) + var(--ty,0px))}
+.mt0{position:sticky;top:0;z-index:4;display:flex;width:100%;height:var(--hh);background:var(--z950);border-bottom:1px solid var(--z700)}.by0{display:flex}
+.mc0{position:sticky;left:0;z-index:5;flex:none;width:var(--rh);display:flex;flex-direction:column;justify-content:flex-end;padding:0 6px 4px;background:var(--z950);border-right:1px solid var(--z700);font-size:10px;color:var(--z500)}
+.mh0{position:relative;flex:none;width:calc(var(--nx)*var(--s))}
+.mr0{position:sticky;left:0;z-index:3;flex:none;width:var(--rh);height:calc(var(--ny)*var(--s));background:var(--z950);border-right:1px solid var(--z700)}
+.mb0{position:relative;flex:none;width:calc(var(--nx)*var(--s));height:calc(var(--ny)*var(--s));background:linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/var(--s) var(--s),linear-gradient(var(--grid) 1px,transparent 1px) 0 0/var(--s) var(--s)}.tiny .mb0{background:none;box-shadow:inset -1px -1px 0 var(--boxr)}
+.cb0{position:absolute;top:0;left:calc(var(--p)*var(--s));width:calc(var(--n)*var(--s));height:20px;border:0;border-left:1px solid var(--boxr);background:var(--z900);color:var(--z300);font:500 11px/20px Inter,system-ui,sans-serif;padding:0 4px;text-align:left;overflow:clip;white-space:nowrap}.cb0 span{position:sticky;left:calc(var(--rh) + 4px)}
+.cb0.fo{height:100%}.hm:not(.sm) .cb0.fo span,.sm .cb0.fo span{position:static;writing-mode:vertical-rl;transform:rotate(180deg);display:block;height:100%;width:100%;line-height:calc(var(--s) - 8px);text-align:left}
+.ch0{position:absolute;top:20px;left:calc(var(--p)*var(--s));width:var(--s);height:calc(var(--hh) - 21px);display:flex;align-items:center;gap:5px;writing-mode:vertical-rl;transform:rotate(180deg);padding:5px 0 3px;border-right:1px solid var(--grid);font-size:11px;line-height:1;color:var(--z300);white-space:nowrap;overflow:hidden}.ch0.tall{top:0;height:calc(var(--hh) - 1px)}.ch0.b{border-right-color:var(--boxr)}
+.hm b{font-weight:500}.ch0 b,.rh0 b{font:400 11px/1 ui-monospace,Menlo,monospace;color:var(--z500)}.hm .d{color:var(--z500)}
+.sm .ch0{writing-mode:horizontal-tb;transform:none;border:0;justify-content:center;overflow:visible;padding:0}.sm .ch0 b{font-size:10px}
+.rh0,.rg0{position:absolute;left:0;top:calc(var(--p)*var(--s));width:100%;height:var(--s);display:flex;align-items:center;gap:5px;padding-right:4px;border-top:1px solid var(--grid);font-size:11px;line-height:1;color:var(--z300);white-space:nowrap}.rh0.b{border-top-color:var(--boxr)}
+.rh0 s{width:3px;align-self:stretch;flex:none}.rh0 b{width:14px;text-align:right;flex:none}.rh0 .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:1.3}.rh0 .x{font:10px ui-monospace,Menlo,monospace;color:var(--a300)}
+.rh0 .ring,.ch0 .ring{flex:none;width:5px;height:5px;border-radius:9px;background:var(--z500);box-shadow:0 0 0 1px var(--z950),0 0 0 2px var(--z500);margin:2px}
+.rg0{border:0;border-top:1px solid var(--boxr);background:var(--z900);font-family:Inter,system-ui,sans-serif;font-weight:500;padding:0 4px 0 6px}.rg0 span{overflow:hidden;text-overflow:ellipsis;line-height:1.3}.rg0 em{margin-left:auto;font:10px ui-monospace,Menlo,monospace;color:var(--z500)}
+.sm .rh0{left:20px;width:24px;border:0;padding:0;gap:0}.sm .rh0 s{position:absolute;left:0;height:100%}.sm .rh0 b{font-size:10px;width:19px}
+.rb0{position:absolute;left:0;top:calc(var(--p)*var(--s));width:20px;height:calc(var(--n)*var(--s));border:0;border-top:1px solid var(--boxr);background:var(--z900);color:var(--z300);font:500 11px/20px Inter,system-ui,sans-serif;padding:0;overflow:hidden}.rb0 span{display:block;writing-mode:vertical-rl;transform:rotate(180deg);width:20px;margin:auto 0;white-space:nowrap}
+/* the fold mark: the desktop's, drawn larger. Open points down, folded points at what it hides */
+.rg0 i,.cb0 i,.rb0 i{flex:none;font:12px/1 Inter,system-ui,sans-serif;color:var(--z300)}.cb0 i{margin-right:4px}.cb0.fo i{margin:0 0 4px}.rb0{display:flex;flex-direction:column;align-items:center}.rb0 i{height:12px;margin-top:2px}.rb0[aria-expanded=false]{overflow:visible;justify-content:center}.rb0[aria-expanded=false] i{margin:0}
+.sm .cb0.fo{overflow:visible;padding:0}.hm.sm .cb0.fo span{writing-mode:horizontal-tb;transform:none;display:flex;align-items:center;justify-content:center;width:100%;height:100%}.sm .cb0.fo i{margin:0}.rg0:active,.cb0:active,.rb0:active{background:var(--z700)}
+.ch0.on,.rh0.on{background:var(--z800)}.on b,.on .n,.ch0.on span{color:var(--z100)!important}
+.mk>*{position:absolute;left:calc(var(--x)*var(--s));top:calc(var(--y)*var(--s));pointer-events:none}
+.vl{width:1px;height:100%;background:var(--boxr)}.hb{width:100%;height:var(--s);background:var(--z900);border-top:1px solid var(--boxr)}.hb.c{height:1px;background:var(--z500);border:0}.vl.c{background:var(--z500)}
+.mk .hx{width:var(--s);height:var(--s);border:solid transparent;border-width:1px 0 0 1px;background:repeating-linear-gradient(135deg,transparent 0 3px,var(--hatch) 3px 4px) padding-box}
+.ax{width:var(--s);height:100%;background:#ffffff14}.ay{width:100%;height:var(--s);background:#ffffff14}
+.hm .k{width:var(--s);height:var(--s)}.hm .k i{width:max(4px,min(16px,calc(var(--s)*.5)));height:max(4px,min(16px,calc(var(--s)*.5)))}.hm .k u{text-decoration:none;font-size:10px}.hm .k u:empty,.sm .k u{display:none}
+.tiny .k{display:block}.tiny .k i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}.tiny .k.dead i{border-width:1px}.tiny .k.st i{box-shadow:none}.tiny .k.sel,.tiny .k.gh{box-shadow:none}
+.rg1{width:var(--s);height:var(--s)}.rg1::after{content:"";position:absolute;left:50%;top:50%;width:max(16px,100%);height:max(16px,100%);transform:translate(-50%,-50%);border:2px solid var(--a500);border-radius:3px}
+.fd0{width:var(--s);height:var(--s);display:flex;align-items:center;justify-content:center;font:10px/1 ui-monospace,Menlo,monospace;color:var(--z300)}
+.mq0{width:calc(var(--w)*var(--s));height:calc(var(--v)*var(--s));border:2px solid var(--a500);background:var(--sel)}
+.hd{position:absolute;display:none;z-index:2;width:44px;height:44px;touch-action:none;left:max(-6px,calc(var(--x)*var(--s) - 34px));top:max(-6px,calc(var(--y)*var(--s) - 34px))}.hd.z{left:min(calc(100% - 38px),calc(var(--x)*var(--s) - 10px));top:min(calc(100% - 38px),calc(var(--y)*var(--s) - 10px))}
+.hd::after{content:"";position:absolute;inset:11px;border-radius:99px;background:var(--a500);border:3px solid var(--z950);box-shadow:0 0 0 1px var(--a500)}
+.bt{flex:none;border-top:1px solid var(--z700);background:var(--inset);padding:4px 8px calc(4px + env(safe-area-inset-bottom))}
+.hl{min-height:48px;display:flex;flex-direction:column;justify-content:center;gap:2px}.ln2{display:flex;align-items:center;gap:8px;min-height:48px}.tx{flex:1;min-width:0}.t1{color:var(--z200)}.t1 b{color:var(--z100)}.t2{font-size:12px;color:var(--z400)}.t2.l{color:var(--z300)}.hm .why{color:var(--a300)}
+.hbn{flex:none;min-width:72px;height:44px;border:1px solid var(--z700);border-radius:6px;background:none;color:var(--z100);font:500 14px Inter,system-ui,sans-serif;padding:0 10px}.hbn.pri{background:var(--a500);border-color:var(--a500);color:var(--z950)}.hbn.red{color:var(--r400)}.ln2>.hbn.pri,.ln2>.hbn.red{min-width:88px}
+.act0{display:flex;gap:8px;padding:2px 0 4px}.act0 .hbn{flex:1 1 auto}.act0 .pri,.act0 .red{flex-grow:2}
+.hm .chk{display:flex;gap:10px;align-items:center;min-height:44px;color:var(--z300);cursor:pointer}.hm .chk input{width:22px;height:22px;flex:none;accent-color:var(--a500)}
+.tl{display:flex;flex-wrap:wrap;gap:4px;justify-content:space-between;border-top:1px solid var(--z800);padding-top:3px}.tl button{width:44px;height:44px;border:0;background:none;color:var(--z200);font:18px Inter,system-ui,sans-serif;padding:0}.ar{display:flex;border:1px solid var(--z700);border-radius:6px;margin:-1px}.ar button{font-size:13px}.ar button+button{border-left:1px solid var(--z800)}
+.zc{display:flex}.tl .rd0{width:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}.rd0 b{font:12px/1.2 ui-monospace,Menlo,monospace;color:var(--z100)}.rd0 span{font-size:12px;line-height:1.2;color:var(--a400)}
+.asks .tl{display:none}.hm .q{display:flex;flex-direction:column;flex-wrap:nowrap;gap:8px;font-size:13px;margin:4px 0;padding:8px 10px}.hm .q>div:first-child{flex:0 1 auto;min-height:62px;max-height:220px;overflow:auto;overscroll-behavior:contain}.hm .q .r{grid-template-columns:78px minmax(0,1fr);gap:6px}.hm .q .a{margin:0;width:100%}.hm .q summary{min-height:44px;display:flex;align-items:center}
+.hm .q .big{flex:1;height:44px;border:1px solid var(--z700);border-radius:6px;background:none;color:var(--z100);font:500 14px Inter,system-ui,sans-serif}
+.mn{position:absolute;inset:0;z-index:9;display:flex;flex-direction:column;justify-content:flex-end}.mn[hidden]{display:none}.scr0{position:absolute;inset:0;background:var(--scrim)}.sht0{position:relative;background:var(--z950);border-top:1px solid var(--z700);border-radius:12px 12px 0 0;padding-bottom:env(safe-area-inset-bottom);overflow:auto}.sht0 .h{display:flex;align-items:center;justify-content:space-between;padding:4px 4px 4px 16px;border-bottom:1px solid var(--z800);font-size:14px}
+.mr1{display:block;width:100%;height:52px;border:0;border-bottom:1px solid var(--row);background:none;color:var(--z200);font:14px Inter,system-ui,sans-serif;text-align:left;padding:0 16px}.lgs{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:14px 16px;font-size:12px;color:var(--z400)}.lg0{display:flex;align-items:center;gap:8px;--s:20px}.lg0 .hx{width:20px;height:20px;background:repeating-linear-gradient(135deg,transparent 0 3px,var(--hatch) 3px 4px)}
+/* on its side: the bars stand beside the grid, because height is what is short */
+.hm.land{display:grid;grid-template-columns:minmax(0,1fr) 216px;grid-template-rows:auto minmax(0,1fr)}.hm.land:not(.full){width:667px;height:375px}.land .ms{grid-column:1;grid-row:1/3}.land .tp{grid-column:2;grid-row:1;border-left:1px solid var(--z700)}.land .tp select{flex:1 1 110px}.land .bt{grid-column:2;grid-row:2;border-left:1px solid var(--z700);border-top:0;display:flex;flex-direction:column;overflow:auto}.land .hl{flex:1;justify-content:flex-start}.land .ln2{flex-wrap:wrap;align-content:flex-start}.land .tx{flex-basis:100%}.land .act0{flex-wrap:wrap}.land .ln2 .hbn{flex:1}.land .ar{width:180px;justify-content:space-between}.land .zc{width:180px;justify-content:space-between}
+.only-s{display:none}@media(max-width:767px){.only-s{display:block}}
+.hm button:focus-visible,.hm select:focus-visible,.hm input:focus-visible{outline:2px solid var(--a500);outline-offset:-2px}
+@media(max-width:700px){.mbar .in{flex:1 1 100%}}
+.ml .btn.gh,.q .btn.gh{display:inline-flex;align-items:center}.ml .two{display:flex;flex-wrap:wrap;gap:4px 18px}.ml .stp:first-of-type{margin-left:6px}
+.cn{flex:none;font:10px ui-monospace,Menlo,monospace;color:var(--z400)}
+.q .r{display:grid;grid-template-columns:84px minmax(0,1fr);gap:8px}.q .r>span{font-weight:500}.q .rd{color:var(--r400)}.q .am{color:var(--a300)}.q details>div{color:var(--z300)}
+.yes{color:var(--ink);font-weight:500}.tbl .sm td{padding-block:6px}
+.land.asks .bt{overflow:hidden}.land .hl{min-height:0}.land:not(.asks) .hl{flex:1 0 auto}.hm.land .q{flex:1 1 auto;min-height:0}.hm.land .q>div:first-child{flex:1 1 0;min-height:0;max-height:none}.hm.land .q .r{grid-template-columns:minmax(0,1fr);gap:0}.hm.land .q .a{flex:none}
+/* a mark larger than its line must not lengthen the table */
+.mr0,.mh0{overflow:clip}
+/* ADDITIONS FOR CHANGE admin-console */
+/* tokens: the two the inherited block lacks (design/tokens.bmd §5: red-500 is destructive; §3 alert tint for an inline error) */
+:root{--r500:#ef4444;--r800:#991b1b;--r300:#fca5a5;--r950:#450a0a80;--scrim80:#09090bcc;--z950_40:#09090b66;--z950_95:#09090bf2}
+/* the desktop shell: patterns.bmd §6. Sidebar w-60 px-3 py-5, header h-14 px-8, main px-8 py-6 */
+.dk{overflow-x:auto;margin:0 0 14px;border-radius:12px}
+.shell{position:relative;display:flex;min-width:1040px;color-scheme:dark;background:var(--z950);border:1px solid var(--z800);border-radius:12px;overflow:hidden;color:var(--z100);font:14px/1.5 Inter,system-ui,sans-serif}
+.sb{flex:none;width:240px;border-right:1px solid var(--z800);padding:20px 12px}
+.brand{display:flex;align-items:center;gap:12px;padding:0 12px;margin-bottom:32px}
+.bm{display:grid;place-items:center;border-radius:6px;background:#f59e0b26;color:var(--a400);padding:8px}
+.brand b{display:block;font-size:14px;font-weight:600}.brand span{display:block;font-size:12px;color:var(--z500)}
+.nv{display:flex;flex-direction:column;gap:4px}
+.nv a{display:flex;align-items:center;gap:12px;border-left:2px solid transparent;padding:8px 12px;font-size:14px;color:var(--z400);text-decoration:none}
+.nv a.on{border-color:var(--a500);background:var(--z850);color:var(--a400)}
+.ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ic.l{width:20px;height:20px}.ic.s{width:14px;height:14px}
+.cnt{flex:1;display:flex;flex-direction:column;min-width:0}
+.hdr{flex:none;display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 32px;border-bottom:1px solid var(--z800);background:var(--z950_95)}
+.hdr h3{margin:0;font-size:16px;font-weight:600}
+.who{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--z300)}
+.av{width:32px;height:32px;border-radius:999px;display:grid;place-items:center;background:var(--z700);color:var(--z100);font-size:12px;font-weight:600}
+.so{display:flex;align-items:center;gap:6px;border:1px solid var(--z700);border-radius:6px;padding:6px 12px;font-size:12px;color:var(--z400)}
+.pgc{padding:24px 32px;display:flex;flex-direction:column;gap:16px}
+/* ui/Tabs: no trough; active is the amber fill (patterns.bmd §6) */
+.utl{display:inline-flex;flex-wrap:wrap;gap:4px}
+.utl button{border:0;border-radius:6px;padding:4px 12px;background:none;color:var(--z400);font:14px/1.5 Inter,system-ui,sans-serif;cursor:pointer}
+.utl button:hover{background:var(--z800);color:var(--z100)}
+.utl button.on{background:var(--a500);color:var(--z950);font-weight:600}
+/* the panel: ui/PatchPanel, rounded-xl border-zinc-700 on zinc-950/40 */
+.pn{border:1px solid var(--z700);border-radius:12px;background:var(--z950_40);overflow:hidden;font-size:12px;color:var(--z200)}
+.pb{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-bottom:1px solid var(--z800);padding:10px 12px}
+.pb .t{font-size:14px;font-weight:600;color:var(--z100);margin-right:4px}.pb .g{flex:1}
+.pb .in{height:28px}.pb .sg button{height:22px}.pb .sg button.on{background:var(--z700);color:var(--z100)}
+.btn.xs{height:28px;padding:0 10px;font-size:12px}
+.btn.ol{background:var(--z900);border-color:var(--z700)}
+.btn.rd{border-color:transparent;background:none;color:var(--r400)}.btn.rd:hover{background:var(--z800)}
+.btn.dz{background:var(--r500);border-color:var(--r500);color:#fff}.btn.dz:hover{background:var(--r400)}
+.btn.bmd{height:40px;padding:0 16px;font-size:14px}
+/* sheet cells this console adds: a faint zero, a quiet row, a day heading (the Sheet's section heading) */
+.st .z{color:var(--z600)}.st .q0 td{color:var(--z500)}.st .q0 td.nmx{color:var(--z400)}
+.st .day td{padding-top:12px;border-bottom-color:var(--z800)}.st .day:hover td{background:none}
+.st td.nmx{color:var(--z100)}.st td .you{color:var(--z500);margin-left:6px}
+.st .chip{margin-left:6px}
+.st .ac td{color:var(--z100);font-weight:500}.st .si td{color:var(--z400)}.st .si td.w3,.st .ac td.w3{font-weight:400}
+.st .rf td.kd{color:var(--z300)}
+.st .gone{color:var(--z500)}
+.st a.em{color:inherit;text-decoration:none;border-bottom:1px dotted var(--z600);cursor:pointer}.st a.em:hover{color:var(--z100)}
+.st .xc{width:36px;text-align:right}
+.st tr.lk{cursor:pointer}.st tr.lk:hover td{background:var(--z800)}
+/* the open row: patterns.bmd §2's editor construction, with no field to edit */
+.orow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;border-left:2px solid var(--a500);border-radius:0 6px 6px 0;background:var(--edit);padding:8px 12px}
+.orow .gsp{flex-basis:100%}.orow .sp{flex:1}.orow .say{max-width:72ch}
+.orow .kp{width:16px}
+.done{flex-basis:100%;font-size:11px;color:var(--z300)}
+/* the sign-up state: a note box (tokens.bmd §6, rounded-[5px], inset ground) */
+.su{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:10px 12px;border:1px solid var(--z800);border-radius:5px;background:var(--inset);padding:10px 12px;font-size:12px;line-height:1.45;color:var(--z400)}
+.su b{color:var(--z100);font-weight:600}.su p{margin:0;flex:1 1 360px;color:inherit;max-width:none}
+.su .lab2{flex-basis:100%}
+.adr{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px;margin:0 12px 10px;border-left:2px solid var(--a500);border-radius:0 6px 6px 0;background:var(--edit);padding:8px 12px}
+.adr .fs{flex:1 1 320px}.adr .in{width:100%}
+.adr .er{flex-basis:100%;border:1px solid var(--r800);background:var(--r950);color:var(--r300);border-radius:6px;padding:6px 10px;font-size:12px}
+/* the strip: PatchStatusRail's type, with its one control at h-6 */
+.status .sbt{height:24px;padding:0 8px;border:1px solid var(--z700);border-radius:6px;background:var(--z900);color:var(--z300);font:11px Inter,system-ui,sans-serif;cursor:pointer}
+.status .sbt.on{border-color:var(--a500);color:var(--a300)}
+.status .sp{flex:1}
+/* ui/Dialog and ui/ConfirmDialog: rounded-xl, zinc-900, header px-5 py-4 text-lg, max-w-md for a confirm */
+.ov{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:var(--scrim80);padding:16px}
+.dg{width:100%;max-width:448px;display:flex;flex-direction:column;background:var(--z900);border:1px solid var(--z700);border-radius:12px;box-shadow:0 25px 50px -12px #000c;color:var(--z100)}
+.dg.w2{max-width:520px}
+.dgh{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--z800);padding:16px 20px}
+.dgh b{font-size:18px;font-weight:600;overflow-wrap:anywhere}
+.dgx{flex:none;width:32px;height:32px;margin-right:-8px;display:grid;place-items:center;border:0;border-radius:6px;background:none;color:var(--z400);cursor:pointer}
+.dgb{padding:16px 20px;display:flex;flex-direction:column;gap:16px}
+.dgb p{margin:0;font-size:14px;line-height:1.5;color:var(--z400);max-width:none}.dgb p b{color:var(--z100);font-weight:500}
+.dga{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.dgf{display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--z800);padding:12px 20px}
+/* the login page: Login.tsx, max-w-sm, centred */
+.lg3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px;margin:0 0 14px}
+.lg3 figure{margin:0}.lg3 figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px}.lg3 figcaption b{color:var(--ink)}
+.lgn{color-scheme:dark;background:var(--z950);border:1px solid var(--z800);border-radius:12px;min-height:400px;display:flex;align-items:center;justify-content:center;padding:28px 24px;color:var(--z100);text-align:center}
+.lgn>div{width:100%;max-width:384px;display:flex;flex-direction:column;gap:24px}
+.lgn .bm{padding:12px;margin:0 auto}.lgn h4{margin:12px 0 0;font-size:24px;font-weight:600}.lgn .tg2{margin:4px 0 0;font-size:14px;color:var(--z400)}
+.lgn .err{border:1px solid var(--r800);background:var(--r950);color:var(--r300);border-radius:6px;padding:12px 16px;font-size:14px;line-height:1.45;text-align:center}
+.lgn .err b{font-weight:500;color:var(--z100);overflow-wrap:anywhere}
+.lgn .go{display:flex;align-items:center;justify-content:center;height:40px;border-radius:6px;background:var(--a500);color:var(--z950);font-size:14px;font-weight:500}
+.lgn .old{text-decoration:line-through;text-decoration-color:var(--z600)}
+/* the phone: patterns.bmd §7a shell, §7b panel, §7c row, §7d sheet; tokens.bmd §7 */
+.phs2{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,375px),1fr));gap:26px 22px;align-items:start;margin:0 0 14px}
+.phs2 figure{margin:0;min-width:0}.phs2 figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:62ch}.phs2 figcaption b{color:var(--ink)}
+.ph{position:relative;width:375px;max-width:100%;height:700px;display:flex;flex-direction:column;overflow:hidden;color-scheme:dark;background:var(--z950);border:1px solid var(--z700);border-radius:18px;color:var(--z100);font:14px/1.5 Inter,system-ui,sans-serif}
+.ph.sh{height:560px}
+.phh{flex:none;display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 16px;border-bottom:1px solid var(--z800);background:var(--z950_95)}
+.phh>span{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}.phh .bm{padding:6px}.phh .av{width:28px;height:28px;font-size:11px}
+.phb{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;padding:16px}
+.phb .utl{flex:none}
+.mpn{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--z700);border-radius:12px;background:var(--z950_40)}
+.mpb{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-bottom:1px solid var(--z800);padding:8px 12px}
+.mpb .t{font-size:14px;font-weight:600;flex:1}
+.tg44{width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:6px;background:none;color:var(--z300);cursor:pointer;flex:none}
+.tg44.pr{background:var(--a500);color:var(--z950)}
+.mpb .in{flex-basis:100%;height:40px;font-size:14px;padding:0 12px}
+.mseg{display:inline-flex;border:1px solid var(--z700);border-radius:6px;background:var(--z900);padding:2px;gap:2px}
+.mseg button{height:38px;padding:0 9px;border:0;border-radius:4px;background:none;color:var(--z400);font:13px Inter,system-ui,sans-serif;cursor:pointer}
+.mseg button.on{background:var(--a500);color:var(--z950);font-weight:600}
+.mrs{flex:1;min-height:0;overflow-y:auto}
+.prow{display:flex;align-items:stretch;width:100%;min-height:44px;border:0;border-bottom:1px solid var(--row);background:none;padding:0;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.prow .ptx{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;padding:6px 12px;line-height:1.25}
+.prow .pt1{font-size:14px;font-weight:500;color:var(--z100);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.prow .pt2{font-size:12px;color:var(--z400);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.prow.q0 .pt1{color:var(--z400)}.prow .pt1 .you{color:var(--z500);font-weight:400}
+.prow .tr{flex:none;display:flex;align-items:center;gap:6px;padding-right:12px}
+.prow .pt1 i{font-style:normal;font-weight:400;color:var(--z400)}
+.mdh{display:flex;align-items:center;gap:8px;padding:12px 12px 4px;border-bottom:1px solid var(--z800)}
+.mst{flex:none;display:flex;align-items:center;gap:8px;width:100%;min-height:44px;border:0;border-top:1px solid var(--z800);background:var(--inset);padding:0 12px;color:var(--z400);font:12px Inter,system-ui,sans-serif;text-align:left}
+button.mst{cursor:pointer}.mst .sp{flex:1}.mst b{font-weight:500;color:var(--z200)}
+.mnv{flex:none;display:flex;height:56px;border-top:1px solid var(--z800);background:var(--z950)}
+.mnv span{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;color:var(--z400)}
+.mnv span.on{color:var(--a400)}
+.ph .su{margin:10px;flex-direction:column;align-items:stretch;font-size:13px}.ph .su p{flex:none}
+.ph .su .btn{height:40px;font-size:14px}
+.ph .adr{margin:0 10px 10px;flex-direction:column;align-items:stretch}.ph .adr .in{height:40px;font-size:14px;flex:none}.ph .adr .btn{height:40px;font-size:14px}.ph .adr .fs{flex:none}
+.ph .x{width:44px;height:44px}
+/* the phone's sheet and its dialog, inside the phone */
+.pov{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;justify-content:flex-end;background:var(--scrim80)}
+.pov.c{justify-content:center;padding:16px}
+.psh{max-height:85%;display:flex;flex-direction:column;background:var(--z900);border-top:1px solid var(--z700);border-radius:12px 12px 0 0;box-shadow:0 -10px 40px #0008}
+.psh .hd2{flex:none;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--z800);padding:14px 16px}
+.psh .hd2 div{min-width:0;flex:1}.psh .hd2 b{display:block;font-size:18px;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.psh .hd2 span{display:block;font-size:12px;color:var(--z500);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.psh .hd2 button{margin-right:-8px}
+.psh .bd2{flex:1;min-height:0;overflow-y:auto;padding:14px 16px 20px;display:flex;flex-direction:column;gap:14px}
+.psh.fl .bd2{padding:0;gap:0}
+.kv{display:flex;flex-direction:column}.kv .lab2{border-bottom:1px solid var(--z800);padding-bottom:4px;margin-bottom:2px}
+.kv div{display:flex;justify-content:space-between;gap:12px;min-height:32px;align-items:center;border-bottom:1px solid var(--row);font-size:14px;color:var(--z400)}
+.kv div span:last-child{color:var(--z100);text-align:right;font-variant-numeric:tabular-nums}
+.par{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;border:0;border-bottom:1px solid var(--row);background:none;padding:0 12px;color:var(--z100);font:14px Inter,system-ui,sans-serif;text-align:left;cursor:pointer}
+.par .ic{color:var(--z400)}.par .sp{flex:1}.par .h{font-size:12px;color:var(--z500)}
+.psh .btn.bmd{width:100%}
+.psh .rdf{align-self:flex-start;height:40px;padding:0 12px;font-size:14px}
+.psh .say{font-size:13px}
+.ph .dg .dgx{width:44px;height:44px}.ph .dg .btn.bmd{height:40px}
+.ph .dg .dga{flex-direction:column-reverse;align-items:stretch}
+/* where the reach is a hand: one sheet listing destinations, 52 px rows (MobileNav's More) */
+.msh{position:absolute;left:0;right:0;bottom:56px}
+/* arrangements */
+.dkst{pointer-events:none}
+.cap2{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:72ch}.cap2 b{color:var(--ink)}
+.pair3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,760px),1fr));gap:18px 22px;margin:0 0 14px}
+.pair3>figure{margin:0}.pair3 figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:62ch}.pair3 figcaption b{color:var(--ink)}
+.box2{position:relative;color-scheme:dark;background:var(--z950);border:1px solid var(--z800);border-radius:12px;padding:20px;min-height:280px;color:var(--z100);font:14px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+.box2.pnl{padding:16px}
+.sbx{display:flex;gap:18px;flex-wrap:wrap}
+.sbx .sb{border:1px solid var(--z800);border-radius:12px;background:var(--z950);color-scheme:dark;color:var(--z100);font:14px/1.5 Inter,system-ui,sans-serif}
+.dec{counter-reset:d;padding-left:0;list-style:none}.dec li{counter-increment:d;position:relative;padding-left:34px}
+.dec li::before{content:counter(d);position:absolute;left:0;top:1px;font:500 13px ui-monospace,Menlo,monospace;color:var(--soft)}
+@media(max-width:700px){.pgc{padding:16px}}
+.st .dl{text-align:left}
+.psh .bd2>*{flex:none}.mpb .t{white-space:nowrap}
+</style></head><body><main>
+<h1>Admin console: the operator reads accounts, never what is in them</h1>
+<p>Slice 60 gives the person who runs PatchPlanner a role and one page, <b>/admin</b>, before sign-up opens to anyone. The page has three tabs: the accounts, the sign-up switch with its list, and a log of every admin act and every sign-in. Only an admin can reach the page. The console below works on a sample of twelve accounts. You are Maja, one of two admins.</p>
+<p>The phone form is in §09 and works too. It shares this sample, so a suspension made here shows there.</p>
+
+<h2><i>§01</i>An admin reads accounts, and nothing on this page names an event</h2>
+<p>Click a row to open it. Suspend Jonas, then reactivate him. Oskar is already suspended: open him to see <b>Delete account…</b>. Then try <b>Sign-up</b> and <b>Audit log</b>. Each act writes its line in the log.</p>
+<div class="try"><button class="pg" type="button" id="reset">Put the sample back</button></div>
+<div class="dk" id="live"></div>
+<p><b>The columns are account data and nothing else.</b> Name, email, sign-up date, last sign-in, two counts and the status. The counts are of events and inventories the account <i>owns</i>. They never say what those are called. The open row adds three more counts: how many owned events are shared and with how many people, how many other people's events the account is a member of, and how many sessions are open.</p>
+<p><b>Newest sign-up first</b>, because once sign-up is open the newest accounts are the ones an operator looks at. There is no sorting by column. Search finds by email or name.</p>
+<p><b>A table of records is a work surface</b> (components.md §1), so the rows are <code>SheetTable</code> at <code>px-2 py-1</code>, numbers in mono, and the bar is the panel's own at <code>xs</code>. There is no primary action on the Users tab: nobody adds an account here, so the bar has no filled button (patterns.md §1).</p>
+
+<h2><i>§02</i>Suspend is undone by Reactivate, so it does not ask</h2>
+<div class="pair3">
+<figure><figcaption><b>Open, active.</b> The facts the columns leave out, a hand-off to the log, and Suspend at the right edge where a row editor keeps its confirm.</figcaption><div id="s1"></div></figure>
+<figure><figcaption><b>Just suspended.</b> It happens at once. The open row says what it did: the sessions ended, so the person is signed out everywhere. Reactivate sits where Suspend was.</figcaption><div id="s2"></div></figure>
+</div>
+<p>The rule is destructive-confirmation's: <b>an act that the same control can undo is not confirmed</b>, because confirming reversible acts teaches people to click through confirms. Suspending destroys nothing anyone planned. A suspended person's events stay, their collaborators keep working in them, and Reactivate puts everything back except the open sessions.</p>
+<p>What keeps it from being a slip is where it lives: inside the open row, never on the row itself. Suspend is always the second click on a row you chose.</p>
+
+<h2><i>§03</i>Delete takes every event the account owns, so it asks, and counts who else loses them</h2>
+<div class="pair3">
+<figure><figcaption><b>Open, suspended.</b> Delete appears only now, as a red ghost button kept apart from Reactivate.</figcaption><div id="d1"></div></figure>
+<figure><figcaption><b>The question.</b> <code>ConfirmDialog</code>, as every destructive act in the app: the subject, then what goes with it, with the counts the row cannot show.</figcaption><div id="d2"></div></figure>
+</div>
+<p><b>Delete is offered only on a suspended account.</b> It makes deleting a two-step act with a pause between, and it means the person is already signed out when their events go. Nobody loses a page they are working in. An active account's open row has no Delete at all, rather than a disabled one (P7).</p>
+<p><b>The sentence counts, and never names.</b> It says how many events the account owns, how many of those are shared, and with how many other people. Those people lose the events too, which is why it says so. It does not name the events or the people, because the console shows account data only. The button carries the count: <b>Delete account and 14 events</b>. With nothing owned it reads <b>Delete account</b> and the shared sentence is left out.</p>
+<p>After the delete, the account's lines in the audit log stay, with <b>deleted account #7</b> where the email was (Slice 61's rule). Try it in §01 on Oskar.</p>
+
+<h2><i>§04</i>No admin can suspend or delete an admin, least of all themselves</h2>
+<div class="pair3">
+<figure><figcaption><b>Your own row.</b> No actions. One sentence says why.</figcaption><div id="a1"></div></figure>
+<figure><figcaption><b>Another admin.</b> The same sentence. Admins are named on the server, not here.</figcaption><div id="a2"></div></figure>
+</div>
+<p>You asked for <i>never yourself</i>. This goes one step further and proposes <i>never an admin</i>. The console cannot make or unmake an admin: <code>PATCHPLANNER_ADMIN_EMAILS</code> does that, at sign-in. So if one admin could suspend another, the only way back would be the server, and a console that two admins can lock each other out of is worse than one that cannot. The actions are absent on every admin row, not disabled. See question 1.</p>
+
+<h2><i>§05</i>While sign-up is closed, the list decides who can make an account</h2>
+<div class="pair3">
+<figure><figcaption><b>Closed.</b> The state in a note at the top of the tab, with the one control that changes it. The list below it is the old env var, moved into the database.</figcaption><div id="u1"></div></figure>
+<figure><figcaption><b>Opening asks.</b> A <code>Dialog</code>, not a <code>ConfirmDialog</code>: nothing is destroyed, so its button is the amber primary, not red. Closing again does not ask.</figcaption><div id="u2"></div></figure>
+</div>
+<p><b>Opening asks, closing does not.</b> Opening cannot be walked back: every account made while it is open stays when you close it. Closing only stops new accounts, and opening again undoes it. So the asymmetry is destructive-confirmation's own test.</p>
+<p><b>The list decides who may make an account, not who may sign in.</b> An existing account keeps signing in whether or not its email is still on the list. Suspension is the tool for keeping someone out. Without this rule, closing sign-up after a month open would lock out everyone who joined in that month. Today's code checks the list on every sign-in, so this is a change. See question 2.</p>
+<p><b>Admins always get in.</b> An email in <code>PATCHPLANNER_ADMIN_EMAILS</code> passes whether or not it is on the list.</p>
+<p><b>Adding takes several at once.</b> <b>+ Email</b> opens the editor at the head of the list. Paste a column from a spreadsheet, or type emails separated by commas or spaces. The confirm counts them, as the equipment picker's batch does (patterns.md §2). An entry that is not an email, or is already listed, stops the add and is named. <b>Removing</b> is the × on the row and does not ask, because adding the email back undoes it.</p>
+<p><b>The env var seeds the list once</b>, when the migration runs. Its rows say <b>server</b> under <i>Added by</i>. After that the env var is not read.</p>
+
+<h2><i>§06</i>Every admin act and every sign-in is one line, and a deleted account keeps its lines without its email</h2>
+<div id="g1"></div>
+<p><b>One table, two kinds of line.</b> An admin act is set in primary ink, at <code>font-medium</code>, because there are few of them and each one matters. A sign-in is in secondary ink, because there are hundreds. The difference also rests on the words, never on ink alone (P4): an admin line names its subject in the <i>Account</i> column, and a sign-in line has a dash there. The trough in the bar shows <b>All</b>, <b>Admin actions</b> or <b>Sign-ins</b>.</p>
+<p><b>Refused sign-ins are logged</b>: a suspended account trying, and an email that is not on the list while sign-up is closed. They read <b>Refused: suspended</b> and <b>Refused: not on the list</b>. The second kind stores the email of someone who has no account. It earns its place because it is how an operator tells a typo from a stranger, but it offers no way to add that email to the list from the log. There is no waitlist. See question 3.</p>
+<p><b>Filtering by account</b> is the search field, and clicking any email in the log fills it. <b>See in audit log</b> in a user's open row lands here with the filter set (patterns.md §2's hand-off).</p>
+<p><b>Days are section headings</b> in the sheet, the micro-label rule the audio sheets use for their sections. The time column then only needs the time. The IP is the request's, as the server saw it behind nginx.</p>
+
+<h2><i>§07</i>A non-admin finds no door: no item, no route, no endpoint</h2>
+<div class="sbx" id="n1"></div>
+<p><b>The sidebar gains Admin as its last item</b>, after My Defaults, with a shield. It is a fifth destination like the other four and takes their values (patterns.md §6). There is no rule above it: chrome recedes (P8), and a divider would make the operator's door the loudest thing in the column.</p>
+<p><b>On a phone it goes into More</b>, above My Defaults. The bar holds three destinations because three fit (patterns.md §7a), so a fifth joins the overflow by arithmetic, not by rank.</p>
+<p><b>A non-admin has neither</b>, and <code>/admin</code> is not registered as a route for them, so the app's catch-all sends it to the dashboard like any unknown address. The server refuses every <code>/api/admin</code> call from a non-admin with 404, not 403, so the endpoints do not confirm they exist. Hide, don't just block.</p>
+
+<h2><i>§08</i>Two refusals at the door, each naming the account that was refused</h2>
+<div class="lg3" id="l1"></div>
+<p><b>Today's message never says which account.</b> <code>auth.go</code> already sends the refused email to <code>/login</code>, and <code>Login.tsx</code> never shows it. The most common cause of a refusal is signing in with the wrong Google account, and the person cannot tell that from <i>isn't authorized</i>. So both messages lead with the email.</p>
+<p><b>The suspended message gives somewhere to go.</b> There is no mail provider, and the terms already name <code>info@patchplanner.net</code> for questions. It is printed as text. See question 4.</p>
+<p><b>A suspended person who is signed in</b> when the suspension happens loses the session at that moment. Their next request gets 401, and the app goes to <code>/login?error=suspended</code>, so they see the same message rather than a blank sign-in page.</p>
+<p><b>After a refusal the button reads "Sign in with another Google account"</b> and asks Google for its account chooser (<code>prompt=select_account</code>). Without it, Google signs the same account straight back in and the person meets the same refusal.</p>
+
+<h2 id="phone"><i>§09</i>On a phone it is the same console, at 44 px</h2>
+<p>The first phone works and shares §01's sample. Tap a row to open its sheet.</p>
+<div class="phs2">
+<figure><figcaption><b>Live.</b> The tabs are the same <code>ui/Tabs</code>, as on Inventories. The panel scrolls, not the page, and the strip is the filter.</figcaption><div id="ph"></div></figure>
+<figure><figcaption><b>An account's sheet.</b> The drawer's job (patterns.md §7d): facts under micro-labels, the hand-off as a 52 px row, Suspend full width. No footer, because nothing here is a draft to save.</figcaption><div id="p2"></div></figure>
+<figure><figcaption><b>Delete, on a suspended account.</b> At the foot of the body, red ghost, where a thumb at rest does not reach it.</figcaption><div id="p3"></div></figure>
+<figure><figcaption><b>The question in a hand.</b> <code>ConfirmDialog</code> stays centred at every width, with the 44 px close target. Its answers stack so each gets the full width.</figcaption><div id="p4"></div></figure>
+<figure><figcaption><b>Sign-up.</b> The note and its control first, the list in 44 px rows, × as a 44 px target, and + in the bar as the primary.</figcaption><div id="p5"></div></figure>
+<figure><figcaption><b>Audit log.</b> <code>MobileSegmented</code> stays in the bar, since it changes what you look at. A row's title is the act, its subtitle the time, who and the IP.</figcaption><div id="p6"></div></figure>
+<figure><figcaption><b>More, for an admin.</b> Admin joins the overflow as a 52 px row above My Defaults.</figcaption><div id="p7"></div></figure>
+</div>
+<p>Nothing here is a desk job. patterns.md §7g keeps only direct manipulation of a spatial drawing at the desk, and a console is rows and buttons. Every act the desktop offers, the phone offers, in the same words (P9).</p>
+
+<h2><i>§10</i>What design/ has to say before this ships</h2>
+<p>Very little, on purpose. Every part of this page is a component the app already has: <code>ui/Tabs</code> over <code>PatchPanel</code> as on Inventories, <code>SheetTable</code> with section headings, the trough, the strip and its one control, <code>ConfirmDialog</code>, <code>Dialog</code>, <code>MobilePanel</code>, <code>CondensedListRow</code>, <code>MobileSegmented</code>, <code>Sheet</code> and <code>PanelActionRow</code>. No new component, no new value, no new colour. Three lines would change in design/:</p>
+<ul>
+<li><b>patterns.md §6</b> and <b>components.md §5</b> (<code>MobileNav</code>): Admin is a fifth sidebar item, rendered only for an admin, and a row in the phone's More sheet.</li>
+<li><b>patterns.md §2</b>: an open row may hold actions and facts with no field, where the record is not the viewer's to edit. The account row is the instance. It uses the editor's construction unchanged, so this names a case rather than adding a shape.</li>
+<li><b>patterns.md §5</b>: a refusal on the login page names the account it refused.</li>
+</ul>
+
+<h2><i>§11</i>For you to settle</h2>
+<ol>
+<li><b>May an admin act on another admin?</b> Drawn: no, for any admin, yourself included, because the console cannot make or unmake one. The alternative is "never yourself, but other admins yes", which lets two admins lock each other out with only the server to undo it. And how should admin be removed: is deleting the row in the database acceptable, given the env var only seeds it?</li>
+<li><b>Does the list gate new accounts only, or every sign-in?</b> Drawn: new accounts only. Today's code checks every sign-in, so closing sign-up after a period open would lock out everyone who joined during it.</li>
+<li><b>Log refused sign-ins from emails with no account?</b> Drawn: yes, as <b>Refused: not on the list</b>, with no action attached. It stores an email of someone who never agreed to the terms, which the privacy policy may need to mention. How long the log is kept is also open; nothing on the page claims a retention period.</li>
+<li><b>The suspended message's contact address.</b> Drawn: <code>info@patchplanner.net</code>, from the terms. Should it come from configuration rather than the code?</li>
+<li><b>Delete only after suspend.</b> Drawn: Delete exists only on a suspended account. If you want a one-step delete on an active account, the confirm stays the same.</li>
+</ol>
+
+<h2><i>§12</i>Left out on purpose</h2>
+<ul>
+<li><b>Any event or inventory name, any content, any way in.</b> No view-as, no impersonation, no "add me to this event". An admin who needs to see an event is invited to it like anyone else.</li>
+<li><b>Making or removing an admin in the console.</b> The server's env var does it.</li>
+<li><b>A waitlist, an approval queue, or "add to list" from a refused sign-in.</b> Sign-up is closed or open, nothing between.</li>
+<li><b>Sending anything.</b> No mail provider: no invitation from the list, no notice of suspension.</li>
+<li><b>A reason field on suspend or delete.</b> The log records who, what, when and from where. A free-text reason is content the operator writes about a person, and the terms do not cover it.</li>
+<li><b>Bulk acts on users.</b> One account at a time. The list's batch add is the one batch.</li>
+<li><b>Sorting the users by column, and exporting the log.</b> Neither is needed at a dozen accounts or a few hundred.</li>
+<li><b>Export before delete.</b> The terms say "where reasonable, we tell you first and give you a chance to export". The export is Slice 61's; until it exists, Suspend is that chance.</li>
+</ul>
+</main>
+<script>{
+/* the sample: twelve accounts, the list as the env var seeded it a week ago, and a week of log */
+const U0=[
+{id:1,n:'Maja Lindqvist',e:'maja.lindqvist@gmail.com',up:'2026-07-14',last:'2026-12-21',ev:38,inv:3,sh:6,pp:11,mem:1,ses:2,adm:1,st:'a'},
+{id:2,n:'Erik Sandberg',e:'erik.sandberg@gmail.com',up:'2026-07-14',last:'2026-12-19',ev:12,inv:2,sh:2,pp:3,mem:4,ses:1,adm:1,st:'a'},
+{id:3,n:'Jonas Berg',e:'jonas.berg@ljudbolaget.se',up:'2026-08-02',last:'2026-12-20',ev:14,inv:2,sh:3,pp:7,mem:2,ses:1,st:'a'},
+{id:4,n:'Sofia Ek',e:'sofia.ek@gmail.com',up:'2026-08-11',last:'2026-12-18',ev:6,inv:1,sh:1,pp:2,mem:4,ses:1,st:'a'},
+{id:5,n:'Tomas Nyberg',e:'tomas@nybergsound.com',up:'2026-09-01',last:'2026-12-03',ev:22,inv:4,sh:5,pp:9,mem:0,ses:0,st:'a'},
+{id:6,n:'Lina Hassan',e:'lina.hassan@gmail.com',up:'2026-09-17',last:'2026-12-21',ev:0,inv:0,sh:0,pp:0,mem:3,ses:1,st:'a'},
+{id:7,n:'Oskar Wallin',e:'oskar.wallin@outlook.com',up:'2026-10-05',last:'2026-11-12',ev:2,inv:1,sh:1,pp:4,mem:0,ses:0,st:'s'},
+{id:8,n:'Ida Persson',e:'ida.p@stagecrew.se',up:'2026-10-22',last:'2026-12-14',ev:9,inv:1,sh:2,pp:3,mem:1,ses:1,st:'a'},
+{id:9,n:'Marcus Holm',e:'marcus.holm@gmail.com',up:'2026-11-08',last:'2026-11-08',ev:0,inv:0,sh:0,pp:0,mem:0,ses:0,st:'a'},
+{id:10,n:'Nora Aalto',e:'nora.aalto@gmail.com',up:'2026-11-19',last:'2026-12-20',ev:3,inv:1,sh:0,pp:0,mem:1,ses:1,st:'a'},
+{id:11,n:'Felix Strand',e:'felix.strand@hotmail.com',up:'2026-12-02',last:'2026-12-02',ev:1,inv:0,sh:1,pp:1,mem:0,ses:0,st:'s'},
+{id:12,n:'Hanna Kock',e:'hanna.kock@gmail.com',up:'2026-12-16',last:'2026-12-21',ev:0,inv:0,sh:0,pp:0,mem:1,ses:1,st:'a'}];
+const SEED=['jonas.berg@ljudbolaget.se','sofia.ek@gmail.com','tomas@nybergsound.com','lina.hassan@gmail.com','oskar.wallin@outlook.com','ida.p@stagecrew.se','marcus.holm@gmail.com','nora.aalto@gmail.com','felix.strand@hotmail.com','p.virtanen@gmail.com'];
+const L0=[...SEED.map(e=>({e,at:'2026-12-14',by:'server'})),{e:'hanna.kock@gmail.com',at:'2026-12-16',by:'maja.lindqvist@gmail.com'},{e:'teknik@folkets-hus.se',at:'2026-12-20',by:'erik.sandberg@gmail.com'}];
+const MA='maja.lindqvist@gmail.com',ER='erik.sandberg@gmail.com',MIP='198.51.100.23',EIP='198.51.100.4';
+const G0=[
+['2026-12-21 09:12',MA,'Signed in','',MIP],
+['2026-12-21 08:47','hanna.kock@gmail.com','Signed in','','203.0.113.61'],
+['2026-12-21 08:31','lina.hassan@gmail.com','Signed in','','192.0.2.140'],
+['2026-12-21 07:58','oskar.wallin@outlook.com','Refused: suspended','','203.0.113.9'],
+['2026-12-20 22:41','jonas.berg@ljudbolaget.se','Signed in','','192.0.2.17'],
+['2026-12-20 18:03','k.lund@gmail.com','Refused: not on the list','','198.51.100.77'],
+['2026-12-20 16:20',ER,'Added to list','teknik@folkets-hus.se',EIP],
+['2026-12-20 11:02','nora.aalto@gmail.com','Signed in','','2001:db8:4f::2a'],
+['2026-12-19 14:55',ER,'Signed in','',EIP],
+['2026-12-19 09:40',ER,'Deleted account',{d:13},EIP],
+['2026-12-18 20:14',{d:13},'Refused: suspended','','203.0.113.200'],
+['2026-12-18 17:30',MA,'Suspended','felix.strand@hotmail.com',MIP],
+['2026-12-18 13:12','sofia.ek@gmail.com','Signed in','','192.0.2.88'],
+['2026-12-17 10:21',ER,'Suspended',{d:13},EIP],
+['2026-12-16 10:05','hanna.kock@gmail.com','Signed up','','203.0.113.61'],
+['2026-12-16 09:58',MA,'Added to list','hanna.kock@gmail.com',MIP],
+['2026-12-15 15:20',ER,'Suspended','oskar.wallin@outlook.com',EIP],
+['2026-12-14 08:00','server','Seeded the list','10 emails','']
+].map(([t,w,k,o,ip])=>({t,w,k,o,ip}));
+const ADMIN_KINDS=new Set(['Suspended','Reactivated','Deleted account','Opened sign-up','Closed sign-up','Added to list','Removed from list','Seeded the list']);
+const ui=()=>({tab:'users',open:null,note:null,q:'',sus:false,adding:false,add:'',err:'',kind:'all',lq:'',dlg:null,sheet:null,srch:false,lsrch:false});
+const fresh=()=>({users:structuredClone(U0),list:structuredClone(L0),log:structuredClone(G0),signup:'closed',me:1,clock:14,d:ui(),p:ui()});
+let S=fresh();
+
+/* words and numbers */
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MO=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const fd=d=>`${d.slice(8,10)} ${MO[+d.slice(5,7)-1]} ${d.slice(0,4)}`;
+const fds=d=>`${d.slice(8,10)} ${MO[+d.slice(5,7)-1]}`;
+const fday=d=>`${WD[new Date(Date.UTC(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10))).getUTCDay()]} ${fds(d)}`;
+const pl=(n,w,ws)=>`${n} ${n===1?w:(ws||w+'s')}`;
+const isAdm=k=>ADMIN_KINDS.has(k);
+const ICONS={
+cable:'<path d="M17 21v-2a1 1 0 0 1-1-1v-1a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1"/><path d="M19 15V6.5a3.5 3.5 0 0 0-7 0v11a3.5 3.5 0 0 1-7 0V9"/><path d="M21 21v-2h-4"/><path d="M3 5h4V3"/><path d="M7 5a1 1 0 0 1 1 1v1a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1V3"/>',
+dash:'<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
+cal:'<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M3 10h18M8 2v4M17 14h-6M13 18H7"/>',
+pkg:'<path d="M3 9h18v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9Z"/><path d="m3 9 2.45-4.9A2 2 0 0 1 7.24 3h9.52a2 2 0 0 1 1.8 1.1L21 9"/><path d="M12 3v6"/>',
+gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+shield:'<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+out:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+x:'<path d="M18 6 6 18M6 6l12 12"/>',plus:'<path d="M12 5v14M5 12h14"/>',chev:'<path d="m9 18 6-6-6-6"/>',log:'<path d="M3 5h18M3 12h18M3 19h12"/>'};
+const I=(n,c='')=>`<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+const who=w=>typeof w==='object'?`<span class="gone">deleted account #${w.d}</span>`:w==='server'?'<span class="gone">server</span>':esc(w);
+const whoLink=w=>typeof w==='object'||w==='server'?who(w):`<a class="em" data-a="em" data-v="${esc(w)}">${esc(w)}</a>`;
+const subj=o=>!o?'<span class="z">—</span>':typeof o==='object'?who(o):o.includes('@')?whoLink(o):esc(o);
+const short=e=>e.length>22?e.slice(0,e.indexOf('@')+1)+'…':e;
+
+/* the chrome: patterns.md §6 */
+const NAV=[['dash','Dashboard'],['cal','Events'],['pkg','Inventories'],['gear','My Defaults']];
+const sidebar=(admin,active)=>`<aside class="sb"><div class="brand"><span class="bm">${I('cable','l')}</span><div><b>PatchPlanner</b><span>AVL event planning</span></div></div><nav class="nv">${[...NAV,...(admin?[['shield','Admin']]:[])].map(([i,l])=>`<a class="${l===active?'on':''}">${I(i)}${l}</a>`).join('')}</nav></aside>`;
+const desk=(s,d)=>`<div class="shell">${sidebar(true,'Admin')}<div class="cnt"><div class="hdr"><h3>Admin</h3><div class="who"><span class="av">ML</span>Maja Lindqvist<span class="so">${I('out','s')}Sign out</span></div></div><div class="pgc">${tabs(d)}${d.tab==='users'?usersPanel(s,d):d.tab==='signup'?signupPanel(s,d):auditPanel(s,d)}</div></div>${d.dlg?dialog(s,d):''}</div>`;
+const tabs=d=>`<div class="utl" role="tablist">${[['users','Users'],['signup','Sign-up'],['audit','Audit log']].map(([v,l])=>`<button type="button" class="${d.tab===v?'on':''}" data-a="tab" data-v="${v}">${l}</button>`).join('')}</div>`;
+
+/* Users */
+const shown=(s,d,only)=>s.users.filter(u=>(!only||only.includes(u.id))&&(!d.sus||u.st==='s')&&(!d.q||(u.n+' '+u.e).toLowerCase().includes(d.q.toLowerCase()))).sort((a,b)=>b.up.localeCompare(a.up)||b.id-a.id);
+function facts(u){return `<div class="gsp"><span>owns <b>${pl(u.ev,'event')}</b></span>${u.ev?`<span><b>${u.sh}</b> of them shared with <b>${pl(u.pp,'person','people')}</b></span>`:''}<span><b>${pl(u.inv,'inventory','inventories')}</b></span><span>member of <b>${u.mem}</b> other ${u.mem===1?'event':'events'}</span><span><b>${pl(u.ses,'session')}</b> open</span></div>`}
+function adminSay(s,u){return u.id===s.me?'This is you. An admin cannot be suspended or deleted from the console, by anyone.':`${esc(u.n.split(' ')[0])} is an admin. An admin cannot be suspended or deleted from the console. Admins are named in <code>PATCHPLANNER_ADMIN_EMAILS</code> on the server.`}
+function orow(s,d,u){
+  let acts;
+  if(u.adm)acts=`<span class="say">${adminSay(s,u)}</span>`;
+  else if(u.st==='a')acts=`<button class="btn xs ol" data-a="sus" data-v="${u.id}">Suspend</button>`;
+  else acts=`<button class="btn xs rd" data-a="del" data-v="${u.id}">Delete account…</button><span class="kp"></span><button class="btn xs ol" data-a="react" data-v="${u.id}">Reactivate</button>`;
+  const note=d.note&&d.note.id===u.id?`<div class="done">${d.note.t}</div>`:'';
+  return `<tr class="edr"><td colspan="7"><div class="orow">${facts(u)}${note}<button class="btn xs gh" data-a="logfor" data-v="${esc(u.e)}">${I('log','s')} See in audit log</button><span class="sp"></span>${acts}</div></td></tr>`;
+}
+function usersPanel(s,d,only){
+  const rows=shown(s,d,only),all=s.users,ns=all.filter(u=>u.st==='s').length;
+  const body=rows.map((u,i)=>{const open=d.open===u.id;
+    return `<tr class="sr lk ${u.st==='s'?'q0':''} ${open?'open':''} ${i%2?'zb':''}" data-a="open" data-v="${u.id}"><td class="nmx">${esc(u.n)}${u.id===s.me?'<span class="you">you</span>':''}${u.adm?'<span class="chip">admin</span>':''}</td><td>${esc(u.e)}</td><td class="num dl">${fd(u.up)}</td><td class="num dl">${fd(u.last)}</td><td class="num ${u.ev?'':'z'}">${u.ev}</td><td class="num ${u.inv?'':'z'}">${u.inv}</td><td>${u.st==='s'?'<span class="chip" style="margin:0">suspended</span>':'<span class="mu">active</span>'}</td></tr>${open?orow(s,d,u):''}`}).join('');
+  const table=rows.length?`<table class="st"><thead><tr><th>Name</th><th>Email</th><th>Signed up</th><th>Last sign-in</th><th style="text-align:right">Events</th><th style="text-align:right">Inventories</th><th>Status</th></tr></thead><tbody>${body}</tbody></table>`:`<div class="emp">No account matches “${esc(d.q)}”.</div>`;
+  const strip=`<div class="status"><span>${pl(all.length,'account')}</span><span>${pl(all.filter(u=>u.adm).length,'admin')}</span><span>${ns} suspended</span><span class="sp"></span>${ns?`<button class="sbt ${d.sus?'on':''}" data-a="onlysus">${d.sus?'Show all':'Show suspended'}</button>`:''}</div>`;
+  return `<div class="pn"><div class="pb"><span class="t">Users</span><input class="in w" id="${only?'':'dq'}" data-k="q" placeholder="Find by email or name" value="${esc(d.q)}"><span class="g"></span></div>${table}${only?'':strip}</div>`;
+}
+
+/* Sign-up */
+const parse=t=>[...new Set(t.split(/[\s,;]+/).map(x=>x.trim().toLowerCase()).filter(Boolean))];
+function suNote(s,phone){
+  return s.signup==='closed'
+    ?`<div class="su"><p><b>Sign-up is closed.</b> A Google account can make a PatchPlanner account only if its email is on this list. Accounts that exist keep signing in, and admins always can.</p><button class="btn ${phone?'bmd':'xs'} ol" data-a="signup">Open sign-up…</button></div>`
+    :`<div class="su"><p><b>Sign-up is open.</b> Anyone with a Google account can make one. The list is kept, and decides again once you close sign-up.</p><button class="btn ${phone?'bmd':'xs'} ol" data-a="signup">Close sign-up</button></div>`;
+}
+function adder(d,phone){
+  if(!d.adding)return '';
+  const n=parse(d.add).length;
+  return `<div class="adr"><label class="fs"><span class="lab2">Emails</span><input class="in" id="${phone?'pa':'da'}" data-k="add" placeholder="One or more, by comma, space or line" value="${esc(d.add)}"></label><div class="acts">${phone?'':'<button class="btn xs gh" data-a="addcancel">Cancel</button>'}<button class="btn ${phone?'bmd':'xs'} pri" data-a="addok">${n>1?`Add ${n} emails`:'Add email'}</button></div>${d.err?`<div class="er">${d.err}</div>`:''}</div>`;
+}
+function signupPanel(s,d){
+  const has=e=>s.users.some(u=>u.e===e);
+  const rows=s.list.slice().sort((a,b)=>b.at.localeCompare(a.at)||a.e.localeCompare(b.e)).map((r,i)=>{const u=s.users.find(x=>x.e===r.e);
+    return `<tr class="sr ${i%2?'zb':''}"><td class="nmx">${esc(r.e)}</td><td class="num dl">${fd(r.at)}</td><td>${who(r.by)}</td><td>${u?`<span class="mu">signed up ${fd(u.up)}</span>`:'<span class="z">no account yet</span>'}</td><td class="xc"><button class="x" data-a="rm" data-v="${esc(r.e)}" aria-label="Remove ${esc(r.e)}">${I('x','s')}</button></td></tr>`}).join('');
+  const k=s.list.filter(r=>has(r.e)).length;
+  return `<div class="pn"><div class="pb"><span class="t">Sign-up</span><span class="g"></span>${d.adding?'':'<button class="btn xs pri" data-a="adding">+ Email</button>'}</div>${suNote(s)}${adder(d)}<table class="st"><thead><tr><th>Email</th><th>Added</th><th>Added by</th><th>Account</th><th></th></tr></thead><tbody>${rows}</tbody></table><div class="status"><span>${pl(s.list.length,'email')} on the list</span><span>${k} have an account</span>${s.signup==='open'?'<span>not read while sign-up is open</span>':''}</div></div>`;
+}
+
+/* Audit log */
+const logRows=(s,d)=>s.log.filter(r=>(d.kind==='all'||(d.kind==='adm')===isAdm(r.k))&&(!d.lq||[r.w,r.o].some(v=>typeof v==='string'&&v.toLowerCase().includes(d.lq.toLowerCase()))));
+function auditPanel(s,d,limit){
+  let rows=logRows(s,d);if(limit)rows=rows.slice(0,limit);
+  let day='',body='';
+  rows.forEach(r=>{const dd=r.t.slice(0,10);
+    if(dd!==day){day=dd;body+=`<tr class="day"><td colspan="5"><span class="lab2">${fday(dd)}</span></td></tr>`}
+    const a=isAdm(r.k);
+    body+=`<tr class="${a?'ac':'si'} ${r.k.startsWith('Refused')?'rf':''}"><td class="num dl">${r.t.slice(11)}</td><td>${whoLink(r.w)}</td><td class="kd">${esc(r.k)}</td><td class="w3">${subj(r.o)}</td><td class="num dl">${esc(r.ip)||'<span class="z">—</span>'}</td></tr>`});
+  const trough=`<span class="sg">${[['all','All'],['adm','Admin actions'],['in','Sign-ins']].map(([v,l])=>`<button type="button" class="${d.kind===v?'on':''}" aria-pressed="${d.kind===v}" data-a="kind" data-v="${v}">${l}</button>`).join('')}</span>`;
+  const table=rows.length?`<table class="st"><thead><tr><th style="width:64px">Time</th><th>Who</th><th>What</th><th>Account</th><th>IP</th></tr></thead><tbody>${body}</tbody></table>`:`<div class="emp">No line matches.</div>`;
+  return `<div class="pn"><div class="pb"><span class="t">Audit log</span>${trough}<input class="in w" id="${limit?'':'dl'}" data-k="lq" placeholder="Filter by email" value="${esc(d.lq)}">${d.lq?'<button class="btn xs gh" data-a="lqclear">Clear</button>':''}<span class="g"></span></div>${table}<div class="status"><span>${pl(rows.length,'line')}${d.lq||d.kind!=='all'?` of ${s.log.length}`:''}</span><span>newest first</span></div></div>`;
+}
+
+/* the two overlays */
+function delBody(s,u){
+  const ps=[];
+  ps.push(u.ev+u.inv?`<p>This deletes the account and everything it owns: <b>${pl(u.ev,'event')}</b> and <b>${pl(u.inv,'inventory','inventories')}</b>.</p>`:'<p>This deletes the account. It owns no events and no inventories.</p>');
+  if(u.sh)ps.push(`<p><b>${u.sh}</b> of those events ${u.sh===1?'is':'are'} shared, so <b>${pl(u.pp,'other person','other people')}</b> lose${u.pp===1?'s':''} ${u.sh===1?'it':'them'} too.</p>`);
+  ps.push(`<p>${s.list.some(r=>r.e===u.e)?'Their email leaves the sign-up list, and their':'Their'} lines in the audit log stay without it. This cannot be undone.</p>`);
+  return ps.join('');
+}
+const delLabel=u=>u.ev?`Delete account and ${pl(u.ev,'event')}`:'Delete account';
+function dialog(s,d,phone){
+  if(d.dlg.t==='del'){const u=s.users.find(x=>x.id===d.dlg.id);
+    return `<div class="${phone?'pov c':'ov'}"><div class="dg" role="dialog"><div class="dgh"><b>Delete ${esc(u.e)}?</b><button class="dgx" data-a="cancel" aria-label="Close">${I('x',phone?'l':'')}</button></div><div class="dgb">${delBody(s,u)}<div class="dga"><button class="btn bmd gh" data-a="cancel">Cancel</button><button class="btn bmd dz" data-a="delok" data-v="${u.id}">${delLabel(u)}</button></div></div></div></div>`}
+  return `<div class="${phone?'pov c':'ov'}"><div class="dg w2" role="dialog"><div class="dgh"><b>Open sign-up?</b><button class="dgx" data-a="cancel" aria-label="Close">${I('x',phone?'l':'')}</button></div><div class="dgb"><p>Anyone with a Google account will be able to make a PatchPlanner account.</p><p>Accounts made while sign-up is open stay when you close it. The list is kept, and decides again once sign-up is closed.</p></div><div class="dgf ${phone?'dga':''}"><button class="btn bmd gh" data-a="cancel">Cancel</button><button class="btn bmd pri" data-a="openok">Open sign-up</button></div></div></div>`;
+}
+
+/* the phone */
+function phone(s,p,o={}){
+  const body=p.tab==='users'?pUsers(s,p):p.tab==='signup'?pSignup(s,p):pAudit(s,p);
+  const over=[p.sheet?pSheet(s,p):'',p.dlg?dialog(s,p,true):'',o.more?pMore():''].join('');
+  return `<div class="ph ${o.short?'sh':''}"><div class="phh"><span><span class="bm">${I('cable')}</span>Admin</span><span class="av">ML</span></div><div class="phb">${tabs(p)}${body}</div><div class="mnv">${[['dash','Dashboard'],['cal','Events'],['pkg','Inventories'],['more','More']].map(([i,l])=>`<span>${I(i,'l')}${l}</span>`).join('')}</div>${over}</div>`;
+}
+function pUsers(s,p){
+  const rows=shown(s,p),ns=s.users.filter(u=>u.st==='s').length;
+  const list=rows.map(u=>`<button class="prow ${u.st==='s'?'q0':''}" data-a="sheet" data-v="${u.id}"><span class="ptx"><span class="pt1">${esc(u.n)}${u.id===s.me?' <span class="you">· you</span>':''}</span><span class="pt2">${esc(u.e)} · ${pl(u.ev,'event')}</span></span><span class="tr">${u.adm?'<span class="chip">admin</span>':''}${u.st==='s'?'<span class="chip">suspended</span>':''}</span></button>`).join('')||`<div class="emp">No account matches “${esc(p.q)}”.</div>`;
+  const strip=ns?`<button class="mst" data-a="onlysus"><span>${p.sus?`Showing <b>${ns} suspended</b>`:`${pl(s.users.length,'account')} · <b>${ns} suspended</b>`}</span><span class="sp"></span>${p.sus?'Show all':I('chev')}</button>`:`<div class="mst">${pl(s.users.length,'account')} · none suspended</div>`;
+  return `<div class="mpn"><div class="mpb"><span class="t">Users</span><button class="tg44" data-a="srch" aria-label="Search">${I('search')}</button>${p.srch?`<input class="in" id="pq" data-k="q" placeholder="Find by email or name" value="${esc(p.q)}">`:''}</div><div class="mrs">${list}</div>${strip}</div>`;
+}
+function pSignup(s,p){
+  const rows=s.list.slice().sort((a,b)=>b.at.localeCompare(a.at)||a.e.localeCompare(b.e)).map(r=>{const u=s.users.find(x=>x.e===r.e);
+    return `<div class="prow" style="cursor:default"><span class="ptx"><span class="pt1">${esc(r.e)}</span><span class="pt2">${u?'has an account':'no account yet'} · added ${fds(r.at)}${r.by==='server'?' by server':''}</span></span><button class="x" data-a="rm" data-v="${esc(r.e)}" aria-label="Remove ${esc(r.e)}">${I('x')}</button></div>`}).join('');
+  const k=s.list.filter(r=>s.users.some(u=>u.e===r.e)).length;
+  return `<div class="mpn"><div class="mpb"><span class="t">Sign-up</span>${p.adding?`<button class="tg44" data-a="addcancel" aria-label="Cancel">${I('x')}</button>`:`<button class="tg44 pr" data-a="adding" aria-label="Add emails">${I('plus')}</button>`}</div><div class="mrs">${suNote(s,true)}${adder(p,true)}${rows}</div><div class="mst">${pl(s.list.length,'email')} · ${k} have an account</div></div>`;
+}
+function pAudit(s,p){
+  const rows=logRows(s,p);let day='',list='';
+  rows.forEach(r=>{const dd=r.t.slice(0,10);if(dd!==day){day=dd;list+=`<div class="mdh"><span class="lab2">${fday(dd)}</span></div>`}
+    const a=isAdm(r.k),sub=a?(typeof r.o==='object'?`deleted account #${r.o.d}`:r.o):(typeof r.w==='object'?`deleted account #${r.w.d}`:r.w);
+    const by=a?(r.w==='server'?'server':'by '+(typeof r.w==='object'?'deleted account':r.w)):'';
+    list+=`<div class="prow" style="cursor:default"><span class="ptx"><span class="pt1" style="${a?'':'font-weight:400;color:var(--z300)'}">${esc(r.k)} <i>${esc(sub)}</i></span><span class="pt2">${[r.t.slice(11),by,r.ip].filter(Boolean).map(esc).join(' · ')}</span></span></div>`});
+  return `<div class="mpn"><div class="mpb"><span class="t">Audit log</span><button class="tg44" data-a="lsrch" aria-label="Filter by email">${I('search')}</button><span class="mseg">${[['all','All'],['adm','Admin actions'],['in','Sign-ins']].map(([v,l])=>`<button type="button" class="${p.kind===v?'on':''}" data-a="kind" data-v="${v}">${l}</button>`).join('')}</span>${p.lsrch||p.lq?`<input class="in" id="pl" data-k="lq" placeholder="Filter by email" value="${esc(p.lq)}">`:''}</div><div class="mrs">${list||'<div class="emp">No line matches.</div>'}</div><div class="mst">${pl(rows.length,'line')}${p.lq||p.kind!=='all'?` of ${s.log.length}`:''} · newest first</div></div>`;
+}
+function pSheet(s,p){
+  const u=s.users.find(x=>x.id===p.sheet);if(!u)return '';
+  const kv=(h,rs)=>`<div class="kv"><span class="lab2">${h}</span>${rs.map(([a,b])=>`<div><span>${a}</span><span>${b}</span></div>`).join('')}</div>`;
+  let acts='';
+  if(u.adm)acts=`<p class="say">${adminSay(s,u)}</p>`;
+  else if(u.st==='a')acts=`<button class="btn bmd ol" data-a="sus" data-v="${u.id}">Suspend</button>`;
+  else acts=`<button class="btn bmd ol" data-a="react" data-v="${u.id}">Reactivate</button>`;
+  const note=p.note&&p.note.id===u.id?`<p class="say">${p.note.t}</p>`:'';
+  const del=!u.adm&&u.st==='s'?`<button class="btn rd rdf" data-a="del" data-v="${u.id}">Delete account…</button>`:'';
+  return `<div class="pov" data-a="sclose"><div class="psh" data-stop="1"><div class="hd2"><div><b>${esc(u.n)}</b><span>${esc(u.e)}</span></div><button class="tg44" data-a="sclose" aria-label="Close">${I('x','l')}</button></div><div class="bd2">${kv('Account',[['Signed up',fd(u.up)],['Last sign-in',fd(u.last)],['Status',u.st==='s'?'suspended':'active'],['Sessions open',u.ses]])}${kv('Owns',[['Events',u.ev],['Shared with others',u.ev?`${u.sh} · ${pl(u.pp,'person','people')}`:'—'],['Inventories',u.inv]])}${kv('Member of',[["Other people's events",u.mem]])}<button class="par" data-a="logfor" data-v="${esc(u.e)}">${I('log')}<span class="sp">See in audit log</span>${I('chev')}</button>${note}${acts}${del}</div></div></div>`;
+}
+const pMore=()=>`<div class="pov"><div class="psh fl"><div class="hd2"><div><b>More</b></div><button class="tg44" aria-label="Close">${I('x','l')}</button></div><div class="bd2">${[['shield','Admin'],['gear','My Defaults'],['out','Sign out']].map(([i,l])=>`<span class="par">${I(i)}<span class="sp">${l}</span></span>`).join('')}</div></div></div>`;
+
+/* acts: one function for both reaches, so the words cannot drift apart */
+function stamp(){const m=S.clock++;return `2026-12-21 ${String(9+Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`}
+const log=(k,o)=>S.log.unshift({t:stamp(),w:MA,k,o,ip:MIP});
+function act(a,v,d){
+  const u=v&&S.users.find(x=>String(x.id)===v);
+  switch(a){
+  case 'tab':d.tab=v;d.dlg=null;break;
+  case 'open':d.open=d.open===+v?null:+v;d.note=null;break;
+  case 'sus':{const n=u.ses;u.st='s';u.ses=0;log('Suspended',u.e);d.note={id:u.id,t:n?`Suspended. ${n===1?'Their session has':`Their ${n} sessions have`} ended, so they are signed out everywhere.`:'Suspended. They had no session open.'};break}
+  case 'react':u.st='a';log('Reactivated',u.e);d.note={id:u.id,t:'Reactivated. They can sign in again.'};break;
+  case 'del':d.dlg={t:'del',id:u.id};break;
+  case 'cancel':d.dlg=null;break;
+  case 'delok':{const e=u.e,ref={d:u.id};S.users=S.users.filter(x=>x!==u);S.list=S.list.filter(r=>r.e!==e);
+    S.log.forEach(r=>{if(r.w===e)r.w=ref;if(r.o===e)r.o=ref});log('Deleted account',ref);d.dlg=null;d.open=null;d.sheet=null;d.note=null;break}
+  case 'logfor':d.tab='audit';d.lq=v;d.kind='all';d.sheet=null;d.lsrch=true;break;
+  case 'em':d.lq=v;break;
+  case 'lqclear':d.lq='';break;
+  case 'kind':d.kind=v;break;
+  case 'onlysus':d.sus=!d.sus;break;
+  case 'srch':d.srch=!d.srch;if(!d.srch)d.q='';break;
+  case 'lsrch':d.lsrch=!d.lsrch;if(!d.lsrch)d.lq='';break;
+  case 'adding':d.adding=true;d.add='';d.err='';break;
+  case 'addcancel':d.adding=false;d.err='';break;
+  case 'addok':{const es=parse(d.add);if(!es.length){d.err='Type at least one email.';break}
+    const bad=es.filter(e=>!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)),dup=es.filter(e=>S.list.some(r=>r.e===e));
+    if(bad.length||dup.length){d.err=[bad.length?`Not an email: ${bad.map(esc).join(', ')}.`:'',dup.length?`Already on the list: ${dup.map(esc).join(', ')}.`:''].join(' ');break}
+    es.forEach(e=>{S.list.push({e,at:'2026-12-21',by:MA});log('Added to list',e)});d.adding=false;d.err='';break}
+  case 'rm':S.list=S.list.filter(r=>r.e!==v);log('Removed from list',v);break;
+  case 'signup':if(S.signup==='closed')d.dlg={t:'open'};else{S.signup='closed';log('Closed sign-up','')}break;
+  case 'openok':S.signup='open';log('Opened sign-up','');d.dlg=null;break;
+  case 'sheet':d.sheet=+v;d.note=null;break;
+  case 'sclose':d.sheet=null;break;
+  }
+}
+
+/* live: the desk and the phone draw the same sample */
+const live=document.getElementById('live'),ph=document.getElementById('ph');
+function render(){
+  const f=document.activeElement,fid=f&&f.id,pos=f&&f.selectionStart;
+  live.innerHTML=desk(S,S.d);ph.innerHTML=phone(S,S.p);
+  if(fid){const g=document.getElementById(fid);if(g){g.focus();try{g.setSelectionRange(pos,pos)}catch(e){}}}
+}
+function bind(root,d){
+  root.addEventListener('click',e=>{
+    const t=e.target.closest('[data-a]');if(!t||!root.contains(t))return;
+    if(t.dataset.a==='sclose'&&e.target.closest('[data-stop]')&&!e.target.closest('button'))return;
+    if(t.tagName==='A')e.preventDefault();
+    act(t.dataset.a,t.dataset.v,d());render();
+  });
+  root.addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;const dd=d();dd[k]=e.target.value;if(k==='add')dd.err='';render()});
+  root.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.k==='add'){act('addok',null,d());render()}
+    if(e.key==='Escape'){const dd=d();if(dd.dlg)dd.dlg=null;else if(dd.sheet)dd.sheet=null;else if(dd.adding)dd.adding=false;render()}});
+}
+bind(live,()=>S.d);bind(ph,()=>S.p);
+document.getElementById('reset').addEventListener('click',()=>{S=fresh();render()});
+render();
+
+/* stills: the same code, from a fixed copy */
+const still=(fn)=>{const s=fresh();return fn(s)};
+const put=(id,h)=>{const el=document.getElementById(id);if(el)el.innerHTML=h};
+const panelBox=(h,extra='')=>`<div class="box2 pnl dkst">${h}${extra}</div>`;
+put('s1',still(s=>{s.d.open=3;return panelBox(usersPanel(s,s.d,[3,4,5]))}));
+put('s2',still(s=>{const u=s.users[2];u.st='s';u.ses=0;s.d.open=3;s.d.note={id:3,t:'Suspended. Their session has ended, so they are signed out everywhere.'};return panelBox(usersPanel(s,s.d,[3,4,5]))}));
+put('d1',still(s=>{s.users[2].st='s';s.users[2].ses=0;s.d.open=3;return panelBox(usersPanel(s,s.d,[3,4,5]))}));
+put('d2',still(s=>{s.users[2].st='s';s.users[2].ses=0;s.d.open=3;s.d.dlg={t:'del',id:3};return `<div class="box2 pnl dkst" style="min-height:360px">${usersPanel(s,s.d,[3,4,5])}${dialog(s,s.d)}</div>`}));
+put('a1',still(s=>{s.d.open=1;return panelBox(usersPanel(s,s.d,[1,2]))}));
+put('a2',still(s=>{s.d.open=2;return panelBox(usersPanel(s,s.d,[1,2]))}));
+put('u1',still(s=>panelBox(signupPanel(s,s.d))));
+put('u2',still(s=>{s.d.dlg={t:'open'};return `<div class="box2 pnl dkst">${signupPanel(s,s.d)}${dialog(s,s.d)}</div>`}));
+put('g1',still(s=>`<div class="box2 pnl dkst">${auditPanel(s,s.d)}</div>`));
+put('n1',`<figure style="margin:0"><figcaption class="cap2"><b>An admin.</b> Admin is the fifth item.</figcaption><div class="dkst">${sidebar(true,'Admin')}</div></figure><figure style="margin:0"><figcaption class="cap2"><b>Everyone else.</b> The sidebar as it is today.</figcaption><div class="dkst">${sidebar(false,'Dashboard')}</div></figure>`);
+const login=(err,btn,cls='')=>`<div class="lgn"><div><div><span class="bm">${I('cable','l')}</span><h4>PatchPlanner</h4><p class="tg2">AVL event planning</p></div>${err?`<p class="err ${cls}">${err}</p>`:''}<span class="go">${btn}</span></div></div>`;
+put('l1',[
+ ['<b>Today, not on the list.</b> The email is in the URL and never on the page.',login("This Google account isn't authorized for PatchPlanner.",'Sign in with Google')],
+ ['<b>Proposed, not on the list</b> while sign-up is closed.',login('Sign-up is closed, and <b>k.lund@gmail.com</b> is not on the list. If you meant to use another Google account, sign in with that one.','Sign in with another Google account')],
+ ['<b>Proposed, suspended.</b> New. Also where a suspended person lands if they were signed in.',login('<b>oskar.wallin@outlook.com</b> is suspended and cannot sign in. If you think this is a mistake, write to info@patchplanner.net.','Sign in with another Google account')]
+].map(([c,h])=>`<figure><figcaption>${c}</figcaption>${h}</figure>`).join(''));
+put('p2',still(s=>{s.p.sheet=3;return `<div class="dkst">${phone(s,s.p)}</div>`}));
+put('p3',still(s=>{s.p.sheet=7;return `<div class="dkst">${phone(s,s.p)}</div>`}));
+put('p4',still(s=>{s.p.dlg={t:'del',id:7};s.p.sheet=7;return `<div class="dkst">${phone(s,s.p)}</div>`}));
+put('p5',still(s=>{s.p.tab='signup';return `<div class="dkst">${phone(s,s.p)}</div>`}));
+put('p6',still(s=>{s.p.tab='audit';return `<div class="dkst">${phone(s,s.p)}</div>`}));
+put('p7',still(s=>`<div class="dkst">${phone(s,s.p,{more:true,short:true})}</div>`));
+document.querySelectorAll('#p3 .bd2,#p4 .bd2').forEach(e=>e.scrollTop=1e4);
+}</script></body></html>

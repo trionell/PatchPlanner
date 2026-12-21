@@ -94,6 +94,11 @@ that wrap, confirm at `ml-auto`, delete kept apart from confirm.
   that did this — thirteen columns and twenty-four live controls — and Wave 3
   converted it.
 - One row edits at a time.
+- **A record that is not the viewer's to edit opens with facts and actions and no
+  field.** The admin console's account row is the instance (Slice 60): counts the
+  columns leave out, a hand-off (*See in audit log*), and the acts at the right
+  edge, in the editor's own construction. A reversible act sits where confirm
+  would; a destructive one is kept apart from it and asks.
 - **A sheet whose every value is derived has no editor**, and says so by offering
   a destination instead. Signal Flow is the instance: nothing on it is stored, so
   a row click opens the tab where the chain is actually built. That is a
@@ -492,6 +497,7 @@ holds what each act means, so the desk, the phone (§7i) and both tabs cannot di
 | An action that changes more than was acted on | It asks first, and otherwise it does not. One question holds everything the action does besides what was asked for, under up to four words: **Removed** red, **Moved**, **Changed** and **Rental order** amber. Three entries each, then a count that opens the rest. The button says the act with its numbers (*Move 39, remove 1*), and *Back* returns to where the question came from. Never two questions in a row. The Matrix is the instance (§4d). |
 | A loss, stated before an action | Lines led by a word, in a note box that takes the alert tint of its **worst** line (A3, B1): **Left out** red — what the target cannot hold; **Changed** amber — what it does differently; **Moved** amber — a row whose number changes, counted, with the full list folded below; **Fits again**, untinted — rows a previous change left out that now fit. A box with only *Fits again* lines is untinted. One quiet sentence after them says what is kept. Never a toast and never blocking: the primary names what happens and is never disabled for a loss. A preview with no line is not shown — the change is applied at once. The desk model switch and placing deskless rows are the instances; the console export (Slice 49) is the next. |
 | Read-only | Controls absent (P7). A banner states the role once — `ReadOnlyBanner` — rather than each control explaining itself. |
+| A refusal at sign-in | The error box above the sign-in button **names the refused account** — *Sign-up is closed, and **x@example.com** is not on the list* — because the commonest cause is the wrong Google account, and a message without the email cannot say so. The button then reads *Sign in with another Google account* and asks Google for its chooser (Slice 60). |
 
 ## 6 · App chrome
 
@@ -506,6 +512,7 @@ Chrome recedes (P8). Built in Wave 1; the values below are what the code does.
 | brand | icon in `rounded-md bg-amber-500/15 p-2`, name `text-sm font-semibold`, tagline `text-xs text-zinc-500` |
 | nav item | `flex items-center gap-3 border-l-2 px-3 py-2 text-sm` |
 | nav item, active | `border-amber-500 bg-zinc-850 text-amber-400` |
+| Admin | a fifth item, last, `Shield` icon, the same values; rendered only for an admin, with no rule above it (Slice 60) |
 
 The sidebar is the **same ground as the content**, separated by its rule rather than
 by being lighter. It used to be `bg-zinc-900`, which made the navigation the

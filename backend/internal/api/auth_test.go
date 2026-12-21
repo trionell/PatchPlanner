@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/trionell/patchplanner/internal/api/middleware"
+	"github.com/trionell/patchplanner/internal/db"
 	"github.com/trionell/patchplanner/internal/service"
 )
 
@@ -38,12 +39,15 @@ func (f fakeIdentityProvider) Exchange(context.Context, string) (service.Profile
 func newAuthTestServer(t *testing.T, provider service.IdentityProvider, allowedEmails []string) (*httptest.Server, *sql.DB) {
 	t.Helper()
 	database := openMigratedTestDB(t)
+	// The sign-up list is seeded as main.go seeds it from the env var.
+	if _, err := db.SeedSignupList(database, allowedEmails); err != nil {
+		t.Fatalf("seed sign-up list: %v", err)
+	}
 	config := AuthConfig{
-		Provider:      provider,
-		AllowedEmails: allowedEmails,
-		FrontendURL:   "http://localhost:5173",
-		SessionTTL:    time.Hour,
-		SessionIdle:   2 * time.Hour,
+		Provider:    provider,
+		FrontendURL: "http://localhost:5173",
+		SessionTTL:  time.Hour,
+		SessionIdle: 2 * time.Hour,
 	}
 	server := httptest.NewServer(NewRouter(database, config, unlimited()))
 	t.Cleanup(server.Close)

@@ -31,11 +31,12 @@ func fakeGoogle(t *testing.T) *httptest.Server {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]string{
-			"id":      "google-sub-123",
-			"email":   "person@example.com",
-			"name":    "Person Name",
-			"picture": "https://example.com/pic.jpg",
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"id":             "google-sub-123",
+			"email":          "person@example.com",
+			"name":           "Person Name",
+			"picture":        "https://example.com/pic.jpg",
+			"verified_email": true,
 		})
 	})
 	server := httptest.NewServer(mux)
@@ -68,7 +69,7 @@ func TestGoogleIdentityProviderExchange(t *testing.T) {
 		t.Fatalf("exchange: %v", err)
 	}
 	if profile.Sub != "google-sub-123" || profile.Email != "person@example.com" ||
-		profile.Name != "Person Name" || profile.PictureURL != "https://example.com/pic.jpg" {
+		profile.Name != "Person Name" || profile.PictureURL != "https://example.com/pic.jpg" || profile.EmailUnverified {
 		t.Errorf("unexpected profile: %+v", profile)
 	}
 }
