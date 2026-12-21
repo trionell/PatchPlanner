@@ -150,3 +150,23 @@ func TestDeleteExpiredSessions(t *testing.T) {
 		t.Errorf("the live session stopped working: %v", err)
 	}
 }
+
+// Migration 063: a session that existed before it counts as used at the
+// moment of migration, so a deploy signs nobody out.
+func TestSessionLastSeenMigrationKeepsSessionsWorking(t *testing.T) {
+	database := openTestDB(t)
+	user, _ := UpsertUserByGoogleSub(database, "sub-1", "person@example.com", "Person", "")
+	execMigrationFile(t, database, "063_session_last_seen.down.sql")
+
+	// A session as the code before 063 wrote it: no last_seen_at column.
+	token := "pre-063-token"
+	if _, err := database.Exec(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)`,
+		hashToken(token), user.ID, time.Now().UTC().Add(240*time.Hour).Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+
+	execMigrationFile(t, database, "063_session_last_seen.up.sql")
+	if _, err := GetSessionUser(database, token, 14*24*time.Hour); err != nil {
+		t.Errorf("a session from before the migration stopped working: %v", err)
+	}
+}

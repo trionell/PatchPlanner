@@ -116,7 +116,9 @@ func limit(l *Limiter, key func(*http.Request) string, applies func(*http.Reques
 				return
 			}
 			if ok, wait := l.Allow(key(r)); !ok {
-				seconds := int(math.Ceil(wait.Seconds()))
+				// At least 1: float drift can leave a bucket a hair under one
+				// token, and "retry in 0 seconds" would invite a hot loop.
+				seconds := max(1, int(math.Ceil(wait.Seconds())))
 				w.Header().Set("Retry-After", strconv.Itoa(seconds))
 				writeJSONError(w, http.StatusTooManyRequests,
 					fmt.Sprintf("Too many requests. Wait %d seconds and try again.", seconds))

@@ -43,7 +43,7 @@ func newAuthTestServer(t *testing.T, provider service.IdentityProvider, allowedE
 		AllowedEmails: allowedEmails,
 		FrontendURL:   "http://localhost:5173",
 		SessionTTL:    time.Hour,
-		SessionIdle:   time.Hour,
+		SessionIdle:   2 * time.Hour,
 	}
 	server := httptest.NewServer(NewRouter(database, config, unlimited()))
 	t.Cleanup(server.Close)

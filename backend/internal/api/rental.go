@@ -24,7 +24,10 @@ func (h RentalHandler) Register(r chi.Router) {
 	r.Put("/rentals/manual/{itemID}", h.putManualLine)
 	r.Delete("/rentals/manual/{itemID}", h.deleteManualLine)
 	r.With(exportLimit(h.Exports)).Get("/rental-export", h.exportFile)
-	r.Get("/rental-export/report", h.exportReport)
+	// The report builds the whole price-list export from the stored workbook and
+	// only skips writing it out, so it costs what an export costs. It runs on a
+	// button press, never as a live query.
+	r.With(exportLimit(h.Exports)).Get("/rental-export/report", h.exportReport)
 	// Available for every inventory, whatever its source format — these are
 	// what guarantee no inventory is a dead end (Slice 22).
 	r.With(exportLimit(h.Exports)).Get("/rental-export/pdf", h.exportPDF)

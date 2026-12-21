@@ -12,7 +12,7 @@ merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56
 | | |
 |---|---|
 | **D7** — Resizing an element leaves the third dimension behind | open |
-| **Slice 59** — Security hardening | planned |
+| **Slice 59** — Security hardening | delivered on `security-hardening`, awaiting merge |
 | **Slice 60** — Admin role, console and the sign-up switch | planned |
 | **Slice 61** — Terms, privacy, account deletion and export | planned |
 | **Slice 62** — Invites by link | planned |
@@ -100,7 +100,55 @@ Order: **59** has no dependencies. **60** comes before 62 and 63. **61** comes
 before 63, because Google will not move the OAuth client to Production without a
 privacy policy URL. **63** is last.
 
-- **Slice 59 — Security hardening.** No UI.
+- **Slice 59 — Security hardening** (`openspec/changes/security-hardening`).
+  **Delivered on `security-hardening` 2026-12-21, awaiting the user's call to
+  merge; not archived.**
+
+  **What it delivered:**
+  - Every response carries CSP, nosniff, Referrer-Policy, X-Frame-Options and,
+    over HTTPS, HSTS.
+  - Go's `CrossOriginProtection` refuses cross-site writes.
+  - Bodies are capped at 1 MiB, or 5 MiB for the upload, and an uploaded
+    workbook may unpack to at most 64 MiB.
+  - The server has timeouts.
+  - Token-bucket limits apply to sign-in (per IP), writes and the seven
+    document endpoints (per user).
+  - An account owns at most 500 events and 25 inventories.
+  - A session unused for 14 days stops working (migration 063), and signing in
+    replaces the browser's previous session.
+  - By the user's ruling, every dependency was brought current:
+    - Go modules to latest, with `toolchain go1.27.5`;
+    - npm to latest within each major;
+    - React Router 6 → 7, since no 6.x is patched;
+    - zod 4 with resolvers 7.
+
+    Dependabot keeps them current weekly, and CI runs govulncheck and
+    `npm audit`.
+
+  **Decisions worth keeping:**
+  - zod 4 probes `new Function` on load, which the CSP reports on every page.
+    It runs jitless rather than the CSP gaining `'unsafe-eval'`.
+  - The rental report costs what an export costs, so it shares the export limit.
+    The console preview is a live query and stays unlimited.
+  - nginx's default 1 MiB body cap would have hidden the 5 MiB upload limit. The
+    example config now raises it to 6 MiB, and **the live server's nginx needs
+    the same line**.
+  - PDFs take about 10 ms on real data, so the 120 s write timeout is all margin.
+
+  **Left as found:** the equipment picker saves one PUT per picked item, so a
+  batch of more than about 100 items meets the write limit partway; the sheet
+  keeps the failures and retries them.
+
+  **Major versions still to do, none with an advisory:**
+  - React 19;
+  - Tailwind 4;
+  - Vite 8 with Vitest 5;
+  - TypeScript 7;
+  - lucide-react 1.
+
+  **Not walked in the UI:** Matrix block move, cascade, phone output edit.
+
+  **The brief it was built from:**
   - Security headers from the Go binary rather than nginx: CSP, HSTS,
     `frame-ancestors 'none'`, nosniff and Referrer-Policy. CSP has to allow the
     Google profile picture host.

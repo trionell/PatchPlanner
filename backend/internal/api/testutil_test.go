@@ -50,7 +50,7 @@ func testAuthConfig() AuthConfig {
 		AllowedEmails: []string{"test@example.com"},
 		FrontendURL:   "http://localhost:5173",
 		SessionTTL:    time.Hour,
-		SessionIdle:   time.Hour,
+		SessionIdle:   2 * time.Hour,
 	}
 }
 

@@ -11,10 +11,7 @@ import (
 func NewRouter(db *sql.DB, auth AuthConfig, limits Limits) http.Handler {
 	r := chi.NewRouter()
 	authHandler := AuthHandler{DB: db, Config: auth}
-	r.Group(func(r chi.Router) {
-		r.Use(middleware.LimitByIP(limits.SignIn))
-		authHandler.Register(r)
-	})
+	authHandler.Register(r, middleware.LimitByIP(limits.SignIn))
 	r.Group(func(r chi.Router) {
 		r.Use(middleware.RequireAuth(db, auth.SessionIdle))
 		r.Use(middleware.LimitWritesByUser(limits.Writes))

@@ -118,7 +118,7 @@ The server SHALL limit request rates with a token bucket per key, as follows:
 |---|---|---|---|
 | Google sign-in start and callback | client IP | 20 | 10 per minute |
 | Any non-GET request under the authenticated API | user | 100 | 10 per second |
-| Document exports: rental, audio and stage plot PDFs; rental XLSX and spreadsheet; console file | user | 20 | 10 per minute |
+| Document exports: rental, audio and stage plot PDFs; rental XLSX and spreadsheet; the rental price-list report; console file | user | 20 | 10 per minute |
 
 A request over its limit SHALL be answered 429, with a `Retry-After` header in
 whole seconds and a JSON `error` that tells the user to wait and try again. A

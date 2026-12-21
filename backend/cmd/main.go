@@ -39,6 +39,13 @@ func main() {
 		logger.Error("invalid PATCHPLANNER_SESSION_IDLE", slog.Any("error", err))
 		os.Exit(1)
 	}
+	// A session's use is recorded at most once per touch interval, so an idle
+	// limit that short would end every session however much it is used.
+	if sessionIdle < 2*db.SessionTouchInterval {
+		logger.Error("PATCHPLANNER_SESSION_IDLE must be at least twice the session touch interval",
+			slog.Duration("idle", sessionIdle), slog.Duration("minimum", 2*db.SessionTouchInterval))
+		os.Exit(1)
+	}
 
 	googleClientID := os.Getenv("PATCHPLANNER_GOOGLE_CLIENT_ID")
 	googleClientSecret := os.Getenv("PATCHPLANNER_GOOGLE_CLIENT_SECRET")
