@@ -12,6 +12,8 @@ export interface PortRef {
   label: string
   /** The jack this port belongs to (device-jacks); see outputGraph's PortRef. */
   jack?: PortJack
+  /** See outputGraph's PortRef. */
+  line?: boolean
 }
 
 /** A device's profile, or the one its counts imply when it has none yet. */
@@ -136,6 +138,8 @@ interface ResolveContext {
   stageboxes: Stagebox[]
   stageMultis: StageMulti[]
   consoles?: Console[]
+  /** The cables, so a multi line knows whether it carries L+R (stage-multi-stereo-lines). */
+  cables?: InputCable[]
 }
 
 /**
@@ -171,7 +175,7 @@ export function resolvePortRef(
   if (kind === 'stage_multi') {
     const stageMulti = context.stageMultis.find((sm) => sm.id === id)
     if (!stageMulti) return undefined
-    const { inputs, outputs } = stageMultiPorts(stageMulti, 'input')
+    const { inputs, outputs } = stageMultiPorts(stageMulti, 'input', context.cables)
     const found = (direction === 'in' ? inputs : outputs).find((p) => p.port === port)
     return found ? { ...found, kind } : undefined
   }

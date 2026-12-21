@@ -1,5 +1,6 @@
 import { joinRefusal } from './cableRules'
 import { isCableless, portKey, type Box, type Line, type MatrixModel, type MatrixTable, type PatchCable, type TableId } from './matrixModel'
+import { legRole, unfedLine } from './multiLines'
 
 /**
  * What the matrix does to a patch (matrix-view D2, D3). Everything here works on
@@ -33,6 +34,12 @@ export interface Patch {
   /** The out port feeding an in port, and the in ports an out port feeds. */
   feeds: Map<string, string>
   fed: Map<string, string[]>
+  /**
+   * A multi line carrying both sides holds two legs on its one port: R's feed,
+   * and the side each leg leaving a multi line carries (stage-multi-stereo-lines).
+   */
+  feedsR: Map<string, string>
+  sides: Map<string, 'L' | 'R'>
 }
 
 /** How many cables these squares are. */
@@ -45,10 +52,12 @@ const boxOf = (patch: Patch, line: Line) => patch.model.boxes.get(line.box) as B
 const isPassThrough = (box: Box) => box.kind === 'stagebox' || box.kind === 'local' || box.kind === 'aux' || box.kind === 'multi'
 
 /** The ports a square's rows run between, L first. */
-function legsOf(model: MatrixModel, point: Pick<Point, 'from' | 'to' | 'role'>): { from: Line; fromPort: number; to: Line; toPort: number }[] {
+function legsOf(model: MatrixModel, point: Pick<Point, 'from' | 'to' | 'role'> & { shape?: Point['shape'] }): { from: Line; fromPort: number; to: Line; toPort: number }[] {
   const from = model.lines.get(point.from) as Line
   const to = model.lines.get(point.to) as Line
-  const sides = from.ports.length === 2 && to.ports.length === 2 ? [0, 1] : [point.role === 'R' ? 1 : 0]
+  /* A stereo cable onto an empty multi line lands both sides on its one port (stage-multi-stereo-lines). */
+  const oneLine = point.shape === 'stereo' && (from.line || to.line)
+  const sides = (from.ports.length === 2 && to.ports.length === 2) || oneLine ? [0, 1] : [point.role === 'R' ? 1 : 0]
   return sides.map((side) => ({ from, fromPort: from.ports[side] ?? from.ports[0], to, toPort: to.ports[side] ?? to.ports[0] }))
 }
 
@@ -56,16 +65,23 @@ export function makePatch(model: MatrixModel, points: Point[]): Patch {
   const units = new Map<string, Point[]>()
   const feeds = new Map<string, string>()
   const fed = new Map<string, string[]>()
+  const feedsR = new Map<string, string>()
+  const sides = new Map<string, 'L' | 'R'>()
   for (const point of points) {
     units.set(point.group, [...(units.get(point.group) ?? []), point])
-    for (const leg of legsOf(model, point)) {
+    const legs = legsOf(model, point)
+    legs.forEach((leg, i) => {
       const from = portKey(leg.from.kind, leg.from.ref, 'out', leg.fromPort)
       const to = portKey(leg.to.kind, leg.to.ref, 'in', leg.toPort)
-      feeds.set(to, from)
+      const side = legs.length === 2 ? (i === 0 ? 'L' : 'R') : point.role
+      /* Both sides on one multi line share its port: L reads as the line, R is kept apart. */
+      if (side === 'R' && feeds.has(to)) feedsR.set(to, from)
+      else feeds.set(to, from)
+      if (side && (model.boxes.get(leg.from.box) as Box).kind === 'multi') sides.set(to, side)
       fed.set(from, [...(fed.get(from) ?? []), to])
-    }
+    })
   }
-  return { model, points, units, feeds, fed }
+  return { model, points, units, feeds, fed, feedsR, sides }
 }
 
 const groupOf = (cable: PatchCable) => `c${cable.pair_id ?? cable.id}`
@@ -92,7 +108,9 @@ export function readPatch(model: MatrixModel, cables: PatchCable[]): Patch {
       const stereo = from.shape !== 'mono' ? from : to
       const port = stereo === from ? row.from_port : row.to_port
       const whole = from.ports.length === 2 && to.ports.length === 2
-      const role = row.shape && !whole ? (stereo.role ?? (port === stereo.ports[1] ? 'R' : 'L')) : undefined
+      // A multi line carrying both sides is one port twice: the row's own pair says which side it is.
+      const shared = stereo.ports.length === 2 && stereo.ports[0] === stereo.ports[1]
+      const role = row.shape && !whole ? (stereo.role ?? (shared ? legRole(row) : port === stereo.ports[1] ? 'R' : 'L')) : undefined
       points.push({ id: `r${row.id}`, group, from: from.id, to: to.id, shape: row.shape ?? 'mono', role, item: row.cable_item_id, rows: [row.id] })
     }
   }
@@ -162,15 +180,25 @@ export function cableName(patch: Patch, points: Pick<Point, 'from' | 'to'>[]): s
 
 /* ---- following the signal ---- */
 
+/**
+ * The out port feeding an in port, and the side the walk carries on from it.
+ * Arriving on R at a multi line carrying both sides takes R's leg.
+ */
+function feedOf(patch: Patch, key: string, role: 'L' | 'R' | undefined): [string | undefined, 'L' | 'R' | undefined] {
+  const from = (role === 'R' && patch.feedsR.get(key)) || patch.feeds.get(key)
+  return [from, patch.sides.get(key)]
+}
+
 /** The source or desk output a port carries, walking back. */
-function originOfPort(patch: Patch, key: string): Line | undefined {
+function originOfPort(patch: Patch, key: string, arrived?: 'L' | 'R'): Line | undefined {
   let at: string | undefined = key
+  let role = arrived
   for (let depth = 0; at && depth < 32; depth++) {
     const line = patch.model.lineAt.get(at)
     if (!line) return undefined
     const box = boxOf(patch, line)
     if (line.dir === 'in') {
-      at = patch.feeds.get(at)
+      ;[at, role] = feedOf(patch, at, role)
       continue
     }
     if (box.kind === 'sources' || box.kind === 'mixer') return line
@@ -253,6 +281,7 @@ export function refusal(patch: Patch, from: Line, to: Line): string | undefined 
   if (graph === 'routing') return undefined
   const rule = joinRefusal(graph, { kind: from.kind, direction: 'out', label: from.name }, { kind: to.kind, direction: 'in', label: to.name })
   if (rule) return rule
+  if (from.shape === 'mono' && to.shape === 'jack' && from.line) return unfedLine(from.name)
   if (from.shape === 'mono' && to.shape === 'jack') {
     return `${from.name} is mono and ${to.name} is a stereo jack. A stereo jack takes a stereo cable from a stereo jack or a desk's stereo output; to feed it from mono, put a device between them.`
   }
@@ -305,17 +334,17 @@ interface Heard {
 /** What a receiving line hears, behind the stageboxes, multis and desk jacks. */
 function heard(patch: Patch, line: Line): (Heard & { key: string }) | undefined {
   for (const start of keysOf(line)) {
-    let at: string | undefined = patch.feeds.get(start)
+    let [at, role] = feedOf(patch, start, undefined)
     for (let depth = 0; at && depth < 32; depth++) {
       const from = patch.model.lineAt.get(at)
       if (!from) break
       const box = boxOf(patch, from)
       if (!isPassThrough(box)) {
-        const origin = originOfPort(patch, at)
+        const origin = originOfPort(patch, at, role)
         return origin && { origin, via: from, key: `${origin.id} ${from.id}` }
       }
       const into = box.back(from.kind, portOf(at))
-      at = into && patch.feeds.get(into)
+      ;[at, role] = into ? feedOf(patch, into, role) : [undefined, undefined]
     }
   }
   return undefined

@@ -149,6 +149,8 @@ function pressOne(patch: Patch, table: MatrixTable, session: Session, from: stri
     if (half.end !== end || half.stereo !== left.id || (stereo.shape === 'pair' && stereo.role !== 'R')) {
       return { session: { ...quiet, note: `Pick R on the same line.` } }
     }
+    /* The same empty multi line again: both sides ride it, one stereo cable. */
+    if (mono.id === half.left && mono.line && stereo.shape === 'jack') return patchAs(patch, table, quiet, [[{ from: half.from, to: half.to, shape: 'stereo' }]])
     if (mono.id === half.left) return { session: { ...quiet, note: 'The R leg needs a jack of its own; L is already on this one.' } }
     return patchAs(patch, table, quiet, [[leg(left, 'L', half.left), leg(right, 'R', mono.id)]])
   }
@@ -164,6 +166,18 @@ function pressOne(patch: Patch, table: MatrixTable, session: Session, from: stri
   return { session: { ...quiet, half: { from, to, stereo: left.id, left: mono.id, end } } }
 }
 
+/** Whether a Y waiting for R may instead run both sides into the empty multi line its L is on. */
+export function halfCarriesBoth(patch: Patch, half: NonNullable<Session['half']>): boolean {
+  return !!line(patch, half.left).line && line(patch, half.stereo).shape === 'jack'
+}
+
+/** "Carry L+R on <line>": both sides into the one empty multi line, a stereo cable. */
+export function bothOnLine(patch: Patch, table: MatrixTable, session: Session): Step {
+  const half = session.half
+  if (!half || !halfCarriesBoth(patch, half)) return { session }
+  return patchAs(patch, table, session, [[{ from: half.from, to: half.to, shape: 'stereo' }]])
+}
+
 export function leaveHalf(patch: Patch, table: MatrixTable, session: Session): Step {
   if (!session.half) return { session }
   return patchAs(patch, table, session, [[{ from: session.half.from, to: session.half.to, shape: 'y', role: 'L' }]])
@@ -174,7 +188,9 @@ export function halfText(patch: Patch, half: NonNullable<Session['half']>, verb:
   const stereo = line(patch, half.stereo)
   const routing = !isBillable(patch, half)
   const where = stereo.shape === 'pair' ? (routing ? 'a square on the R line' : 'a mono jack on the R line') : 'a mono jack'
-  return { lead: routing ? 'Routing' : 'Y cable from', stereo: stereo.pair ?? stereo.name, rest: `: L is on ${line(patch, half.left).name}. ${verb} ${where} for R.` }
+  const left = line(patch, half.left)
+  const again = left.line && stereo.shape === 'jack' ? `, or the same square again to run both sides on ${left.name}` : ''
+  return { lead: routing ? 'Routing' : 'Y cable from', stereo: stereo.pair ?? stereo.name, rest: `: L is on ${left.name}. ${verb} ${where} for R${again}.` }
 }
 
 /* ---- a box ---- */

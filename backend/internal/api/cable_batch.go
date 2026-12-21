@@ -32,6 +32,7 @@ type cableGraph struct {
 	check     func(w http.ResponseWriter, eventID int64, c dbstore.Cable, others []dbstore.Cable) bool
 	end       func(kind string, id int64, port int, out bool) (cableEndInfo, error)
 	cableless func(c dbstore.Cable) bool
+	lines     func(legs, others []dbstore.Cable, from, to []cableEndInfo) error
 }
 
 func (h AudioPatchHandler) inputCableGraph(eventID int64) cableGraph {
@@ -50,12 +51,18 @@ func (h AudioPatchHandler) inputCableGraph(eventID int64) cableGraph {
 		}
 		return h.checkInputCableAmong(w, eventID, domain.InputCable(c), in)
 	}
-	return cableGraph{domain.GraphInput, list, check, h.inputEnd, func(c dbstore.Cable) bool { return isCablelessInputEdge(c.FromKind, c.ToKind) }}
+	lines := func(legs, others []dbstore.Cable, from, to []cableEndInfo) error {
+		return h.multiLineEnds(domain.GraphInput, legs, others, from, to)
+	}
+	return cableGraph{domain.GraphInput, list, check, h.inputEnd, func(c dbstore.Cable) bool { return isCablelessInputEdge(c.FromKind, c.ToKind) }, lines}
 }
 
 func (h AudioPatchHandler) outputCableGraph(eventID int64) cableGraph {
 	list := func() ([]dbstore.Cable, error) { return dbstore.ListOutputCables(h.DB, eventID) }
-	return cableGraph{domain.GraphOutput, list, h.checkOutputCableAmong, h.outputEnd, func(c dbstore.Cable) bool { return isCablelessToKind(c.ToKind) }}
+	lines := func(legs, others []dbstore.Cable, from, to []cableEndInfo) error {
+		return h.multiLineEnds(domain.GraphOutput, legs, others, from, to)
+	}
+	return cableGraph{domain.GraphOutput, list, h.checkOutputCableAmong, h.outputEnd, func(c dbstore.Cable) bool { return isCablelessToKind(c.ToKind) }, lines}
 }
 
 // applyInputCableBatch is POST /input-cables/batch.
@@ -221,6 +228,10 @@ func checkCableInPatch(w http.ResponseWriter, eventID int64, graph cableGraph, l
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return false
 		}
+	}
+	if err := graph.lines(legs, othersThan(patch, legs), from, to); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return false
 	}
 	if legs[0].Shape == "" {
 		return refuseStereoSingle(w, from[0], to[0], nil)

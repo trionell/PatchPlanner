@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { isMoved, missedAlong, nextFit, plural, type Plan } from '../../../lib/matrix'
 import { readSquare, squareText } from '../../../lib/matrixSquares'
-import { accept, back, blockWords, directionWord, dropBlock, halfText, leaveHalf, unpatchBlock } from '../../../lib/matrixSession'
+import { accept, back, blockWords, directionWord, dropBlock, bothOnLine, halfCarriesBoth, halfText, leaveHalf, unpatchBlock } from '../../../lib/matrixSession'
 import type { Matrix } from '../../../hooks/useMatrix'
 import { cn } from '../../../lib/utils'
 import { Button } from '../../ui/Button'
@@ -119,6 +119,11 @@ export function MatrixLine({ m, plan, hover, boxText, itemLabel, onStep, onGoTo,
         <span>{text.lead} <b className="font-medium text-zinc-100">{text.stereo}</b>{text.rest}</span>
         {session.note && <span className="text-amber-300">{session.note}</span>}
         <span className="ml-auto flex items-center gap-1.5">
+          {halfCarriesBoth(patch, session.half) && (
+            <Button size="xs" variant="outline" className="h-[26px]" onClick={() => m.act((now, s, t) => bothOnLine(now, t, s))}>
+              Carry L+R on {patch.model.lines.get(session.half.left)?.name}
+            </Button>
+          )}
           <Button size="xs" variant="outline" className="h-[26px]" onClick={() => m.act((now, s, t) => leaveHalf(now, t, s))}>Leave R not landed</Button>
           <Button size="xs" variant="ghost" className="h-[26px]" onClick={leave}>{table.noun === 'route' ? 'Cancel' : 'Cancel the Y'}</Button>
         </span>

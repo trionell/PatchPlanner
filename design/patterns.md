@@ -251,6 +251,10 @@ forty, and the body scrolls.
   its status line says *Routing*, not *Y cable*; a Y is all routing or all cable, never
   one leg of each. A desk pair has two dots of its own, so its Y has no fork: one line
   from each dot, tagged L and R.
+  A stage multi line takes the width of the source cabled into it (stage-multi-stereo-lines).
+  A one-connector stereo jack's stereo cable rides one line as L+R, and the line wears the
+  ring. Its far end follows the stereo rules, and sends on as mono until a source is in. A
+  desk's stereo output is two connectors and takes two lines.
 - **The desk side of a box is routing, never a jack** (device-jacks). A stagebox, LOCAL
   and the AUX sockets are jacks on one side and the desk's own routing on the other: the
   in column on the output graph, the out column on the input graph. Only the desk

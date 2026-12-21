@@ -22,6 +22,13 @@ describe('cableEnds', () => {
     expect(jackPortsOf({ ...hp, jack: undefined })).toEqual([4])
   })
 
+  it('reads a multi line carrying both sides as its one port twice', () => {
+    const line = { kind: 'stage_multi', id: 3, port: 2, direction: 'out' as const, label: 'Loom Ret 3', jack: { width: 'stereo' as const, label: 'Out 3', shared: true } }
+    expect(jackPortsOf(line)).toEqual([2, 2])
+    // A Y off the line with R not landed is still found on it.
+    expect(halfLandedY(line, [{ ...leg(10, 10, 2), from_kind: 'stage_multi', from_id: 3 }])?.id).toBe(10)
+  })
+
   it('finds the Y whose R is not landed, and only that', () => {
     expect(halfLandedY(hp, [leg(10, 10, 4)])?.id).toBe(10)
     expect(halfLandedY(hp, [leg(10, 10, 4), leg(11, 10, 5)])).toBeUndefined()

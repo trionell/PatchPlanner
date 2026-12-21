@@ -221,8 +221,15 @@ function collapseStereo(a: ChainSegment[], b: ChainSegment[], context: { stagebo
     const rightSuffix = leavingSuffix(right.label)
     const sharedJack = stereoJackOf(leftSuffix, rightSuffix)
     const stereoIn = stereoJackOf(left.label, right.label)
-    const label =
-      left.kind === 'stagebox' || left.kind === 'multi'
+    // Both sides on one stage multi line read as that line once: "Loom Ret 3"
+    // (stage-multi-stereo-lines). A pair of returns keeps the Ret name: "Loom Ret 3–4".
+    const oneLine = left.kind === 'multi' && right.node.port === left.node.port && left.label === right.label
+    const returns = left.kind === 'multi' && / Ret \d+/.test(left.label)
+    const label = oneLine
+      ? left.label
+      : returns && consecutive && leftSuffix === rightSuffix
+        ? withSuffix(`${nodeNameFor(node, context)} Ret ${node.port + 1}–${right.node.port + 1}`, leftSuffix)
+      : left.kind === 'stagebox' || left.kind === 'multi'
         ? leftSuffix === rightSuffix || sharedJack
           ? withSuffix(portLabel(nodeNameFor(node, context), node.port, node.portTo), sharedJack ?? leftSuffix)
           : `${left.label} / ${right.label}`
