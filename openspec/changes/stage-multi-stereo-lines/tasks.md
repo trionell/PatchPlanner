@@ -1,16 +1,16 @@
 ## 1. Schema
 
-- [ ] 1.1 Migration 062 up: rebuild `input_cables` and `output_cables`. Replace the table-level `UNIQUE(to_kind,to_id,to_port)` with a partial unique index `WHERE to_kind != 'stage_multi'`. Add `stage_multi` to the excluded kinds of both from-port partial indexes. Keep every other column, index and foreign key.
-- [ ] 1.2 Migration 062 down: delete the R rows that share a multi port with their L row, then restore the old constraints.
-- [ ] 1.3 Migration test (`db/`): seed cables of every shape, then run 062 up and down. Check that the rows survive. Check that two rows on one multi port are accepted after up and refused on any other kind.
+- [x] 1.1 Migration 062 up: rebuild `input_cables` and `output_cables`. Replace the table-level `UNIQUE(to_kind,to_id,to_port)` with a partial unique index `WHERE to_kind != 'stage_multi'`. Add `stage_multi` to the excluded kinds of both from-port partial indexes. Keep every other column, index and foreign key.
+- [x] 1.2 Migration 062 down: delete the R rows that share a multi port with their L row, then restore the old constraints.
+- [x] 1.3 Migration test (`db/`): seed cables of every shape, then run 062 up and down. Check that the rows survive. Check that two rows on one multi port are accepted after up and refused on any other kind.
 
 ## 2. Backend rules
 
-- [ ] 2.1 Add a shared multi-line width rule (D3) with unit tests covering each row of the table.
-- [ ] 2.2 Add a `stage_multi` case to `inputEnd` and `outputEnd`, resolved by width and leg index (D4), with a line marker. Refuse a stereo group from an `endPair` to a line, using the two-lines sentence.
-- [ ] 2.3 In `check*CableAmong`, let a multi port be shared within one group (D5). Cover batch legs that have no `pair_id` yet.
-- [ ] 2.4 Make the Y R-leg landing (`land*CableLeg`) resolve a multi stereo end as role R.
-- [ ] 2.5 API tests in input and output:
+- [x] 2.1 Add a shared multi-line width rule (D3) with unit tests covering each row of the table.
+- [x] 2.2 Add a `stage_multi` case to `inputEnd` and `outputEnd`, resolved by width and leg index (D4), with a line marker. Refuse a stereo group from an `endPair` to a line, using the two-lines sentence.
+- [x] 2.3 In `check*CableAmong`, let a multi port be shared within one group (D5). Cover batch legs that have no `pair_id` yet.
+- [x] 2.4 Make the Y R-leg landing (`land*CableLeg`) resolve a multi stereo end as role R.
+- [x] 2.5 API tests in input and output:
   - an amp's stereo jack to Ret 3 to a stereo jack is accepted;
   - a stereo line into a Y is accepted;
   - a plain cable from a stereo line is refused;
@@ -22,9 +22,9 @@
 
 ## 3. Backend tracing
 
-- [ ] 3.1 Pick the leg by role (D6) in `audio_pdf_sections.go` `inputSourcesByChannel` and `outputDestinations`.
-- [ ] 3.2 Check the graph edges, colour, footers and `multiPairsUsed` on a stereo line. A stereo line counts as one used line.
-- [ ] 3.3 Service tests: the PDF Via or route for the amp's L and R sides through `Ret 3`, and the rig shows 1/4 out.
+- [x] 3.1 Pick the leg by role (D6) in `audio_pdf_sections.go` `inputSourcesByChannel` and `outputDestinations`.
+- [x] 3.2 Check the graph edges, colour, footers and `multiPairsUsed` on a stereo line. A stereo line counts as one used line.
+- [x] 3.3 Service tests: the PDF Via or route for the amp's L and R sides through `Ret 3`, and the rig shows 1/4 out.
 
 ## 4. Frontend lib
 

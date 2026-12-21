@@ -36,6 +36,7 @@ type cableEndInfo struct {
 	role  string // "L" or "R" for a jack or a pair
 	group string // identifies the jack or pair, so L and R can be matched
 	label string // for refusal sentences: "Gtr phones In", "Click"
+	line  bool   // a stage multi line, whose width is its cables'
 }
 
 func monoEnd(label string) cableEndInfo { return cableEndInfo{class: endMono, label: label} }
@@ -171,6 +172,10 @@ func (h AudioPatchHandler) inputEnd(kind string, id int64, port int, out bool) (
 // stereo jack or a channel pair, or "" when the cable is mono to mono.
 func singleCableRefusal(from, to cableEndInfo) string {
 	switch {
+	case from.class == endMono && to.class == endJack && to.line:
+		return fmt.Sprintf("%s is mono and %s carries L+R. A line carrying L+R takes a stereo cable from a stereo jack.", from.label, to.label)
+	case from.class == endJack && from.line && to.class == endMono:
+		return fmt.Sprintf("%s carries L+R and %s is mono. Split it onto mono jacks with a Y cable, or run a stereo cable to a stereo jack.", from.label, to.label)
 	case from.class == endMono && to.class == endJack:
 		return fmt.Sprintf("%s is mono and %s is a stereo jack. A stereo jack takes a stereo cable from a stereo jack or a desk's stereo output; to feed it from mono, put a device between them.", from.label, to.label)
 	case from.class == endJack && to.class == endMono:
@@ -273,7 +278,8 @@ func (h AudioPatchHandler) createOutputCableGroup(w http.ResponseWriter, r *http
 	legs := make([]domain.OutputCable, 0, len(req.Legs))
 	var from, to []cableEndInfo
 	for _, l := range req.Legs {
-		c := domain.OutputCable{EventID: eventID, FromKind: l.FromKind, FromID: l.FromID, FromPort: l.FromPort, ToKind: l.ToKind, ToID: l.ToID, ToPort: l.ToPort, CableItemID: req.CableItemID}
+		// A negative id and the shape mark the legs as one cable until written.
+		c := domain.OutputCable{ID: -int64(len(legs) + 1), EventID: eventID, FromKind: l.FromKind, FromID: l.FromID, FromPort: l.FromPort, ToKind: l.ToKind, ToID: l.ToID, ToPort: l.ToPort, CableItemID: req.CableItemID, Shape: req.Shape}
 		if isCablelessToKind(c.ToKind) {
 			c.CableItemID = nil
 		}
@@ -295,6 +301,14 @@ func (h AudioPatchHandler) createOutputCableGroup(w http.ResponseWriter, r *http
 	}
 	if len(legs) == 0 {
 		writeError(w, http.StatusBadRequest, "a cable needs a leg")
+		return
+	}
+	existing, err := dbstore.ListOutputCables(h.DB, eventID)
+	if err == nil {
+		err = h.multiLineEnds(domain.GraphOutput, legs, existing, from, to)
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if msg := groupRefusal(req.Shape, from, to); msg != "" {
@@ -327,7 +341,8 @@ func (h AudioPatchHandler) createInputCableGroup(w http.ResponseWriter, r *http.
 	legs := make([]domain.InputCable, 0, len(req.Legs))
 	var from, to []cableEndInfo
 	for _, l := range req.Legs {
-		c := domain.InputCable{EventID: eventID, FromKind: l.FromKind, FromID: l.FromID, FromPort: l.FromPort, ToKind: l.ToKind, ToID: l.ToID, ToPort: l.ToPort, CableItemID: req.CableItemID}
+		// A negative id and the shape mark the legs as one cable until written.
+		c := domain.InputCable{ID: -int64(len(legs) + 1), EventID: eventID, FromKind: l.FromKind, FromID: l.FromID, FromPort: l.FromPort, ToKind: l.ToKind, ToID: l.ToID, ToPort: l.ToPort, CableItemID: req.CableItemID, Shape: req.Shape}
 		if isCablelessInputEdge(c.FromKind, c.ToKind) {
 			c.CableItemID = nil
 		}
@@ -349,6 +364,14 @@ func (h AudioPatchHandler) createInputCableGroup(w http.ResponseWriter, r *http.
 	}
 	if len(legs) == 0 {
 		writeError(w, http.StatusBadRequest, "a cable needs a leg")
+		return
+	}
+	existing, err := dbstore.ListInputCables(h.DB, eventID)
+	if err == nil {
+		err = h.multiLineEnds(domain.GraphInput, asCables(legs), asCables(existing), from, to)
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if msg := groupRefusal(req.Shape, from, to); msg != "" {
@@ -402,6 +425,7 @@ func (h AudioPatchHandler) landOutputCableLeg(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusConflict, mixedYRefusal)
 		return
 	}
+	leg.PairID, leg.Shape = first.PairID, first.Shape
 	if !h.checkOutputCable(w, eventID, leg, nil) {
 		return
 	}
@@ -418,6 +442,11 @@ func (h AudioPatchHandler) landOutputCableLeg(w http.ResponseWriter, r *http.Req
 			return
 		}
 		from, to = append(from, f), append(to, t)
+	}
+	group := []dbstore.Cable{first, leg}
+	if err := h.multiLineEnds(domain.GraphOutput, group, othersThan(cables, group), from, to); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
 	}
 	if msg := groupRefusal(shapeY, from, to); msg != "" {
 		writeError(w, http.StatusConflict, msg)
@@ -465,6 +494,7 @@ func (h AudioPatchHandler) landInputCableLeg(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusConflict, mixedYRefusal)
 		return
 	}
+	leg.PairID, leg.Shape = first.PairID, first.Shape
 	if !h.checkInputCable(w, eventID, leg, nil) {
 		return
 	}
@@ -481,6 +511,11 @@ func (h AudioPatchHandler) landInputCableLeg(w http.ResponseWriter, r *http.Requ
 			return
 		}
 		from, to = append(from, f), append(to, t)
+	}
+	group := []dbstore.Cable{dbstore.Cable(first), dbstore.Cable(leg)}
+	if err := h.multiLineEnds(domain.GraphInput, group, othersThan(asCables(cables), group), from, to); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
 	}
 	if msg := groupRefusal(shapeY, from, to); msg != "" {
 		writeError(w, http.StatusConflict, msg)

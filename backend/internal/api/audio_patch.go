@@ -1077,6 +1077,15 @@ func (h AudioPatchHandler) validInputCable(w http.ResponseWriter, eventID int64,
 		return refuseStereoSingle(w, cableEndInfo{}, cableEndInfo{}, err)
 	}
 	to, err := h.inputEnd(cable.ToKind, cable.ToID, cable.ToPort, false)
+	if err != nil {
+		return refuseStereoSingle(w, from, to, err)
+	}
+	existing, err := dbstore.ListInputCables(h.DB, eventID)
+	if err == nil {
+		ends := [][]cableEndInfo{{from}, {to}}
+		err = h.multiLineEnds(domain.GraphInput, []dbstore.Cable{dbstore.Cable(cable)}, asCables(existing), ends[0], ends[1])
+		from, to = ends[0][0], ends[1][0]
+	}
 	return refuseStereoSingle(w, from, to, err)
 }
 
@@ -1140,11 +1149,15 @@ func (h AudioPatchHandler) checkInputCableAmong(w http.ResponseWriter, eventID i
 		// one jack to several channels (matrix-view). Both are exempt from the
 		// one-cable-per-port rule every other from_kind still has (mirrors the
 		// output graph's mixer-port exemption).
-		if cable.FromKind != "source" && cable.ToKind != "channel" && existing.FromKind == cable.FromKind && existing.FromID == cable.FromID && existing.FromPort == cable.FromPort {
+		// A stage multi line takes one cable a side, the two legs of a stereo
+		// cable (or of a Y at its stereo end) counting as one.
+		if cable.FromKind != "source" && cable.ToKind != "channel" && existing.FromKind == cable.FromKind && existing.FromID == cable.FromID && existing.FromPort == cable.FromPort &&
+			!sharesMultiPort(dbstore.Cable(cable), dbstore.Cable(existing), true) {
 			writeError(w, http.StatusConflict, "from port is already in use by another cable")
 			return false
 		}
-		if existing.ToKind == cable.ToKind && existing.ToID == cable.ToID && existing.ToPort == cable.ToPort {
+		if existing.ToKind == cable.ToKind && existing.ToID == cable.ToID && existing.ToPort == cable.ToPort &&
+			!sharesMultiPort(dbstore.Cable(cable), dbstore.Cable(existing), false) {
 			writeError(w, http.StatusConflict, "to port is already in use by another cable")
 			return false
 		}
@@ -1727,6 +1740,15 @@ func (h AudioPatchHandler) validOutputCable(w http.ResponseWriter, eventID int64
 		return refuseStereoSingle(w, cableEndInfo{}, cableEndInfo{}, err)
 	}
 	to, err := h.outputEnd(cable.ToKind, cable.ToID, cable.ToPort, false)
+	if err != nil {
+		return refuseStereoSingle(w, from, to, err)
+	}
+	existing, err := dbstore.ListOutputCables(h.DB, eventID)
+	if err == nil {
+		ends := [][]cableEndInfo{{from}, {to}}
+		err = h.multiLineEnds(domain.GraphOutput, []dbstore.Cable{cable}, existing, ends[0], ends[1])
+		from, to = ends[0][0], ends[1][0]
+	}
 	return refuseStereoSingle(w, from, to, err)
 }
 
@@ -1791,11 +1813,13 @@ func (h AudioPatchHandler) checkOutputCableAmong(w http.ResponseWriter, eventID 
 		// one-cable-per-port rule every other from_kind still has
 		// (research.md follow-up: real consoles route one channel to
 		// several output jacks simultaneously).
-		if cable.FromKind != "mixer" && existing.FromKind == cable.FromKind && existing.FromID == cable.FromID && existing.FromPort == cable.FromPort {
+		if cable.FromKind != "mixer" && existing.FromKind == cable.FromKind && existing.FromID == cable.FromID && existing.FromPort == cable.FromPort &&
+			!sharesMultiPort(cable, existing, true) {
 			writeError(w, http.StatusConflict, "from port is already in use by another cable")
 			return false
 		}
-		if existing.ToKind == cable.ToKind && existing.ToID == cable.ToID && existing.ToPort == cable.ToPort {
+		if existing.ToKind == cable.ToKind && existing.ToID == cable.ToID && existing.ToPort == cable.ToPort &&
+			!sharesMultiPort(cable, existing, false) {
 			writeError(w, http.StatusConflict, "to port is already in use by another cable")
 			return false
 		}

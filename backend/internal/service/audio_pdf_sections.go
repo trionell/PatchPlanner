@@ -299,14 +299,17 @@ func inputSourcesByChannel(data audioGraphData) map[int64]inputFeed {
 		deviceByID[device.ID] = device
 	}
 
-	var walk func(node string, port int, guard map[portKey]bool) (domain.InputSource, bool)
-	walk = func(node string, port int, guard map[portKey]bool) (domain.InputSource, bool) {
-		key := portKey{node, SideIn, port}
+	// role is the side (L or R) of the cable the walk arrived on, so a stage
+	// multi line carrying a stereo cable hands each side its own side
+	// (stage-multi-stereo-lines). The guard is per side for the same reason.
+	var walk func(node string, port int, role string, guard map[portKey]bool) (domain.InputSource, bool)
+	walk = func(node string, port int, role string, guard map[portKey]bool) (domain.InputSource, bool) {
+		key := portKey{node + "/" + role, SideIn, port}
 		if guard[key] {
 			return domain.InputSource{}, false
 		}
 		guard[key] = true
-		for _, cable := range incoming[key] {
+		for _, cable := range sameSide(incoming[portKey{node, SideIn, port}], role, func(c domain.InputCable) (int64, *int64) { return c.ID, c.PairID }) {
 			if cable.FromKind == "source" {
 				if source, ok := sourceByID[cable.FromID]; ok {
 					return source, true
@@ -332,7 +335,7 @@ func inputSourcesByChannel(data audioGraphData) map[int64]inputFeed {
 				}
 				upstream = from
 			}
-			if source, ok := walk(prev, upstream, guard); ok {
+			if source, ok := walk(prev, upstream, legRole(cable.ID, cable.PairID), guard); ok {
 				return source, true
 			}
 		}
@@ -341,7 +344,7 @@ func inputSourcesByChannel(data audioGraphData) map[int64]inputFeed {
 
 	feeds := map[int64]inputFeed{}
 	for _, channel := range data.channels {
-		source, ok := walk("channel:"+itoa(channel.ID), 0, map[portKey]bool{})
+		source, ok := walk("channel:"+itoa(channel.ID), 0, "", map[portKey]bool{})
 		if !ok {
 			feeds[channel.ID] = inputFeed{name: "- no source"}
 			continue
@@ -402,14 +405,14 @@ func outputDestinations(data audioGraphData) map[int64]outputEnd {
 		boxName["console_local:"+itoa(desk.ID)] = desk.Name + " local"
 	}
 
-	var walk func(node string, port int, via string, guard map[portKey]bool) (outputEnd, bool)
-	walk = func(node string, port int, via string, guard map[portKey]bool) (outputEnd, bool) {
-		key := portKey{node, SideOut, port}
+	var walk func(node string, port int, role, via string, guard map[portKey]bool) (outputEnd, bool)
+	walk = func(node string, port int, role, via string, guard map[portKey]bool) (outputEnd, bool) {
+		key := portKey{node + "/" + role, SideOut, port}
 		if guard[key] {
 			return outputEnd{}, false
 		}
 		guard[key] = true
-		for _, cable := range outgoing[key] {
+		for _, cable := range sameSide(outgoing[portKey{node, SideOut, port}], role, func(c domain.OutputCable) (int64, *int64) { return c.ID, c.PairID }) {
 			target := fmt.Sprintf("%s:%d", cable.ToKind, cable.ToID)
 			if cable.ToKind == "device" {
 				device, ok := deviceByID[cable.ToID]
@@ -450,7 +453,7 @@ func outputDestinations(data audioGraphData) map[int64]outputEnd {
 					nextVia = fmt.Sprintf("%s, %s", boxName[target], label)
 				}
 			}
-			if end, ok := walk(target, cable.ToPort, nextVia, guard); ok {
+			if end, ok := walk(target, cable.ToPort, legRole(cable.ID, cable.PairID), nextVia, guard); ok {
 				return end, true
 			}
 		}
@@ -459,7 +462,7 @@ func outputDestinations(data audioGraphData) map[int64]outputEnd {
 
 	ends := map[int64]outputEnd{}
 	for _, output := range data.outputs {
-		end, ok := walk("mixer:"+itoa(output.ID), 0, "", map[portKey]bool{})
+		end, ok := walk("mixer:"+itoa(output.ID), 0, "", "", map[portKey]bool{})
 		if !ok {
 			ends[output.ID] = outputEnd{destination: "- reaches nothing", via: "-", connector: "-"}
 			continue
@@ -520,4 +523,37 @@ func misleadingJackLabel(p *domain.ConnectorProfile, side string, port int) stri
 		return ""
 	}
 	return jack.PortLabel(port)
+}
+
+// legRole is a cable row's side: L for a group's first row, R for its
+// second, "" for a plain cable.
+func legRole(id int64, pair *int64) string {
+	switch {
+	case pair == nil:
+		return ""
+	case *pair == id:
+		return "L"
+	}
+	return "R"
+}
+
+// sameSide narrows the rows on one port to the side the walk arrived on.
+// Only a stage multi line carrying a stereo cable holds both sides of one
+// group on a port; anywhere else, or arriving on a plain cable, every row
+// stays.
+func sameSide[C any](rows []C, role string, ids func(C) (int64, *int64)) []C {
+	if role == "" || len(rows) < 2 {
+		return rows
+	}
+	var kept []C
+	for _, row := range rows {
+		id, pair := ids(row)
+		if legRole(id, pair) == role {
+			kept = append(kept, row)
+		}
+	}
+	if len(kept) == 0 {
+		return rows
+	}
+	return kept
 }
