@@ -7,6 +7,7 @@ import {
   Waypoints,
   type LucideIcon,
 } from 'lucide-react'
+import { Link } from 'react-router'
 import { loginUrl } from '../api/auth'
 
 /*
@@ -333,6 +334,12 @@ export function StartPage() {
             <a href={loginUrl} className="text-zinc-400 hover:text-zinc-100">
               Sign in
             </a>
+            <Link to="/terms" className="text-zinc-400 hover:text-zinc-100">
+              Terms
+            </Link>
+            <Link to="/privacy" className="text-zinc-400 hover:text-zinc-100">
+              Privacy
+            </Link>
           </div>
         </div>
       </footer>

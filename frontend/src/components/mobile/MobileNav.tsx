@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { CalendarRange, LayoutDashboard, LogOut, MoreHorizontal, Package2, Settings, Shield } from 'lucide-react'
+import { CalendarRange, LayoutDashboard, LogOut, MoreHorizontal, Package2, Settings, Shield, UserRound } from 'lucide-react'
 import { NavLink } from 'react-router'
 import { logout } from '../../api/auth'
 import { cn } from '../../lib/utils'
+import { LegalLinks } from '../legal/LegalLinks'
 import { Sheet } from '../ui/Sheet'
 
 const primaryItems = [
@@ -69,6 +70,16 @@ export function MobileNav({ isAdmin = false }: { isAdmin?: boolean }) {
           were both filed under. It is `ui/Sheet` now, and its `border-zinc-800`
           becomes the Frame role's `border-zinc-700` on the way (tokens.md §1). */}
       <Sheet flush open={moreOpen} onClose={() => setMoreOpen(false)} title="More">
+        {/* First, because it is about you rather than a place you plan in. The header's
+            avatar is not the way in: at h-7 it is a 28 px target (mockup §12). */}
+        <NavLink
+          to="/account"
+          onClick={() => setMoreOpen(false)}
+          className="flex min-h-[52px] items-center gap-3 border-b border-zinc-800/60 px-4 text-sm text-zinc-200"
+        >
+          <UserRound className="h-4 w-4 text-zinc-400" />
+          Account
+        </NavLink>
         {/* Only for an admin, above My Defaults: the bar holds three because three
             fit, so a fifth destination joins the overflow (patterns.md §7a). */}
         {isAdmin && (
@@ -97,6 +108,10 @@ export function MobileNav({ isAdmin = false }: { isAdmin?: boolean }) {
           <LogOut className="h-4 w-4 text-zinc-400" />
           Sign out
         </button>
+        <LegalLinks
+          className="flex flex-wrap gap-x-5 px-4 pb-2 pt-1 text-xs"
+          linkClassName="flex min-h-11 items-center text-zinc-500"
+        />
       </Sheet>
     </>
   )
