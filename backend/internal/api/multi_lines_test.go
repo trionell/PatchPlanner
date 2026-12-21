@@ -9,8 +9,8 @@ import (
 	"github.com/trionell/patchplanner/internal/domain"
 )
 
-// stage-multi-stereo-lines: a multi line carries what its first cable
-// carries, and the width is checked where the signal leaves the multi.
+// stage-multi-stereo-lines: a multi line carries what is cabled into it.
+// The cable in sets the width, and the cable out follows it.
 
 func seedMultiOnJackRig(t *testing.T, rig jackRig) domain.StageMulti {
 	t.Helper()
@@ -64,35 +64,51 @@ func TestStereoJackRidesOneReturn(t *testing.T) {
 		t.Errorf("second stereo cable onto Ret 3: %d %s, want 409", status, raw)
 	}
 
-	// The line keeps its width from the far side: with the near side gone, a
-	// mono cable onto it is refused.
+	// The source decides: with the cable in gone, a mono cable in is refused,
+	// naming the stereo cable still leaving the line.
 	if status, raw = doJSON(t, http.MethodDelete, fmt.Sprintf("%s/%d", rig.cablesURL, into[0].ID), nil); status != http.StatusNoContent {
 		t.Fatalf("DELETE near side: %d %s", status, raw)
 	}
 	status, raw = doJSON(t, http.MethodPost, rig.cablesURL, leg("stagebox", rig.stageGrid.ID, 0, "stage_multi", multi.ID, 2))
-	if status != http.StatusConflict || !strings.Contains(string(raw), "SB Stage L Out 1 is mono and Loom Ret 3 carries L+R") {
-		t.Errorf("mono onto a line stereo from its far end: %d %s, want 409", status, raw)
+	if status != http.StatusConflict || !strings.Contains(string(raw), "Loom Ret 3 sends on in stereo to Drum phones In") {
+		t.Errorf("mono into a line sending on in stereo: %d %s, want 409 naming the far cable", status, raw)
 	}
 
-	// With the far side gone too, the line has no width: a Y leaves from it.
+	// With the far side gone too, nothing feeds Ret 3: it sends on as mono only.
 	if status, raw = doJSON(t, http.MethodDelete, fmt.Sprintf("%s/%d", rig.cablesURL, out[0].ID), nil); status != http.StatusNoContent {
 		t.Fatalf("DELETE far side: %d %s", status, raw)
 	}
 	status, raw = doJSON(t, http.MethodPost, rig.cablesURL+"/group", map[string]any{"shape": "y", "cable_item_id": rig.yCable,
 		"legs": []map[string]any{leg("stage_multi", multi.ID, 2, "device", rig.amp.ID, 0)}})
-	if status != http.StatusCreated {
-		t.Fatalf("half a Y from Ret 3: %d %s", status, raw)
+	if status != http.StatusConflict || !strings.Contains(string(raw), "Nothing is cabled into Loom Ret 3 yet") {
+		t.Errorf("a Y from an unfed line: %d %s, want 409 asking for the source first", status, raw)
 	}
-	half := decodeJSON[[]domain.OutputCable](t, raw)
-	status, raw = doJSON(t, http.MethodPost, fmt.Sprintf("%s/%d/land", rig.cablesURL, half[0].ID), leg("stage_multi", multi.ID, 2, "device", rig.amp.ID, 1))
-	if status != http.StatusCreated {
-		t.Fatalf("land the Y's R leg from Ret 3: %d %s", status, raw)
+	status, raw = doJSON(t, http.MethodPost, rig.cablesURL+"/group", stereoGroup(&rig.trs,
+		leg("stage_multi", multi.ID, 2, "device", rig.phones.ID, 0), leg("stage_multi", multi.ID, 2, "device", rig.phones.ID, 1)))
+	if status != http.StatusConflict || !strings.Contains(string(raw), "Nothing is cabled into Loom Ret 3 yet") {
+		t.Errorf("a stereo cable from an unfed line: %d %s, want 409 asking for the source first", status, raw)
 	}
-	// Ret 3 is stereo now, so the amp's stereo jack lands on it again.
+	plain := post[domain.OutputCable](t, rig.cablesURL, leg("stage_multi", multi.ID, 2, "device", rig.amp.ID, 0))
+
+	// A stereo source now arriving is refused, naming the mono cable out.
+	status, raw = doJSON(t, http.MethodPost, rig.cablesURL+"/group", stereoGroup(nil,
+		leg("device", rig.amp.ID, 0, "stage_multi", multi.ID, 2), leg("device", rig.amp.ID, 1, "stage_multi", multi.ID, 2)))
+	if status != http.StatusConflict || !strings.Contains(string(raw), "Loom Ret 3 already sends on as mono to HP amp In 1") {
+		t.Errorf("stereo into a line sending on as mono: %d %s, want 409 naming the far cable", status, raw)
+	}
+	// With that cable gone, the stereo source goes in, and a Y leaves.
+	if status, raw = doJSON(t, http.MethodDelete, fmt.Sprintf("%s/%d", rig.cablesURL, plain.ID), nil); status != http.StatusNoContent {
+		t.Fatalf("DELETE the mono cable out: %d %s", status, raw)
+	}
 	status, raw = doJSON(t, http.MethodPost, rig.cablesURL+"/group", stereoGroup(nil,
 		leg("device", rig.amp.ID, 0, "stage_multi", multi.ID, 2), leg("device", rig.amp.ID, 1, "stage_multi", multi.ID, 2)))
 	if status != http.StatusCreated {
-		t.Errorf("stereo jack onto a line a Y leaves from: %d %s", status, raw)
+		t.Fatalf("stereo jack onto an unfed line: %d %s", status, raw)
+	}
+	status, raw = doJSON(t, http.MethodPost, rig.cablesURL+"/group", map[string]any{"shape": "y", "cable_item_id": rig.yCable,
+		"legs": []map[string]any{leg("stage_multi", multi.ID, 2, "device", rig.amp.ID, 2), leg("stage_multi", multi.ID, 2, "device", rig.amp.ID, 3)}})
+	if status != http.StatusCreated {
+		t.Errorf("a Y from a stereo-fed line: %d %s", status, raw)
 	}
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Console, InputCable, InputChannel, InputDevice, InputSource, Stagebox } from '../types'
-import { applyPlan, cableChanges, hasEffects, makePatch, originOf, missedAlong, newGroups, nextFit, patchPoints, pickItem, planMove, pointColor, readPatch, samePatch, sideEffects, tableOf, unpatchPoints, writePatch, type Patch } from './matrix'
+import { applyPlan, cableChanges, hasEffects, makePatch, originOf, refusal, missedAlong, newGroups, nextFit, patchPoints, pickItem, planMove, pointColor, readPatch, samePatch, sideEffects, tableOf, unpatchPoints, writePatch, type Patch } from './matrix'
 import { boxAtTap, buildAxis, fitCell, hiddenLines, linesOf, nameScroll, scrollTo, stepCell, stillShift } from './matrixAxis'
 import { buildInputMatrix, buildOutputMatrix, isEmptyMatrix, type PatchCable } from './matrixModel'
 import { accept, blockWords, boxOver, carryBlock, dropBlock, hold, IDLE_SESSION, leaveHalf, patchRun, planOf, pressSquare, stepBlock, unpatchBlock } from './matrixSession'
@@ -485,6 +485,14 @@ describe('a stage multi line carrying L+R (stage-multi-stereo-lines)', () => {
         ],
       },
     ])
+  })
+
+  it('refuses a stereo cable out of a line nothing is cabled into yet', () => {
+    const { model, patch } = rig(seed(), { stageMultis: [loom] })
+    const empty = model.lines.get(line('>', 6))!
+    expect(empty).toMatchObject({ shape: 'mono', line: true })
+    const amp = { ...model.lines.get('device:7<0')!, kind: 'device', shape: 'jack' as const, name: 'Amp In' }
+    expect(refusal(patch, empty, amp)).toBe('Nothing is cabled into Loom 6 yet. A line takes its width from the source that feeds it: cable the source into Loom 6 first.')
   })
 
   it('walks R back to R through the line, when L and R come from different outputs', () => {

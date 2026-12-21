@@ -13,19 +13,18 @@ const (
 	LineStereo = "stereo"
 )
 
-// MultiLineWidth is the width of line port on stage multi id, read from the
-// rows on either end of it: a stereo cable makes it stereo, and so does a Y
-// whose stereo end is the line (the Y leaves from it). Any other row is
-// mono, including a Y leg that lands on the line.
+// MultiLineWidth is the width of line port on stage multi id. The signal's
+// source decides it: the cable into the line, never the one out of it. A
+// stereo cable in makes it stereo; any other row in is mono, including a Y
+// leg that lands on the line. With nothing cabled in it is unset, and the
+// line sends on as mono until it is fed.
 func MultiLineWidth(cables []OutputCable, id int64, port int) string {
 	width := LineUnset
 	for _, c := range cables {
-		from := c.FromKind == "stage_multi" && c.FromID == id && c.FromPort == port
-		to := c.ToKind == "stage_multi" && c.ToID == id && c.ToPort == port
-		if !from && !to {
+		if c.ToKind != "stage_multi" || c.ToID != id || c.ToPort != port {
 			continue
 		}
-		if c.Shape == "stereo" || (c.Shape == "y" && from) {
+		if c.Shape == "stereo" {
 			return LineStereo
 		}
 		width = LineMono

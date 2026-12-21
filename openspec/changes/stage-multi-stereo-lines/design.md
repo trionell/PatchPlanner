@@ -56,17 +56,29 @@ constraint cannot hold them. For a Y that is the "R not landed" state the app al
 has. A stereo cable is left with one row, a state the app never makes itself. That is
 accepted for a rollback, which only runs to undo this change.
 
-### D3: Width is inferred in one shared rule
+### D3: Width is inferred from the source, in one shared rule
 
 The backend and the frontend each have a function that infers the width of
-`(graph, multi id, port)` from the rows on it:
+`(graph, multi id, port)` from the rows **into** it, the signal's source side. Rows out
+of the line never set the width:
 
-| Rows on the line, either end | Line width |
+| Rows into the line | Line width |
 |---|---|
-| Any row with `shape = 'stereo'` | stereo |
-| A `y` row whose **from** end is this line (the line is the Y's stereo end) | stereo |
+| A row with `shape = 'stereo'` | stereo |
 | Any other row, including a Y leg landing on the line | mono |
-| No rows | unset |
+| No rows | unset: the line sends on as mono only |
+
+Revised 2026-12-21 after the user's field test. The first build read rows on either
+end, so cabling the far end first set the width from the destination, and clicking an
+empty return then a stereo jack made a stereo cable. The user ruled that the source
+decides: the left side of a return on the output flow, the stage side of a channel on
+the input flow. Both are the end the cable comes into. Two follow-up rulings:
+
+- **Unfed line**: its far side takes a plain cable only. A stereo cable or a Y out of
+  it is refused, saying to cable the source in first.
+- **Late source of the other width**: a cable into the line is refused when the cable
+  already out of it carries the other width, and the refusal names that cable. R is
+  never dropped without a warning.
 
 A receiving Y, with two mono legs merging into one stereo end, is only allowed into a
 channel pair today, so a Y row that ends on a multi is always a mono leg.
@@ -79,12 +91,17 @@ first. A `cable_batch` checks against its final state.
 `inputEnd` and `outputEnd` get a `stage_multi` case. It is resolved per leg, with the
 leg's index in the request:
 
-- **Unset or stereo, and every leg of the request on that end is on this same port**:
+- **Into the line, every leg of a stereo cable on this same port** (the line's width
+  is being set), **or out of a stereo line, every leg of the request on this port**:
   `endJack`. The group is `stage_multi:<id>:<port>`, and the role is L for leg 0 and R
   for leg 1. With this, `groupRefusal`'s "one jack at each end, L to L" holds
   unchanged.
 - **Stereo, with a single plain cable**: `endJack`, role L. The existing
   `singleCableRefusal` then says "use a Y cable".
+- **Out of an unset line, a stereo cable or a Y**: refused, saying to cable the
+  source in first.
+- **Into the line**: also refused when the cable already out of it carries the other
+  width, naming that cable (D3).
 - **Otherwise**: `monoEnd`, labelled `<multi> Ret N` or `<multi> In N`. A mono line
   meeting a stereo cable is refused by the existing mono-to-jack sentences.
 
@@ -137,8 +154,9 @@ node footers.
 
 - a stereo line becomes `shape:'jack'` with `ports:[p,p]`;
 - a mono line becomes `shape:'mono'`;
-- an unset line becomes `shape:'mono'` with `canCarryStereo: true`, so a stereo jack
-  can land on it as a stereo cable, and a mono jack lands as a plain cable.
+- an unset line becomes `shape:'mono'` marked `line`. Into it, a stereo jack lands a
+  Y's L leg, and a second click on the same line makes one stereo cable on it. Out of
+  it, a receiving stereo jack is refused, saying to cable the source in first.
 
 `sameEnd` also compares the node and the side, because both ports are now the same
 number. The canvas "taken" checks count a group as one cable (D5).
@@ -160,10 +178,13 @@ stereo point.
 
 The new sentence goes after "Stereo meets stereo":
 
-> A stage multi line is a jack of whatever first lands on it. A one-connector stereo
-> jack's stereo cable rides one line as L+R, and the line wears the ring. Its far end
-> follows the stereo rules. A desk's stereo output is two connectors and takes two
-> lines.
+> A stage multi line takes the width of the source cabled into it. A one-connector
+> stereo jack's stereo cable rides one line as L+R, and the line wears the ring. Its far
+> end follows the stereo rules, and sends on as mono until a source is in. A desk's
+> stereo output is two connectors and takes two lines.
+
+The first sentence was revised on 2026-12-21. The first approved wording was "a jack of
+whatever first lands on it".
 
 The user waived the mockup on 2026-12-20. No value in `tokens.md` or `components.md`
 changes.
@@ -183,5 +204,6 @@ changes.
   `Multi A Ret 3–4`, matching the single-return label `Multi A Ret 3`. This was fixed
   here because the stereo-line label is built in the same place. The input side's
   `Loom : 5–6` is unchanged.
-- **[Width depends on the order of edits]** → This is intended. If the near end is
-  removed, the far end's cable still holds the width, so nothing is stranded.
+- **[A far cable outlives its source]** → If the source is removed, the cable out
+  stays and the line reads unset. Nothing is deleted. The next source has to match
+  that far cable, and the refusal names it.

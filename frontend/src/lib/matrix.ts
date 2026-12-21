@@ -1,6 +1,6 @@
 import { joinRefusal } from './cableRules'
 import { isCableless, portKey, type Box, type Line, type MatrixModel, type MatrixTable, type PatchCable, type TableId } from './matrixModel'
-import { legRole } from './multiLines'
+import { legRole, unfedLine } from './multiLines'
 
 /**
  * What the matrix does to a patch (matrix-view D2, D3). Everything here works on
@@ -281,7 +281,8 @@ export function refusal(patch: Patch, from: Line, to: Line): string | undefined 
   if (graph === 'routing') return undefined
   const rule = joinRefusal(graph, { kind: from.kind, direction: 'out', label: from.name }, { kind: to.kind, direction: 'in', label: to.name })
   if (rule) return rule
-  if (from.shape === 'mono' && to.shape === 'jack' && !from.line) {
+  if (from.shape === 'mono' && to.shape === 'jack' && from.line) return unfedLine(from.name)
+  if (from.shape === 'mono' && to.shape === 'jack') {
     return `${from.name} is mono and ${to.name} is a stereo jack. A stereo jack takes a stereo cable from a stereo jack or a desk's stereo output; to feed it from mono, put a device between them.`
   }
   if (from.shape === 'pair' && to.shape === 'pair') return 'A stereo cable runs from a stereo jack or into one; two stereo channels are not joined by a cable.'

@@ -2,19 +2,19 @@
 
 A stage multi line is passive copper, so it can carry a one-connector stereo jack's L+R
 from one end to the other. This capability covers how a line's width follows its
-cables, how width is checked end to end through the multi, and how each surface shows
+source, how width is checked end to end through the multi, and how each surface shows
 and traces a line that carries stereo.
 
 ## ADDED Requirements
 
-### Requirement: A multi line's width follows its cables
+### Requirement: A multi line's width follows its source
 
 A stage multi line is one channel on the input graph or one return on the output graph.
-A line SHALL carry no width of its own. When a cable lands on the line, the line SHALL
-take that cable's width: stereo when the cable is the stereo cable of a one-connector
-stereo jack, mono otherwise. The width SHALL hold while any cable on either side of the
-line is still in place. When the last cable on the line is removed, the line SHALL have
-no width again. The width SHALL never be stored or edited by hand.
+A line SHALL carry no width of its own. The cable into the line, from the signal's
+source, SHALL set its width: stereo when it is the stereo cable of a one-connector
+stereo jack, mono otherwise. The cable out of the line SHALL never set the width; it
+follows it. A line with nothing cabled into it SHALL send on as mono only. The width
+SHALL never be stored or edited by hand.
 
 #### Scenario: A stereo jack's cable makes the line stereo
 
@@ -27,16 +27,17 @@ no width again. The width SHALL never be stored or edited by hand.
 - **WHEN** a planner cables a mono jack to channel 5 of a stage multi
 - **THEN** channel 5 carries mono, exactly as before this change
 
-#### Scenario: The width is set by whichever end is cabled first
+#### Scenario: A line with no source sends on as mono only
 
-- **WHEN** no cable is on return 2 and a planner cables return 2's far end to a stereo jack with a stereo cable
-- **THEN** return 2 carries L+R
-- **AND** the near end of return 2 accepts only a stereo cable from a one-connector stereo jack
+- **WHEN** nothing is cabled into return 2 and a planner tries to cable return 2 on to a stereo jack with a stereo cable, or to two mono jacks with a Y
+- **THEN** the request is refused with a sentence saying to cable the source into return 2 first
+- **AND** a plain cable from return 2 to a mono jack is saved
 
-#### Scenario: An empty line has no width
+#### Scenario: A source that does not fit the far side is refused
 
-- **WHEN** a planner removes the last cable on a stereo line
-- **THEN** the line has no width, and the next cable landed on either end sets it again
+- **WHEN** return 2 sends on as mono to a wedge and a planner tries to cable a stereo jack into return 2 with a stereo cable
+- **THEN** the request is refused with a sentence naming the wedge's cable to remove first
+- **AND** **WHEN** return 3 sends on in stereo and its source was removed, a mono cable into return 3 is refused the same way, naming the stereo cable out
 
 ### Requirement: Only a one-connector stereo jack shares a line
 
@@ -64,8 +65,8 @@ The rules for stereo and mono cables SHALL apply to a multi line exactly as they
 to a jack of the width the line carries. A line that carries L+R SHALL feed only a
 stereo jack, through a stereo cable, or two mono jacks, through a Y cable whose legs
 both leave the same line. Any other cable from it SHALL be refused. A line that carries
-mono SHALL follow today's mono rules, so a stereo cable onto it is refused. Each
-refusal SHALL name both ends, as the existing stereo refusals do.
+mono, or has nothing cabled into it, SHALL follow today's mono rules. Each refusal SHALL
+name both ends, as the existing stereo refusals do.
 
 #### Scenario: A stereo line feeds a stereo jack
 
@@ -82,9 +83,9 @@ refusal SHALL name both ends, as the existing stereo refusals do.
 - **WHEN** return 3 carries L+R and a planner tries to cable it to a mono jack with a plain cable
 - **THEN** the request is refused with a sentence naming return 3 and the mono jack and saying to use a Y cable
 
-#### Scenario: A stereo cable onto a mono line is refused
+#### Scenario: A stereo cable out of a mono line is refused
 
-- **WHEN** channel 5 carries mono and a planner tries to land a stereo cable on channel 5's far end
+- **WHEN** channel 5 carries mono and a planner tries to cable channel 5 on with a stereo cable
 - **THEN** the request is refused with a sentence naming both ends
 
 ### Requirement: A multi line holds one cable per side

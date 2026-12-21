@@ -39,9 +39,12 @@ func sharesMultiPort(cable, existing dbstore.Cable, from bool) bool {
 
 // multiLineEnds rewrites from and to where a leg ends on a stage multi line.
 // legs are the rows of one cable, others the rest of the patch it joins.
-// A line that may carry the group's two sides is a jack, L for leg 0 and R
-// for leg 1; a stereo line under a plain cable is a jack too, so the plain
-// cable is refused as one side alone. Otherwise the line is mono.
+//
+// The source decides a line's width: the cable into it. Into the line, the
+// cable sets the width, and is refused when the cable already out of the line
+// cannot carry it. Out of the line, the cable follows the width: a stereo line
+// is a jack, so a plain cable is refused as one side alone; a mono line is
+// mono; a line with nothing in it sends on as mono until it is fed.
 func (h AudioPatchHandler) multiLineEnds(graph string, legs, others []dbstore.Cable, from, to []cableEndInfo) error {
 	names := map[int64]string{}
 	resolve := func(i int, out bool) error {
@@ -65,7 +68,6 @@ func (h AudioPatchHandler) multiLineEnds(graph string, legs, others []dbstore.Ca
 		if graph == domain.GraphOutput {
 			label = fmt.Sprintf("%s Ret %d", name, port+1)
 		}
-		width := domain.MultiLineWidth(others, id, port)
 		shared := leg.Shape != "" && domain.SharesMultiLine(leg.Shape, out)
 		for _, l := range legs {
 			lk, lid, lport := l.ToKind, l.ToID, l.ToPort
@@ -76,23 +78,35 @@ func (h AudioPatchHandler) multiLineEnds(graph string, legs, others []dbstore.Ca
 				shared = false
 			}
 		}
+		role := "L"
+		if i == 1 {
+			role = "R"
+		}
+		jack := cableEndInfo{class: endJack, role: role, group: fmt.Sprintf("stage_multi:%d:%d", id, port), label: label, line: true}
 		end := monoEnd(label)
 		end.line = true
-		switch {
-		case shared && width != domain.LineMono:
-			role := "L"
-			if i == 1 {
-				role = "R"
-			}
-			end = cableEndInfo{class: endJack, role: role, group: fmt.Sprintf("stage_multi:%d:%d", id, port), label: label, line: true}
-		case width == domain.LineStereo:
-			end = cableEndInfo{class: endJack, role: "L", group: fmt.Sprintf("stage_multi:%d:%d", id, port), label: label, line: true}
-		}
 		if out {
+			switch width := domain.MultiLineWidth(asOutput(others), id, port); {
+			case width == domain.LineStereo && shared:
+				end = jack
+			case width == domain.LineStereo:
+				jack.role = "L"
+				end = jack
+			case width == domain.LineUnset && shared:
+				end.refused = fmt.Sprintf("Nothing is cabled into %s yet. A line takes its width from the source that feeds it: cable the source into %s first.", label, label)
+			}
 			from[i] = end
-		} else {
-			to[i] = end
+			return nil
 		}
+		if shared {
+			end = jack
+		}
+		if msg, err := h.farSideRefusal(graph, others, id, port, label, shared); err != nil {
+			return err
+		} else if msg != "" {
+			end.refused = msg
+		}
+		to[i] = end
 		return nil
 	}
 	for i := range legs {
@@ -104,6 +118,41 @@ func (h AudioPatchHandler) multiLineEnds(graph string, legs, others []dbstore.Ca
 		}
 	}
 	return nil
+}
+
+// farSideRefusal says why a cable into a line cannot set its width: the cable
+// already out of it carries the other width. A stereo cable or a Y leaving
+// the line needs a stereo source; a plain cable leaving it a mono one.
+func (h AudioPatchHandler) farSideRefusal(graph string, others []dbstore.Cable, id int64, port int, label string, stereo bool) (string, error) {
+	for _, c := range others {
+		if c.FromKind != "stage_multi" || c.FromID != id || c.FromPort != port {
+			continue
+		}
+		carriesBoth := domain.SharesMultiLine(c.Shape, true)
+		if carriesBoth == stereo {
+			return "", nil
+		}
+		end, err := h.outputEnd(c.ToKind, c.ToID, c.ToPort, false)
+		if graph == domain.GraphInput {
+			end, err = h.inputEnd(c.ToKind, c.ToID, c.ToPort, false)
+		}
+		if err != nil {
+			return "", err
+		}
+		if stereo {
+			return fmt.Sprintf("%s already sends on as mono to %s. Remove that cable first; once the stereo source is in, %s sends on with a stereo cable or a Y.", label, end.label, label), nil
+		}
+		return fmt.Sprintf("%s sends on in stereo to %s, so it needs a stereo source: a stereo cable from a stereo jack. Or remove that cable first.", label, end.label), nil
+	}
+	return "", nil
+}
+
+func asOutput(in []dbstore.Cable) []domain.OutputCable {
+	out := make([]domain.OutputCable, len(in))
+	for i, c := range in {
+		out[i] = domain.OutputCable(c)
+	}
+	return out
 }
 
 // othersThan is the patch without the given legs.

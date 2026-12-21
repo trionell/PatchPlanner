@@ -54,3 +54,12 @@
 - [x] 6.3 Browser walk on a DB copy: the amp's stereo out to Ret 3 to an IEM stereo in, on the output Flow, the Matrix, the Sheet and the PDF, plus one refusal.
 - [x] 6.4 Run the reviewer agent and fix what it finds.
 - [x] 6.5 Add the slice row to `ROADMAP.md`.
+
+## 7. The source decides the width (revision, 2026-12-21)
+
+- [x] 7.1 `domain.MultiLineWidth` and `multiLineWidth` read only the rows into the line.
+- [x] 7.2 `multiLineEnds`: out of an unfed line, a stereo cable or Y is refused; into a line, a cable of the other width than the cable out is refused, naming it.
+- [x] 7.3 Gesture and Matrix: an unfed line's out side no longer runs a stereo cable to a stereo jack; it is refused with the same sentence.
+- [x] 7.4 Tests for both rulings, backend and frontend.
+- [ ] 7.5 Revise the `design/patterns.md` sentence, after the user approves the wording.
+
