@@ -643,9 +643,23 @@ func passThroughNodes(data audioGraphData, patched map[portKey]bool, colors map[
 		} else {
 			node.X, node.Y = multi.PositionX, multi.PositionY
 		}
+		cables := data.outCables
+		if input {
+			cables = make([]domain.OutputCable, len(data.inCables))
+			for i, c := range data.inCables {
+				cables[i] = domain.OutputCable(c)
+			}
+		}
 		for i := 0; i < pairs; i++ {
-			node.Inputs = append(node.Inputs, portAt(key, SideIn, i, itoa(int64(i+1)), patched, colors))
-			node.Outputs = append(node.Outputs, portAt(key, SideOut, i, itoa(int64(i+1)), patched, colors))
+			in := portAt(key, SideIn, i, itoa(int64(i+1)), patched, colors)
+			out := portAt(key, SideOut, i, itoa(int64(i+1)), patched, colors)
+			// A line carrying a stereo jack's L+R is drawn as a stereo jack
+			// (stage-multi-stereo-lines).
+			if domain.MultiLineWidth(cables, multi.ID, i) == domain.LineStereo {
+				in.Stereo, out.Stereo = true, true
+			}
+			node.Inputs = append(node.Inputs, in)
+			node.Outputs = append(node.Outputs, out)
 		}
 		node.Footer = fmt.Sprintf("%s - %d used", plural(pairs, noun, noun+"s"), countPatched(node.Inputs))
 		nodes = append(nodes, node)
