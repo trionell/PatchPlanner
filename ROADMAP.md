@@ -305,8 +305,9 @@ privacy policy URL. **63** is last.
   catalog's name only; the mockup's "Maja's gear, Jonas's copy" needs a record
   that a catalog is a copy, which nothing keeps.
 
-  **Added on user feedback 2026-12-22:** only the owner can delete an event
-  (server rule; no screen offers the delete). Duplicating an inventory copies its
+  **Added on user feedback 2026-12-22:** only the owner can delete an event,
+  from **Delete this event…** at the foot of *Event details* (mockup approved
+  2026-12-22, https://claude.ai/artifact/KfUws2wtJNFX9Ve5TJMSNz). Duplicating an inventory copies its
   rate card, charged days and VAT, which it left out before. An unused inventory
   with items in it can be deleted: `DeleteInventory` removed only the inventory
   row, so every catalog that was not empty failed on a foreign key.

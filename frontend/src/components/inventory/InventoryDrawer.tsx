@@ -122,7 +122,7 @@ export function InventoryDrawer({ open, onClose, inventory, onError, onDeleted }
       info={
         inventory ? (
           <>
-            <b className="font-medium text-zinc-300">Duplicate</b> copies every category and item. No event bindings
+            <b className="font-medium text-zinc-300">Duplicate</b> copies every category, item and price, and the rate card. No event bindings
             come with the copy.
           </>
         ) : (

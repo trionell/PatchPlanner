@@ -38,3 +38,4 @@
 - [x] 5.1 `DELETE /events/{id}` is owner-only; contributor and viewer get 403
 - [x] 5.2 Duplicating an inventory copies its rate card and pricing terms
 - [x] 5.3 An unused inventory with contents deletes (was `FOREIGN KEY constraint failed`)
+- [x] 5.4 **Delete this event…** in *Event details*, owner only, with its confirm (`mockup-delete-event.html`, approved 2026-12-22)

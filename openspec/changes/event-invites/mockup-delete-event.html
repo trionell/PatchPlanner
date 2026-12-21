@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<!-- PatchPlanner, change event-invites: the owner's Delete event control. Revision 1, for approval.
+     Geometry is taken from the running code: EventDetailsDrawer.tsx, the "Leave this event…" foot in
+     EventMembersDrawer.tsx, ui/ConfirmDialog, ui/Drawer and ui/Sheet. Nothing here amends design/. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Delete event mockup</title>
+<meta name="claude:search" content="Interactive design mockup of deleting an event in PatchPlanner. The Event details drawer has a Delete this event control at its foot, which opens a confirm. Drawn as a desktop drawer and a phone sheet, with a switch between owner and contributor, and between a shared event and a private one.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f5,#0c0c0e);--ink:light-dark(#18181b,#f4f4f5);--soft:light-dark(#52525b,#a1a1aa);--rule:light-dark(#d4d4d8,#3f3f46)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1160px;margin:auto;padding:32px 20px 72px}
+h1{font-size:34px;line-height:1.1;margin:0 0 10px}h2{font-size:20px;margin:40px 0 8px}
+main>p,main>ol{max-width:68ch;color:var(--soft)}main li{margin-bottom:8px}main b{color:var(--ink)}
+button{font:inherit;cursor:pointer}button:focus-visible{outline:2px solid #f59e0b;outline-offset:2px}
+.sw{display:flex;flex-wrap:wrap;gap:12px 24px;margin:20px 0}.sw div{display:flex;border:1px solid var(--rule);border-radius:8px;overflow:hidden}
+.sw button{border:0;background:none;color:var(--soft);min-height:44px;padding:0 16px}.sw [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 375px;gap:28px;align-items:start}
+@media(max-width:1000px){.stage{grid-template-columns:minmax(0,1fr)}.phone{max-width:375px;width:100%}}
+/* the app, always dark */
+.scr{color-scheme:dark;position:relative;overflow:hidden;background:#09090b;border:1px solid #3f3f46;border-radius:10px;color:#f4f4f5;font-size:14px;line-height:20px}
+.desk{height:720px}.phone{height:760px;border-radius:26px}
+.back{padding:26px;color:#71717a}.back b{display:block;color:#a1a1aa;font-size:18px;margin-bottom:4px}
+.scrim{position:absolute;inset:0;background:#09090bb3}
+.panel{position:absolute;background:#18181b;display:flex;flex-direction:column}
+.desk .panel{inset:0 0 0 auto;width:min(576px,100%);border-left:1px solid #3f3f46}
+.phone .panel{inset:auto 0 0;max-height:92%;border-top:1px solid #3f3f46;border-radius:16px 16px 0 0}
+.hd{display:flex;justify-content:space-between;align-items:start;padding:16px 20px;border-bottom:1px solid #27272a}
+.hd h3,.dlg h3{margin:0;font-size:18px;line-height:28px;font-weight:600}.hd small{color:#71717a;font-size:12px}
+.x{border:0;background:none;color:#a1a1aa;font-size:20px;width:32px;height:32px}.phone .x{width:44px;height:44px;margin:-6px -10px 0 0}
+.bd{padding:16px 20px;overflow:auto;display:flex;flex-direction:column;gap:14px}.phone .bd{padding:16px}
+.f span{display:block;margin-bottom:4px;color:#d4d4d8}
+.f div{border:1px solid #3f3f46;background:#09090b;border-radius:6px;padding:9px 12px;min-height:40px;overflow-wrap:anywhere}.f.n div{min-height:80px}
+.dates{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.dates .f div{padding-inline:8px;font-size:13px}.phone .dates{grid-template-columns:repeat(2,minmax(0,1fr))}
+.row{display:flex;justify-content:flex-end;gap:8px;padding-top:4px}
+.b{border:0;border-radius:6px;height:40px;padding:0 16px;font-size:14px;font-weight:500;background:none;color:#f4f4f5}.b:hover{background:#27272a}
+.b.go{background:#f59e0b;color:#09090b}.b.del{background:#ef4444;color:#fff}.b[disabled]{opacity:.5}
+.foot{border-top:1px solid #27272a;padding-top:12px}
+.b.red{color:#f87171;height:32px;padding:0 12px;font-size:12px}.b.red:hover{background:#ef44441a;color:#fca5a5}.phone .b.red{height:44px;width:100%;font-size:14px}
+.cs{position:absolute;inset:0;background:#09090bcc;display:flex;align-items:center;justify-content:center;padding:16px}
+.dlg{width:100%;max-width:448px;background:#18181b;border:1px solid #3f3f46;border-radius:8px}
+.dlg .hd{align-items:center}.dlg p{margin:0 0 16px;color:#a1a1aa}.dlg p b{color:#e4e4e7;font-weight:500}.dlg .in{padding:16px 20px}
+.dlg .row{padding:0}
+.ev{margin:0 20px 10px;border:1px solid #27272a;border-radius:8px;background:#18181b;padding:12px 14px}.ev small{display:block;color:#71717a}
+.ttl{font-size:20px;font-weight:600;padding:22px 20px 14px}
+.cap{font-size:14px;color:var(--soft);margin:0 0 8px}
+</style></head><body><main>
+<h1>Delete an event</h1>
+<p>The control sits at the foot of <b>Event details</b>, the drawer behind the Overview's <b>Edit details</b> button. Both screens below work: press <b>Delete this event…</b>, then confirm.</p>
+<div class="sw"><div id="who"></div><div id="crew"></div></div>
+<div class="stage"><section><p class="cap">Desk</p><div class="scr desk" id="desk"></div></section><section><p class="cap">Phone</p><div class="scr phone" id="phone"></div></section></div>
+<h2>What to approve</h2>
+<ol>
+<li><b>Where:</b> the foot of Event details, on its own line under a rule and away from Save. It looks like "Leave this event…" in Who has access.</li>
+<li><b>Who:</b> only the owner sees it. A contributor's drawer ends at Save, with nothing greyed out.</li>
+<li><b>The question:</b> the app's usual confirm, with a red <b>Delete event</b>. It says what goes, that it can't be undone, and that your catalog stays.</li>
+<li><b>Shared events:</b> it also says how many other people lose the event. An event only you can open leaves that sentence out.</li>
+<li><b>After:</b> the app goes to Events and the event is gone from the list. If the delete fails, the reason shows in the confirm and nothing changes.</li>
+<li><b>Not included:</b> no typing the name to confirm, no undo, and no delete from the Events list.</li>
+</ol>
+</main><script>{
+const s={who:'owner',crew:'shared',desk:'form',phone:'form'},$=i=>document.getElementById(i)
+const opts={who:[['owner','You are the owner'],['contributor','You are a contributor']],crew:[['shared','Shared with 3'],['solo','Only you']]}
+const f=(l,v,c='')=>`<div class="f ${c}"><span>${l}</span><div>${v}</div></div>`
+const others=[['Vinterljus 2027','Kulturhuset · 16 January 2027'],['Company party','Venue TBD · 5 February 2027']]
+function screen(k){
+ if(s[k]==='gone')return `<div class="ttl">Events</div>${others.map(e=>`<div class="ev">${e[0]}<small>${e[1]}</small></div>`).join('')}<div style="padding:8px 20px"><button class="b" data-a="form" style="border:1px solid #3f3f46">Start the mockup again</button></div>`
+ return `<div class="back"><b>Midsummer Stage 2027</b>Slottsparken · 18 – 20 June 2027</div><div class="scrim"></div>
+ <div class="panel"><div class="hd"><div><h3>Event details</h3><small>Name, venue, dates and notes</small></div><button class="x" aria-label="Close">×</button></div>
+ <div class="bd">${f('Name','Midsummer Stage 2027')}${f('Venue','Slottsparken')}<div class="dates">${f('Load-in','2027-06-17')}${f('First day','2027-06-18')}${f('Last day','2027-06-20')}${f('Load-out','2027-06-21')}</div>${f('Notes','Power from the north gate. Quiet hours after 23.','n')}
+ <div class="row"><button class="b">Cancel</button><button class="b go">Save</button></div>
+ ${s.who==='owner'?`<div class="foot"><button class="b red" data-a="ask">Delete this event…</button></div>`:''}</div></div>
+ ${s[k]==='ask'?`<div class="cs"><div class="dlg" role="dialog" aria-label="Delete event"><div class="hd"><h3>Delete event</h3><button class="x" data-a="form" aria-label="Close">×</button></div><div class="in"><p><b>Midsummer Stage 2027</b> is deleted with everything in it: patch, lighting rig, stage plots and rental order.${s.crew==='shared'?' The 3 other people on it lose it too.':''} This can't be undone. Your catalog, <b>House stock</b>, stays.</p><div class="row"><button class="b" data-a="form">Cancel</button><button class="b del" data-a="gone">Delete event</button></div></div></div></div>`:''}`}
+function draw(){for(const g in opts)$(g).innerHTML=opts[g].map(([v,l])=>`<button data-g="${g}" data-v="${v}" aria-pressed="${s[g]===v}">${l}</button>`).join('');for(const k of['desk','phone'])$(k).innerHTML=screen(k)}
+addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.g){s[b.dataset.g]=b.dataset.v;s.desk=s.phone='form'}else if(b.dataset.a){s[b.closest('.scr').id]=b.dataset.a}else return;draw()})
+draw()
+}</script></body></html>

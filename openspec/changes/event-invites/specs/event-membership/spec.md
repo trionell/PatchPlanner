@@ -125,6 +125,25 @@ The server SHALL refuse a delete of an event by anyone but its owner with 403, a
 the event SHALL remain. With the handover, it is the one write a contributor does
 not have.
 
+The owner SHALL see **Delete this event…** at the foot of *Event details*, below
+Save under a rule; nobody else SHALL see it. It SHALL ask in the application's
+confirm, title "Delete event", act **Delete event** in the destructive style. The
+body SHALL say that the event goes with everything in it, how many other people
+lose it (left out when there are none), that it cannot be undone, and that the
+owner's catalog stays. On success the app SHALL go to Events; a failure SHALL show
+in the confirm and leave the event as it was.
+
+#### Scenario: Deleting a shared event
+
+- **WHEN** the owner of an event with 3 other people opens the confirm
+- **THEN** it reads "The 3 other people on it lose it too." and names the catalog
+  that stays
+
+#### Scenario: A contributor opens Event details
+
+- **WHEN** a contributor opens *Event details*
+- **THEN** it ends at Save
+
 #### Scenario: A contributor tries to delete
 
 - **WHEN** a contributor sends a delete request for the event
