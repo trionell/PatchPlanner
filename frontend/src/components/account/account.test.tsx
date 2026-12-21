@@ -81,6 +81,15 @@ describe('the delete confirm', () => {
     expect(markup).not.toContain('You also leave')
   })
 
+  it('says plainly when the account owns nothing', () => {
+    const empty = { ...unshared, events: 0, inventories: 0, memberOf: 1 }
+    const markup = renderToStaticMarkup(<DeleteAccountText summary={empty} onDownload={() => {}} />)
+    expect(markup).toContain('. It owns no events and no inventories.')
+    expect(deleteCardSentence(empty)).toBe(
+      'This deletes your account. You own no events and no inventories. You leave the 1 event another person owns.',
+    )
+  })
+
   it('labels the answer with what goes', () => {
     expect(selfDeleteLabel(shared)).toBe('Delete account and 14 events')
     expect(selfDeleteLabel({ events: 0 })).toBe('Delete account')
@@ -153,7 +162,7 @@ describe('the accept step', () => {
       />,
     )
     expect(markup).toContain('The terms have changed')
-    expect(markup).toContain('You accepted version 1 on 21 Dec 2026.')
+    expect(markup).toContain('You accepted Terms of Service version 1 and Privacy Policy version 1 on 21 Dec 2026.')
     expect(markup).toContain('What changes in Terms of Service version 2, from 1 Feb 2027')
     expect(markup).toContain('<strong class="font-semibold text-zinc-100">Section 6:</strong>')
     expect(markup).toContain('This is a summary. The full text is what you accept.')
@@ -161,6 +170,15 @@ describe('the accept step', () => {
     expect(markup.match(/>changed</g)).toHaveLength(1)
     expect(markup).toContain('Download my data')
     expect(markup).toContain('Delete account…')
+  })
+
+  it('offers an admin no delete, and no summary line without a note', () => {
+    setWidth(false)
+    const admin = { ...jonas, isAdmin: true, acceptance: shared.acceptance }
+    const markup = render(<AcceptCard user={admin} terms={doc('Terms of Service', 2)} privacy={doc('Privacy Policy', 1)} />)
+    expect(markup).toContain('Download my data')
+    expect(markup).not.toContain('Delete account…')
+    expect(markup).not.toContain('This is a summary')
   })
 })
 

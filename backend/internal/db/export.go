@@ -245,7 +245,7 @@ type InventoryExport struct {
 	Tables    map[string][]Row `json:"tables"`
 }
 
-// OwnedIDs lists the ids and names of what an account owns, for the file names.
+// OwnedItem is the id and name of something an account owns, for the file names.
 type OwnedItem struct {
 	ID   int64
 	Name string

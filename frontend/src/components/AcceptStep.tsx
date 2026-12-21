@@ -98,7 +98,8 @@ export function AcceptCard({ user, terms, privacy }: { user: CurrentUser; terms:
           <CardTitle>{previous ? 'The terms have changed' : 'Before you start'}</CardTitle>
           <p className="text-sm text-zinc-400">
             Signed in as <b className="font-medium text-zinc-100">{user.email}</b>.
-            {previous && ` You accepted version ${previous.termsVersion} on ${formatDate(previous.acceptedAt)}.`}
+            {previous &&
+              ` You accepted Terms of Service version ${previous.termsVersion} and Privacy Policy version ${previous.privacyVersion} on ${formatDate(previous.acceptedAt)}.`}
           </p>
         </CardHeader>
         <CardContent className="flex flex-col gap-3 text-sm text-zinc-400">
@@ -120,7 +121,9 @@ export function AcceptCard({ user, terms, privacy }: { user: CurrentUser; terms:
               </div>
             ) : null
           })}
-          {changedDocs.length > 0 && <p className="text-xs text-zinc-500">This is a summary. The full text is what you accept.</p>}
+          {changedDocs.some((name) => (name === 'terms' ? terms : privacy).changes.length > 0) && (
+            <p className="text-xs text-zinc-500">This is a summary. The full text is what you accept.</p>
+          )}
           <div className="flex flex-col border-t border-zinc-800">
             <DocRow name="Terms of Service" meta={docMeta('terms', terms)} to="/terms" badge={changed('terms', terms) ? badge : undefined} />
             <DocRow
@@ -133,19 +136,23 @@ export function AcceptCard({ user, terms, privacy }: { user: CurrentUser; terms:
           {previous && (
             // Export and erasure do not depend on accepting new terms (mockup §05).
             <div className="border-t border-zinc-800 pt-3">
-              If you decline, you are signed out and your account is kept. You can take your data or delete your account
-              first.
+              {user.isAdmin
+                ? 'If you decline, you are signed out and your account is kept. You can take your data first.'
+                : 'If you decline, you are signed out and your account is kept. You can take your data or delete your account first.'}
               <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
                 <button type="button" className={TEXT_LINK} onClick={download.start} disabled={download.state.status === 'busy'}>
                   {download.state.status === 'busy' ? 'Preparing…' : 'Download my data'}
                 </button>
-                <button
-                  type="button"
-                  className="text-red-400 underline decoration-red-800 underline-offset-[3px] hover:decoration-red-400"
-                  onClick={() => setDeleting(true)}
-                >
-                  Delete account…
-                </button>
+                {/* No admin acts on an admin, self included: absent, as on the account page. */}
+                {!user.isAdmin && (
+                  <button
+                    type="button"
+                    className="text-red-400 underline decoration-red-800 underline-offset-[3px] hover:decoration-red-400"
+                    onClick={() => setDeleting(true)}
+                  >
+                    Delete account…
+                  </button>
+                )}
               </div>
               {download.state.status === 'done' && <p className="mt-2 text-xs">Saved {download.state.name}</p>}
             </div>

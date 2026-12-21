@@ -8,11 +8,11 @@ export function selfDeleteLabel(s: Pick<AccountSummary, 'events'>): string {
   return s.events > 0 ? `Delete account and ${plural(s.events, 'event')}` : 'Delete account'
 }
 
-/** What the confirm's opening sentence counts. */
-export function ownsSentence(s: Pick<AccountSummary, 'events' | 'inventories'>): string {
+/** What the confirm's opening sentence counts after the email; null when the account owns nothing. */
+export function ownsSentence(s: Pick<AccountSummary, 'events' | 'inventories'>): string | null {
   return s.events + s.inventories > 0
     ? `everything it owns: ${plural(s.events, 'event')} and ${plural(s.inventories, 'inventory', 'inventories')}`
-    : 'nothing else: it owns no events and no inventories'
+    : null
 }
 
 /** The shared-events sentence, or null when nothing is shared. */
@@ -42,19 +42,24 @@ export function eventDate(event: SharedEvent): string {
 
 /** The account card's count, before anything is clicked. */
 export function deleteCardSentence(s: AccountSummary): string {
-  const owns = `This deletes your account, the ${plural(s.events, 'event')} you own and your ${plural(s.inventories, 'inventory', 'inventories')}.`
+  const owns =
+    s.events + s.inventories > 0
+      ? `This deletes your account, the ${plural(s.events, 'event')} you own and your ${plural(s.inventories, 'inventory', 'inventories')}.`
+      : 'This deletes your account. You own no events and no inventories.'
   const shared =
     s.sharedEvents.length > 0
       ? ` ${s.sharedEvents.length} of those events ${s.sharedEvents.length === 1 ? 'is' : 'are'} shared with ${plural(s.sharedWith, 'other person', 'other people')}, who lose ${s.sharedEvents.length === 1 ? 'it' : 'them'} too.`
       : s.events > 0
         ? ' None of your events is shared.'
         : ''
-  const leave = s.memberOf > 0 ? ` You leave the ${plural(s.memberOf, 'event')} other people own.` : ''
+  const leave =
+    s.memberOf === 0 ? '' : s.memberOf === 1 ? ' You leave the 1 event another person owns.' : ` You leave the ${s.memberOf} events other people own.`
   return owns + shared + leave
 }
 
 /** The note `/login` shows after a delete: `?deleted=<events>,<inventories>`. */
 export function deletedNote(param: string): string {
   const [events, inventories] = param.split(',').map((x) => Number(x) || 0)
+  if (events + inventories === 0) return 'Your account is deleted. You are signed out.'
   return `Your account is deleted, with ${plural(events, 'event')} and ${plural(inventories, 'inventory', 'inventories')}. You are signed out.`
 }

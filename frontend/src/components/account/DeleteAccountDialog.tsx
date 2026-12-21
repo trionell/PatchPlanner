@@ -8,6 +8,7 @@ import {
   selfDeleteLabel,
   sharedSentence,
 } from '../../lib/account'
+import { TEXT_LINK } from '../legal/LegalText'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 
 /**
@@ -59,13 +60,14 @@ export function DeleteAccountDialog({
 
 /** The confirm's body, apart from the dialog so it renders in a test. */
 export function DeleteAccountText({ summary, onDownload }: { summary: AccountSummary; onDownload: () => void }) {
+  const owns = ownsSentence(summary)
   const shared = sharedSentence(summary)
   const member = memberSentence(summary)
   return (
     <>
       <p>
-        This deletes your account, <b className="font-medium text-zinc-100">{summary.user.email}</b>, and{' '}
-        {ownsSentence(summary)}.
+        This deletes your account, <b className="font-medium text-zinc-100">{summary.user.email}</b>
+        {owns ? `, and ${owns}.` : '. It owns no events and no inventories.'}
       </p>
       {shared && (
         <>
@@ -90,7 +92,7 @@ export function DeleteAccountText({ summary, onDownload }: { summary: AccountSum
         <button
           type="button"
           onClick={onDownload}
-          className="text-zinc-100 underline decoration-zinc-600 underline-offset-[3px] hover:decoration-zinc-300"
+          className={TEXT_LINK}
         >
           Download your data first
         </button>{' '}
