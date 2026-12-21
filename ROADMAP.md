@@ -2,21 +2,19 @@
 
 ## What remains
 
-**Slices 0–43 and 46–61 are delivered.** This file is a per-slice record written
-after delivery; everything below this section is history. Three defects are open: D7, D11 and D12.
+**Slices 0–43 and 46–62 are delivered.** This file is a per-slice record written
+after delivery; everything below this section is history. Two defects are open: D7 and D11.
 Slice 46 — the stage plot icon set redrawn by hand — is on
 `redraw-stage-plot-icons` and awaiting the user's decision to merge. Slice 53 —
 device jacks — merged 2026-12-16, and Slice 54 — duplicate in the Rig drawer —
-merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21. Slice 60 — the admin console — merged 2026-12-21. Slice 61 — terms, privacy, export and self-delete — merged 2026-12-21.
+merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21. Slice 60 — the admin console — merged 2026-12-21. Slice 61 — terms, privacy, export and self-delete — merged 2026-12-21. Slice 62 — invites by link — merged 2026-12-22.
 
 | | |
 |---|---|
 | **D7** — Resizing an element leaves the third dimension behind | open |
-| **Slice 62** — Invites by link | delivered on `event-invites`, not merged |
 | **Slice 63** — Operations, and opening sign-up | planned |
 | **Slice 64** — Dependency major versions | planned |
 | **D11** — Loading the audio patch can fail with SQLITE_BUSY | open |
-| **D12** — A catalog with anything in it cannot be deleted | open |
 
 The table is empty because the roadmap is **asking**, not because the tool is
 finished. Slices 40 and 41 — the audio plan and the stage plot as generated
@@ -247,8 +245,9 @@ privacy policy URL. **63** is last.
   **Left as found:** the admin audit log's "Admin actions" filter shows a
   "Deleted own account" row, since every non-sign-in kind is filed there.
 
-- **Slice 62 — Invites by link** (`openspec/changes/event-invites`).
-  **Delivered on `event-invites` 2026-12-22, not merged.** Mockup revision 2
+- **Slice 62 — Invites by link** (`openspec/changes/archive/2026-12-22-event-invites`).
+  **Merged to main 2026-12-22; archived the same day, its specs synced into
+  `event-invites`, `event-membership`, `sign-up-control` and `terms-acceptance`.** Mockup revision 2
   approved by the user 2026-12-21
   (https://claude.ai/artifact/1HGp9ancGAaByuhrWXLUSL).
 
@@ -310,7 +309,7 @@ privacy policy URL. **63** is last.
   2026-12-22, https://claude.ai/artifact/KfUws2wtJNFX9Ve5TJMSNz). Duplicating an inventory copies its
   rate card, charged days and VAT, which it left out before. An unused inventory
   with items in it can be deleted: `DeleteInventory` removed only the inventory
-  row, so every catalog that was not empty failed on a foreign key.
+  row, so every catalog that was not empty failed on a foreign key (D12).
 - **Slice 63 — Operations, and opening sign-up.** No UI beyond the switch from
   Slice 60.
   - Backups copied off the VPS (`deploy/backup.sh.example` keeps them on the same
@@ -2751,7 +2750,7 @@ also takes a row in **What remains** at the top of this file, and loses that row
 when it is fixed. The section stays either way: the index is the worklist, the
 sections are the record.
 
-### D12 — A catalog with anything in it cannot be deleted
+### D12 — A catalog with anything in it cannot be deleted ✅ fixed 2026-12-22
 
 **Found:** 2026-12-21, by the review of Slice 60, and confirmed with a throwaway
 test: `DeleteInventory` on an inventory with one category and one item, bound to no
@@ -2785,6 +2784,13 @@ event-side columns reference `inventory_items(id)` with no `ON DELETE` action
 has to choose between refusing with a count, as `CountItemReferences` does for a
 single item, and clearing those references. If none can, deleting items and then
 categories before the inventory is the whole fix, as it was for `DeleteAccount`.
+
+**Fixed** in Slice 62, after the user met it deleting a duplicate. The decision: none
+can. An event's `inventory_id` is set when the event is made and changed only by the
+ownership handover, which moves every item reference in the same transaction, and
+item writes are checked against the event's catalog. So `DeleteInventory` deletes
+items, then categories, then the inventory in one transaction; a bound catalog is
+still refused with 409. `TestDeleteInventoryWithContents` fails on the old code.
 
 ### D11 — Loading the audio patch can fail with SQLITE_BUSY
 
