@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link } from 'react-router'
 import { getAudioPatch } from '../../api/audioPatch'
 import { getLightingRig } from '../../api/lighting'
 import { getRentalSummary } from '../../api/rentals'

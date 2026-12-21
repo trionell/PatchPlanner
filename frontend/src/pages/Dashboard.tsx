@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Plus } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router'
 import { getAudioPatch } from '../api/audioPatch'
 import { createEvent, listEvents } from '../api/events'
 import { listMyInventories } from '../api/inventories'

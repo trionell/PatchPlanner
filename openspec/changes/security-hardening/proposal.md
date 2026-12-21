@@ -36,11 +36,15 @@ upload could take the server down for everyone.
   - a session unused for 14 days stops working (`PATCHPLANNER_SESSION_IDLE`);
   - signing in deletes the session the browser already had;
   - expired sessions are purged.
-- **Dependencies**:
-  - excelize to v2.11.1 and `golang.org/x/text` to the latest version;
-  - react-router-dom to 6.30.6;
-  - zod 3 → 4, with @hookform/resolvers 3 → 5. Zod is used in one file.
-- **CI** gains `govulncheck` and `npm audit --omit=dev --audit-level=high`.
+- **Dependencies, kept current**:
+  - every direct Go module goes to its latest version, and the Go toolchain is
+    pinned;
+  - npm packages go to the latest version within each major;
+  - React Router moves from 6 to 7, because no 6.x release is patched;
+  - zod moves from 3 to 4, with @hookform/resolvers 7;
+  - Dependabot opens weekly update PRs.
+- **CI** gains `govulncheck` and `npm audit --omit=dev --audit-level=high`. The
+  actions move to their current majors, and Node to 24.
 
 ## Capabilities
 
@@ -90,10 +94,11 @@ No deviations.
   - `internal/api/events.go` and `inventories.go`: caps;
   - the inventory import's `excelize.OpenReader` options;
   - migration 063.
-- Frontend: `package.json` (react-router-dom, zod, @hookform/resolvers) and the
-  one zod schema. No visible change: a 429 or a cap refusal arrives through the
+- Frontend: `package.json`, the react-router import path, and the one zod
+  schema. No visible change: a 429 or a cap refusal arrives through the
   existing error path.
-- CI: `.github/workflows/ci.yml`.
+- CI: `.github/workflows/ci.yml` and `deploy.yml`, plus a new
+  `.github/dependabot.yml`.
 - Ops: new optional env var `PATCHPLANNER_SESSION_IDLE`. The nginx example
   already forwards `X-Real-IP`, which the sign-in limit trusts only from
   loopback.

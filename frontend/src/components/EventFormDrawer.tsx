@@ -33,25 +33,16 @@ import { Textarea } from './ui/Textarea'
  */
 const eventSchema = z.object({
   name: z.string().min(1, 'Name is required'),
-  loadInDate: z.string().optional(),
-  startDate: z.string().optional(),
-  endDate: z.string().optional(),
-  loadOutDate: z.string().optional(),
-  venue: z.string().optional(),
-  notes: z.string().optional(),
+  loadInDate: z.string(),
+  startDate: z.string(),
+  endDate: z.string(),
+  loadOutDate: z.string(),
+  venue: z.string(),
+  notes: z.string(),
   inventoryId: z.number().positive('Choose an inventory'),
 })
 
-type EventFormValues = {
-  name: string
-  loadInDate: string
-  startDate: string
-  endDate: string
-  loadOutDate: string
-  venue: string
-  notes: string
-  inventoryId: number
-}
+type EventFormValues = z.infer<typeof eventSchema>
 
 interface EventFormDrawerProps {
   open: boolean

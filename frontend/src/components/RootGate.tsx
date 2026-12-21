@@ -1,4 +1,4 @@
-import { Navigate, useLocation } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router'
 import { useCurrentUser } from '../hooks/useCurrentUser'
 import { StartPage } from '../pages/StartPage'
 import { Layout } from './Layout'
