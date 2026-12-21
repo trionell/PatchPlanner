@@ -36,6 +36,18 @@ and whatever the switch says.
 - **WHEN** an existing account's email is removed from the list
 - **THEN** that person still signs in
 
+### Requirement: Only a verified email names an admin or matches the list
+
+An email that Google does not report as verified SHALL NOT make an account admin and
+SHALL NOT match the sign-up list. An existing account SHALL still sign in, and open
+sign-up SHALL still let such an email create an account.
+
+#### Scenario: Unverified admin email
+
+- **WHEN** a Google account presents an address listed in `PATCHPLANNER_ADMIN_EMAILS`
+  that Google has not verified, while sign-up is closed
+- **THEN** no account is created
+
 ### Requirement: Suspended accounts cannot sign in
 
 A sign-in by a suspended account SHALL create no session and SHALL return the

@@ -100,7 +100,10 @@ func (h AuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 	// The gate runs before any users write, so a refusal changes no account;
 	// it leaves only its audit row.
 	ip := middleware.ClientIP(r)
-	isAdminEmail := service.IsAllowedEmail(profile.Email, h.Config.AdminEmails)
+	// An email Google has not verified could be anyone's, so it neither names
+	// an admin nor matches the sign-up list. An existing account still signs
+	// in by google_sub, and open sign-up still lets it make one.
+	isAdminEmail := !profile.EmailUnverified && service.IsAllowedEmail(profile.Email, h.Config.AdminEmails)
 	existing, err := db.GetUserByGoogleSub(h.DB, profile.Sub)
 	isNew := errors.Is(err, sql.ErrNoRows)
 	if err != nil && !isNew {
@@ -116,7 +119,7 @@ func (h AuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 	// whatever the switch says (Slice 60 ruling), and suspension is how
 	// someone is kept out.
 	if isNew && !isAdminEmail {
-		allowed, err := h.mayCreateAccount(profile.Email)
+		allowed, err := h.mayCreateAccount(profile.Email, !profile.EmailUnverified)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "check sign-up")
 			return
@@ -228,13 +231,16 @@ func (h AuthHandler) logout(w http.ResponseWriter, r *http.Request) {
 
 // mayCreateAccount answers for a Google account with no account here: open
 // sign-up lets anyone in, closed lets in only the sign-up list.
-func (h AuthHandler) mayCreateAccount(email string) (bool, error) {
+func (h AuthHandler) mayCreateAccount(email string, verified bool) (bool, error) {
 	mode, err := db.GetSignupMode(h.DB)
 	if err != nil {
 		return false, err
 	}
 	if mode == domain.SignupOpen {
 		return true, nil
+	}
+	if !verified {
+		return false, nil
 	}
 	return db.IsOnSignupList(h.DB, email)
 }

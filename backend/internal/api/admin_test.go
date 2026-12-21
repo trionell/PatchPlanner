@@ -198,6 +198,15 @@ func seedAccount(t *testing.T, database *sql.DB, email string) domain.User {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A catalog with something in it: its categories and items reference it
+	// with no ON DELETE action, which is what an empty one never exercises.
+	category, err := db.CreateInventoryCategory(database, inventory.ID, "Mics", "audio", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.CreateInventoryItem(database, inventory.ID, domain.InventoryItemRequest{CategoryID: category.ID, Name: "SM58", QuantityAvailable: 4}); err != nil {
+		t.Fatal(err)
+	}
 	event, err := db.CreateEvent(database, domain.Event{Name: "Secret Gig"}, user.ID, inventory.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -333,5 +342,77 @@ func TestSeedSignupListRunsOnce(t *testing.T) {
 	}
 	if listed, _ := db.IsOnSignupList(database, "a@x.se"); listed {
 		t.Error("a restart undid the admin's removal")
+	}
+}
+
+func TestGateDistrustsUnverifiedEmail(t *testing.T) {
+	base, database, slot := newGateServer(t, []string{"listed@example.com"}, []string{"ops@example.com"})
+	if _, session := signInAs(t, base, slot, service.Profile{Sub: "s1", Email: "ops@example.com", EmailUnverified: true}, ""); session {
+		t.Fatal("an unverified admin email signed up while closed")
+	}
+	if _, session := signInAs(t, base, slot, service.Profile{Sub: "s2", Email: "listed@example.com", EmailUnverified: true}, ""); session {
+		t.Fatal("an unverified listed email signed up")
+	}
+	if err := db.SetSignupMode(database, domain.SignupOpen); err != nil {
+		t.Fatal(err)
+	}
+	if _, session := signInAs(t, base, slot, service.Profile{Sub: "s1", Email: "ops@example.com", EmailUnverified: true}, ""); !session {
+		t.Fatal("open sign-up refused an unverified email")
+	}
+	if user, _ := db.GetUserByGoogleSub(database, "s1"); user.IsAdmin {
+		t.Error("an unverified email was made admin")
+	}
+}
+
+func TestAdminCannotReactivateOrDeleteAnAdmin(t *testing.T) {
+	base, _, me := adminServer(t)
+	id := base + "/admin/users/" + strconv.FormatInt(me.ID, 10)
+	if status, _ := doJSON(t, http.MethodPost, id+"/reactivate", nil); status != http.StatusForbidden {
+		t.Errorf("reactivate admin = %d, want 403", status)
+	}
+	if status, _ := doJSON(t, http.MethodDelete, id, nil); status != http.StatusForbidden {
+		t.Errorf("delete admin = %d, want 403", status)
+	}
+}
+
+func TestAdminReactivateAndSigninFilter(t *testing.T) {
+	base, database, _ := adminServer(t)
+	member := seedAccount(t, database, "member@example.com")
+	id := base + "/admin/users/" + strconv.FormatInt(member.ID, 10)
+	if status, _ := doJSON(t, http.MethodPost, id+"/reactivate", nil); status != http.StatusConflict {
+		t.Errorf("reactivate active = %d, want 409", status)
+	}
+	doJSON(t, http.MethodPost, id+"/suspend", nil)
+	if status, _ := doJSON(t, http.MethodPost, id+"/reactivate", nil); status != http.StatusNoContent {
+		t.Fatalf("reactivate = %d", status)
+	}
+	if again, _ := db.GetUserByID(database, member.ID); again.Status != domain.StatusActive {
+		t.Errorf("status = %q after reactivate", again.Status)
+	}
+	if err := db.InsertAudit(database, db.AuditRecord{ActorEmail: "x@example.com", Kind: domain.AuditSignedIn}); err != nil {
+		t.Fatal(err)
+	}
+	_, body := doJSON(t, http.MethodGet, base+"/admin/audit?kind=signin", nil)
+	entries := decodeJSON[[]domain.AuditEntry](t, body)
+	if len(entries) != 1 || entries[0].Kind != domain.AuditSignedIn {
+		t.Errorf("signin filter = %+v", entries)
+	}
+}
+
+func TestPurgeOldAudit(t *testing.T) {
+	database := openMigratedTestDB(t)
+	if _, err := database.Exec(`INSERT INTO audit_log (at, kind) VALUES ('2020-01-01T00:00:00Z', 'signed_in')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.InsertAudit(database, db.AuditRecord{Kind: domain.AuditSignedIn}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.PurgeOldAudit(database); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	_ = database.QueryRow(`SELECT COUNT(*) FROM audit_log`).Scan(&n)
+	if n != 1 {
+		t.Errorf("rows after purge = %d, want 1", n)
 	}
 }

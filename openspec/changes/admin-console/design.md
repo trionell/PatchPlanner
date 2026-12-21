@@ -67,6 +67,8 @@ the email without losing the row.
 In the callback, after the exchange and before any write:
 
 1. Look the account up by `google_sub`.
+   An email Google does not report as verified (`verified_email`) is treated as
+   neither an admin email nor on the list (review finding, 2026-12-21).
 2. Exists and suspended → log *refused_suspended*, redirect `error=suspended`.
 3. Does not exist → allowed when sign-up is open, the email is in
    `PATCHPLANNER_ADMIN_EMAILS`, or it is on the list. Otherwise log
@@ -117,7 +119,10 @@ One transaction, in this order, because `events.owner_user_id`,
 `inventories.owner_user_id` and `event_memberships.invited_by_user_id` carry no
 `ON DELETE` action:
 
-1. Delete the account's owned events (their children cascade).
+1. Delete the account's owned events (their children cascade). Then delete the
+   owned inventories' items and categories, which reference their inventory with
+   no `ON DELETE` action (review finding: an account with a non-empty catalog
+   could not be deleted).
 2. Set `owner_user_id = NULL` on owned inventories still bound to any event; the
    existing sign-in claim adopts such an inventory for its event's owner. Events
    bind only to their owner's inventory, so this is the legacy case only.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/trionell/patchplanner/internal/domain"
 )
@@ -137,7 +138,9 @@ func MarkAdmin(database *sql.DB, userID int64) error {
 
 // ListAdminUsers returns every account with the counts the console shows,
 // newest sign-up first. Counts only: no event or inventory name leaves here.
-func ListAdminUsers(database *sql.DB) ([]domain.AdminUser, error) {
+// A session counts as open by GetSessionUser's own test, idle limit included.
+func ListAdminUsers(database *sql.DB, idle time.Duration) ([]domain.AdminUser, error) {
+	now := time.Now().UTC()
 	rows, err := database.Query(`
 		SELECT u.id, u.email, u.name, u.created_at, u.last_login_at, u.is_admin, u.status,
 			(SELECT COUNT(*) FROM events e WHERE e.owner_user_id = u.id),
@@ -147,9 +150,9 @@ func ListAdminUsers(database *sql.DB) ([]domain.AdminUser, error) {
 			(SELECT COUNT(DISTINCT m.user_id) FROM events e JOIN event_memberships m ON m.event_id = e.id
 				WHERE e.owner_user_id = u.id),
 			(SELECT COUNT(*) FROM event_memberships m WHERE m.user_id = u.id),
-			(SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+			(SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ? AND s.last_seen_at > ?)
 		FROM users u
-		ORDER BY u.created_at DESC, u.id DESC`)
+		ORDER BY u.created_at DESC, u.id DESC`, now.Format(time.RFC3339), now.Add(-idle).Format(time.RFC3339))
 	if err != nil {
 		return nil, fmt.Errorf("list admin users: %w", err)
 	}
@@ -212,6 +215,14 @@ func DeleteAccount(database *sql.DB, userID int64, email string, audit AuditReco
 		// for that event's owner.
 		{"release bound inventories", `UPDATE inventories SET owner_user_id = NULL
 			WHERE owner_user_id = ? AND EXISTS (SELECT 1 FROM events e WHERE e.inventory_id = inventories.id)`, []any{userID}},
+		// Items and categories reference their inventory with no ON DELETE
+		// action, so they go first; fixture modes and rent factors cascade.
+		// Every event row that pointed at these items belonged to an owned
+		// event, already deleted above.
+		{"delete owned items", `DELETE FROM inventory_items
+			WHERE inventory_id IN (SELECT id FROM inventories WHERE owner_user_id = ?)`, []any{userID}},
+		{"delete owned categories", `DELETE FROM inventory_categories
+			WHERE inventory_id IN (SELECT id FROM inventories WHERE owner_user_id = ?)`, []any{userID}},
 		{"delete owned inventories", `DELETE FROM inventories WHERE owner_user_id = ?`, []any{userID}},
 		{"clear invited_by", `UPDATE event_memberships SET invited_by_user_id = NULL WHERE invited_by_user_id = ?`, []any{userID}},
 		{"remove from sign-up list", `DELETE FROM signup_emails WHERE email = ?`, []any{email}},

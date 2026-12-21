@@ -31,5 +31,5 @@
 
 - [x] 5.1 `design/`: patterns.md §2, §5, §6 and components.md §5 per design.md
 - [x] 5.2 Gates, plus golangci-lint
-- [ ] 5.3 Reviewer pass; fix findings
-- [ ] 5.4 ROADMAP.md: Slice 60 status and outcome
+- [x] 5.3 Reviewer pass; fix findings
+- [x] 5.4 ROADMAP.md: Slice 60 status and outcome

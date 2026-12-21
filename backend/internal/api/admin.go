@@ -9,6 +9,7 @@ import (
 	"net/mail"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/trionell/patchplanner/internal/api/middleware"
@@ -21,6 +22,9 @@ import (
 // content; counts are the most an admin learns about what an account holds.
 type AdminHandler struct {
 	DB *sql.DB
+	// SessionIdle is the auth config's, so "sessions open" counts what would
+	// actually still sign a request in.
+	SessionIdle time.Duration
 }
 
 // auditPageSize caps one read of the log.
@@ -42,7 +46,7 @@ func (h AdminHandler) Register(r chi.Router) {
 }
 
 func (h AdminHandler) listUsers(w http.ResponseWriter, _ *http.Request) {
-	users, err := db.ListAdminUsers(h.DB)
+	users, err := db.ListAdminUsers(h.DB, h.SessionIdle)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

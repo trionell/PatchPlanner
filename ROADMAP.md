@@ -12,7 +12,7 @@ merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56
 | | |
 |---|---|
 | **D7** — Resizing an element leaves the third dimension behind | open |
-| **Slice 60** — Admin role, console and the sign-up switch | planned |
+| **Slice 60** — Admin role, console and the sign-up switch | on `admin-console`, not merged |
 | **Slice 61** — Terms, privacy, account deletion and export | planned |
 | **Slice 62** — Invites by link | planned |
 | **Slice 63** — Operations, and opening sign-up | planned |
@@ -164,7 +164,23 @@ privacy policy URL. **63** is last.
   - Session rotation at sign-in, and an idle timeout beside the 720 h TTL.
   - `govulncheck` and `npm audit` in CI.
   - Close the slice with `/security-review`.
-- **Slice 60 — Admin role, console and the sign-up switch.** Needs a mockup.
+- **Slice 60 — Admin role, console and the sign-up switch** (`openspec/changes/admin-console`).
+  **Built on `admin-console` 2026-12-21; not merged.** Mockup approved by the user
+  2026-12-21, with five answers: no admin acts on any admin, self included, and
+  revoking admin stays a manual DB edit; the list gates **new accounts only**, so an
+  existing account signs in whatever the switch says; refused sign-ins are logged,
+  a stranger's email included; the contact address is a constant in the code; delete
+  is offered only on a suspended account. Migration 064. `PATCHPLANNER_ADMIN_EMAILS`
+  must be set on the server before deploy, or nobody is admin;
+  `PATCHPLANNER_ALLOWED_EMAILS` seeds the list on the first start and is then
+  ignored. One deviation from the mockup: a user suspended mid-session lands on a
+  plain `/login`, not `?error=suspended`, because suspension deletes the session the
+  server would need to say whose it was; the suspended message shows at their next
+  sign-in. The review found that an account owning a non-empty catalog could not be
+  deleted (items and categories have no `ON DELETE`), now fixed and checked by
+  deleting every account on a copy of the real DB; and that an email Google has not
+  verified could have named an admin — such an email now neither names an admin nor
+  matches the list. The original brief follows.
   - `users.is_admin`, seeded from a new `PATCHPLANNER_ADMIN_EMAILS` at sign-in
     and kept in the DB afterwards.
   - `users.status` (active | suspended). Suspending deletes the user's sessions,
