@@ -70,6 +70,8 @@ export interface CurrentUser {
   pictureUrl?: string
   createdAt: string
   lastLoginAt: string
+  /** Only `/auth/me` sets it; `GET /users` always says false. */
+  isAdmin?: boolean
 }
 
 export interface EventMember {
