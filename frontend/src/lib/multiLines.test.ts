@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { gestureAccepts, gestureStatus, gestureStep, IDLE, type GestureEnd, type GestureState } from './cableGesture'
-import { legRole, multiLineWidth, sameSide } from './multiLines'
+import { legRole, multiLineWidth, sameSide, unfedLine } from './multiLines'
 import type { InputCable, OutputCable } from '../types'
 
-// stage-multi-stereo-lines: a multi line carries what its cables carry.
+// stage-multi-stereo-lines: a multi line carries what is cabled into it.
 
 const row = (id: number, from: [string, number, number], to: [string, number, number], shape?: 'stereo' | 'y', pair_id?: number) => ({
   id,
@@ -24,10 +24,11 @@ describe('multiLineWidth', () => {
     ['no cable', [], 'unset'],
     ['a cable on another line', [row(1, ['device', 1, 0], ['stage_multi', 9, 3], 'stereo')], 'unset'],
     ['a plain cable in', [into()], 'mono'],
-    ['a plain cable out', [from()], 'mono'],
+    ['a plain cable out decides nothing', [from()], 'unset'],
     ['a stereo cable in', [into('stereo')], 'stereo'],
-    ['a stereo cable out', [from('stereo')], 'stereo'],
-    ['a Y leaving the line', [from('y')], 'stereo'],
+    ['a stereo cable out decides nothing', [from('stereo')], 'unset'],
+    ['a Y leaving the line decides nothing', [from('y')], 'unset'],
+    ['the cable in decides, whatever leaves', [from('stereo'), into()], 'mono'],
     ['a Y leg landing on the line', [into('y')], 'mono'],
   ] as const)('%s', (_, cables, want) => {
     expect(multiLineWidth([...cables], 9, 2)).toBe(want)
@@ -98,10 +99,9 @@ describe('the gesture on a multi line', () => {
     expect(effects).toMatchObject([{ type: 'group', shape: 'y', legs: [{ to_port: 2 }, { to_port: 3 }] }])
   })
 
-  it('runs an empty line into a receiving stereo jack as a stereo cable', () => {
-    expect(gestureAccepts({ mode: 'pending', from: emptyOut }, phones)).toBe(true)
-    const { effects } = run(emptyOut, phones)
-    expect(effects).toMatchObject([{ type: 'group', shape: 'stereo', legs: [{ from_port: 2, to_port: 0 }, { from_port: 2, to_port: 1 }] }])
+  it('refuses a stereo cable out of a line nothing is cabled into yet', () => {
+    expect(gestureAccepts({ mode: 'pending', from: emptyOut }, phones)).toBe(false)
+    expect(run(emptyOut, phones).effects).toEqual([{ type: 'refuse', message: unfedLine(emptyOut.label) }])
   })
 
   it('sends a stereo line on as a stereo cable or a Y, both from its one port', () => {

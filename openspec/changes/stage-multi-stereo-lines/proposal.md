@@ -10,13 +10,14 @@ belongs where the signal leaves the multi, not at the multi itself.
 ## What Changes
 
 - A stage multi line, either a channel (input graph) or a return (output graph),
-  takes whatever its first cable carries. If a stereo cable from a one-connector stereo
-  jack lands on it, the line carries L+R. If a mono cable lands on it, the line carries
-  mono.
+  takes the width of the source cabled into it. If a stereo cable from a one-connector
+  stereo jack feeds it, the line carries L+R. If a mono cable feeds it, the line carries
+  mono. The cable out of the line never sets the width.
 - **Width is checked end to end.** A line that carries L+R can only feed a stereo jack
-  (a stereo cable) or a Y cable. A line that carries mono keeps today's rules.
-  Whichever end of the line is cabled first sets its width, and the other end has to
-  match.
+  (a stereo cable) or a Y cable. A line that carries mono keeps today's rules. A line
+  with nothing cabled into it sends on as mono until its source is in. (Revised
+  2026-12-21 after the user's field test: the first build let whichever end was cabled
+  first set the width.)
 - **Only a one-connector stereo jack can share a line.** A desk's stereo output or a
   stereo input channel is two physical connectors, so it still uses two lines. A Y that
   lands its legs on two multi lines works as it does now.

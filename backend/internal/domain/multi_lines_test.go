@@ -18,10 +18,11 @@ func TestMultiLineWidth(t *testing.T) {
 		{"a cable on another line", []OutputCable{{ToKind: "stage_multi", ToID: 9, ToPort: 3}}, LineUnset},
 		{"a cable on another multi", []OutputCable{{ToKind: "stage_multi", ToID: 8, ToPort: 2, Shape: "stereo"}}, LineUnset},
 		{"a plain cable in", []OutputCable{into("")}, LineMono},
-		{"a plain cable out", []OutputCable{from("")}, LineMono},
+		{"a plain cable out decides nothing", []OutputCable{from("")}, LineUnset},
 		{"a stereo cable in", []OutputCable{into("stereo")}, LineStereo},
-		{"a stereo cable out", []OutputCable{from("stereo")}, LineStereo},
-		{"a Y leaving the line", []OutputCable{from("y")}, LineStereo},
+		{"a stereo cable out decides nothing", []OutputCable{from("stereo")}, LineUnset},
+		{"a Y leaving the line decides nothing", []OutputCable{from("y")}, LineUnset},
+		{"the cable in decides, whatever leaves", []OutputCable{from("stereo"), into("")}, LineMono},
 		{"a Y leg landing on the line", []OutputCable{into("y")}, LineMono},
 	}
 	for _, c := range cases {

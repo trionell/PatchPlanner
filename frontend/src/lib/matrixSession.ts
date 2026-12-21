@@ -140,8 +140,6 @@ function pressOne(patch: Patch, table: MatrixTable, session: Session, from: stri
   const end = f.shape !== 'mono' ? 'from' : 'to'
   const stereo = end === 'from' ? f : t
   const mono = end === 'from' ? t : f
-  /* An empty multi line into a receiving stereo jack carries both sides (stage-multi-stereo-lines). */
-  if (mono.line && stereo.shape === 'jack' && end === 'to') return patchAs(patch, table, quiet, [[{ from, to, shape: 'stereo' }]])
   const left = stereo.role === 'R' ? mateOf(patch, stereo) : stereo
   const right = stereo.shape === 'pair' ? mateOf(patch, left) : stereo
   const leg = (side: Line, role: 'L' | 'R', other: string): NewPoint => (end === 'from' ? { from: side.id, to: other, shape: 'y', role } : { from: other, to: side.id, shape: 'y', role })

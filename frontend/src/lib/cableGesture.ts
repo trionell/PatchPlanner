@@ -1,3 +1,5 @@
+import { unfedLine } from './multiLines'
+
 /**
  * The cable click machine both flow canvases share (device-jacks D7). Pure: a
  * state and an event in, the next state and at most one thing to post out.
@@ -16,12 +18,12 @@
  * except a stereo jack on the receiving side, which a mono output never feeds:
  * the split runs from the stereo end outward, so mono into it needs a device.
  *
- * A stage multi line is a jack of whatever first lands on it
+ * A stage multi line takes its width from the source cabled into it
  * (stage-multi-stereo-lines). One carrying L+R is a stereo jack whose two
- * ports are the same port. One with nothing on it yet is a mono end marked
+ * ports are the same port. One with nothing cabled in yet is a mono end marked
  * `line`: a stereo jack's click onto it lands a Y's L leg as ever, and a
- * second click on the same line instead runs both sides on it as one stereo
- * cable; a receiving stereo jack takes a stereo cable from it directly.
+ * second click on the same line instead runs both sides into it as one stereo
+ * cable. Out of it, it is mono until its source is in.
  */
 
 export interface GestureEnd {
@@ -33,7 +35,7 @@ export interface GestureEnd {
   shape: 'mono' | 'jack' | 'pair'
   /** How the end reads in a refusal or the status line: "Drum phones In", "HP amp In 3". */
   label: string
-  /** A stage multi line with nothing on it yet, which may carry either width. */
+  /** A stage multi line with nothing cabled into it yet: its source may be either width. */
   line?: boolean
 }
 
@@ -129,9 +131,9 @@ export function gestureStep(state: GestureState, event: GestureEvent): { state: 
     // Stereo meets mono: the only way is a Y, and this click is its L leg.
     const stereo = isStereo(from) ? from : end
     const left = isStereo(from) ? end : from
-    // An empty multi line feeding a receiving stereo jack carries both sides.
+    // An empty multi line sends on as mono until its source is cabled in.
     if (stereo.shape === 'jack' && stereo.direction === 'in' && left.line) {
-      return { state: IDLE, effect: { type: 'group', shape: 'stereo', legs: oneLine(stereo, left) } }
+      return { state: IDLE, effect: { type: 'refuse', message: unfedLine(left.label) } }
     }
     if (stereo.shape === 'jack' && stereo.direction === 'in') {
       return {
@@ -193,7 +195,7 @@ export function gestureAccepts(state: GestureState, end: GestureEnd): boolean {
     if (end.direction === from.direction) return true
     if (from.shape === 'pair' && end.shape === 'pair') return false
     // A mono output never lands on a receiving stereo jack, from either click order.
-    const monoIntoJack = (a: GestureEnd, b: GestureEnd) => a.shape === 'mono' && !a.line && b.shape === 'jack' && b.direction === 'in'
+    const monoIntoJack = (a: GestureEnd, b: GestureEnd) => a.shape === 'mono' && b.shape === 'jack' && b.direction === 'in'
     return !monoIntoJack(from, end) && !monoIntoJack(end, from)
   }
   const again = sameEnd(end, state.left) && !!state.left.line && state.stereo.shape === 'jack'

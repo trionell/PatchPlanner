@@ -37,6 +37,9 @@ type cableEndInfo struct {
 	group string // identifies the jack or pair, so L and R can be matched
 	label string // for refusal sentences: "Gtr phones In", "Click"
 	line  bool   // a stage multi line, whose width is its cables'
+	// refused is the stage multi line rule's own refusal, which outranks
+	// the shape checks: the line cannot take this cable at all.
+	refused string
 }
 
 func monoEnd(label string) cableEndInfo { return cableEndInfo{class: endMono, label: label} }
@@ -172,6 +175,10 @@ func (h AudioPatchHandler) inputEnd(kind string, id int64, port int, out bool) (
 // stereo jack or a channel pair, or "" when the cable is mono to mono.
 func singleCableRefusal(from, to cableEndInfo) string {
 	switch {
+	case from.refused != "":
+		return from.refused
+	case to.refused != "":
+		return to.refused
 	case from.class == endMono && to.class == endJack && to.line:
 		return fmt.Sprintf("%s is mono and %s carries L+R. A line carrying L+R takes a stereo cable from a stereo jack.", from.label, to.label)
 	case from.class == endJack && from.line && to.class == endMono:
@@ -190,6 +197,11 @@ func singleCableRefusal(from, to cableEndInfo) string {
 // their ends. legs[0] is L and legs[1], when present, R. Returns "" when
 // the shape fits.
 func groupRefusal(shape string, from, to []cableEndInfo) string {
+	for i := range from {
+		if msg := from[i].refused + to[i].refused; msg != "" {
+			return msg
+		}
+	}
 	n := len(from)
 	switch shape {
 	case shapeStereo:
