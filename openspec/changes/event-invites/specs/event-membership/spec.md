@@ -1,0 +1,110 @@
+## Purpose
+
+Who is on an event and how that changes without a link: adding people you already
+work with, leaving an event, and handing an event to another member.
+
+## ADDED Requirements
+
+### Requirement: The people list holds only people you already work with
+
+`GET /users` SHALL return only accounts that share at least one event with the
+caller — an event either of them owns or is a member of, in any role — and SHALL
+NOT return the caller. It SHALL return name, email and picture only. Nobody else's
+name or email SHALL reach the page.
+
+#### Scenario: A stranger
+
+- **WHEN** account A shares no event with account B and requests `GET /users`
+- **THEN** B is not in the response
+
+#### Scenario: Shared as a viewer
+
+- **WHEN** B is a viewer on an event A owns
+- **THEN** each appears in the other's `GET /users`
+
+### Requirement: The drawer adds a co-member at once
+
+In "Who has access", owner and contributors SHALL see **+ Add** in the *People*
+heading and **+ Link** in the *Invite links* heading. Each SHALL open its form at
+the head of its list, and only one form SHALL be open at a time. The *Add* form
+SHALL offer a person (from `GET /users`, minus current members) and a role, and
+**Add** SHALL make them a member at once. When nobody is left to offer, it SHALL
+read "Everyone you share another event with is already on this one. To bring in
+someone new, make a link." with **Make a link**, which opens the link form.
+
+A viewer SHALL see neither control.
+
+#### Scenario: Nobody left
+
+- **WHEN** every co-member is already on the event and a contributor presses **+
+  Add**
+- **THEN** the form says so and **Make a link** opens the link form
+
+### Requirement: A member can leave
+
+A contributor or viewer SHALL see **Leave this event…** at the foot of the
+drawer, and the owner SHALL NOT. It SHALL ask, in the application's confirm:
+title "Leave this event", body "You lose access to <event> at once. Nothing you
+changed in it is undone. To come back, you need a new link from someone who is
+still on it.", act **Leave event** in the destructive style. On confirm the
+membership SHALL end, the drawer SHALL close and the app SHALL go to Events. The
+server SHALL let a viewer leave, and SHALL refuse the owner with 400.
+
+#### Scenario: A viewer leaves
+
+- **WHEN** a viewer confirms **Leave event**
+- **THEN** they land on Events, the event is not listed, and opening its address
+  answers not found
+
+#### Scenario: The owner tries
+
+- **WHEN** the owner sends the leave request
+- **THEN** the server answers 400 and the owner stays owner
+
+### Requirement: The owner hands the event to a member
+
+The owner SHALL see a third choice, **Owner…**, in each other member's role list.
+Choosing it SHALL open a dialog, title "Hand the event to <name>", primary **Make
+<first name> the owner** (amber, not destructive), which says:
+
+- <name> becomes the owner of <event>; you stay on it as a contributor;
+- only the owner can hand the event on, so only <first name> can give it back;
+- if <first name> deletes their account, the event is deleted with it;
+- <first name> gets their own copy of your catalog, <catalog name>, and the event
+  moves onto it; you keep yours; from then on the two are separate: an edit to one
+  does not reach the other.
+
+Cancel SHALL put the role list back. On confirm, in one transaction:
+
+- the member SHALL become the owner and the old owner a contributor;
+- when the event uses a catalog, a copy of it — its categories, items, fixture
+  modes, rate card and pricing terms, with the same name — SHALL be made, owned by
+  the new owner, and every reference the event holds to the old catalog's items
+  SHALL point at the copy's matching item; the old catalog SHALL be unchanged;
+- the new owner's limits on owned events and owned inventories SHALL apply, and a
+  refusal SHALL show inline in the dialog and change nothing.
+
+Only the owner SHALL be able to transfer, and only to a current member.
+
+#### Scenario: Handover
+
+- **WHEN** the owner makes contributor Jonas the owner of an event on catalog
+  "Maja's gear"
+- **THEN** Jonas is owner, the old owner is a contributor, the event uses a new
+  "Maja's gear" owned by Jonas, and its rental lines, devices and patch rows name
+  that copy's items
+
+#### Scenario: The old owner deletes their account
+
+- **WHEN** after a handover the old owner deletes their account
+- **THEN** the event, its catalog and every row that names a catalog item remain
+
+#### Scenario: At the limit
+
+- **WHEN** the new owner already owns 25 inventories
+- **THEN** the dialog shows the server's refusal and nothing changes
+
+#### Scenario: A contributor tries
+
+- **WHEN** a contributor sends a transfer request
+- **THEN** the server answers 403
