@@ -2,17 +2,16 @@
 
 ## What remains
 
-**Slices 0–43 and 46–58 are delivered.** This file is a per-slice record written
-after delivery; everything below this section is history. One defect is open: D7.
+**Slices 0–43 and 46–59 are delivered.** This file is a per-slice record written
+after delivery; everything below this section is history. Two defects are open: D7 and D11.
 Slice 46 — the stage plot icon set redrawn by hand — is on
 `redraw-stage-plot-icons` and awaiting the user's decision to merge. Slice 53 —
 device jacks — merged 2026-12-16, and Slice 54 — duplicate in the Rig drawer —
-merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21.
+merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21.
 
 | | |
 |---|---|
 | **D7** — Resizing an element leaves the third dimension behind | open |
-| **Slice 59** — Security hardening | delivered on `security-hardening`, awaiting merge |
 | **Slice 60** — Admin role, console and the sign-up switch | planned |
 | **Slice 61** — Terms, privacy, account deletion and export | planned |
 | **Slice 62** — Invites by link | planned |
@@ -102,9 +101,9 @@ Order: **59** has no dependencies. **60** comes before 62 and 63. **61** comes
 before 63, because Google will not move the OAuth client to Production without a
 privacy policy URL. **63** is last.
 
-- **Slice 59 — Security hardening** (`openspec/changes/security-hardening`).
-  **Delivered on `security-hardening` 2026-12-21, awaiting the user's call to
-  merge; not archived.**
+- **Slice 59 — Security hardening** (`openspec/changes/archive/2026-12-21-security-hardening`).
+  **Merged to main 2026-12-21; archived the same day, its specs synced into
+  `request-protection`, `account-limits` and `session-lifetime`.**
 
   **What it delivered:**
   - Every response carries CSP, nosniff, Referrer-Policy, X-Frame-Options and,
