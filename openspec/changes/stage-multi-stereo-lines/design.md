@@ -1,0 +1,172 @@
+## Context
+
+Each cable is a row in `input_cables` or `output_cables`. One row carries one signal. A
+stereo cable or a Y cable is two rows, tied together by `pair_id` (the id of the
+group's first row, which is the L leg) and `shape` (`stereo` or `y`). Migration 059
+and `api/cable_shapes.go` define this. A `stage_multi` end resolves to `monoEnd`
+today. Several things assume a single row on each port:
+
+- the table constraint `UNIQUE(to_kind,to_id,to_port)` on both tables (025, rebuilt
+  in 027 and 029);
+- the partial from-port indexes `ux_output_cables_from_port` (027) and
+  `ux_input_cables_from_port` (060);
+- the API's `check*CableAmong` occupancy loops;
+- several frontend walks that take the first match with `.find()`, mainly
+  `inputSignalFlow.ts` `walkBackwardFromPort` and `outputGraph.ts`
+  `derivedOutputPortColor`.
+
+## Goals / Non-Goals
+
+**Goals:**
+- A one-connector stereo jack's stereo cable lands both of its rows on one multi line.
+  That line then feeds a stereo jack through a stereo cable, or two mono jacks through
+  a Y.
+- The line's width is inferred from its cables, and the stereo and mono rules apply
+  to it as they apply to a jack.
+- Tracing, colour, counts, the Sheet, the Matrix and the PDF follow L to L and R to R
+  through the line.
+
+**Non-Goals:**
+- Stageboxes and devices. They are active hardware and keep their declared jack
+  widths.
+- Width on a desk-side routing slot.
+- Desk show-file export. It does not trace through multis today.
+
+## Decisions
+
+### D1: Two rows on one port, not one row for both sides
+
+Both rows of a stereo group keep their own `pair_id` and `shape`, and both point at
+the same multi port. This keeps every downstream consumer working on "one row is one
+signal", and the L and R roles survive the trip through the multi.
+
+The alternative was one row with a stereo flag on the multi line. It would leave the
+R port of the jack unpatched on every surface, and it would need a second notion of
+width beside the jack profiles.
+
+### D2: Migration 062 rebuilds both cable tables
+
+Dropping the table-level `UNIQUE(to_kind,to_id,to_port)` requires a table rebuild.
+The rebuild follows the copy, drop and rename pattern from 027 and 029, and it keeps
+every column, index and foreign key. The constraint comes back as a partial unique
+index, `WHERE to_kind != 'stage_multi'`. The from-port partial indexes gain
+`stage_multi` in their excluded kinds. The down migration restores the old shape. It
+first deletes the R rows of any group that shares a multi port, because the old
+constraint cannot hold them; the Y "R not landed" state already allows this.
+
+### D3: Width is inferred in one shared rule
+
+The backend and the frontend each have a function that infers the width of
+`(graph, multi id, port)` from the rows on it:
+
+| Rows on the line, either end | Line width |
+|---|---|
+| Any row with `shape = 'stereo'` | stereo |
+| A `y` row whose **from** end is this line (the line is the Y's stereo end) | stereo |
+| Any other row, including a Y leg landing on the line | mono |
+| No rows | unset |
+
+A receiving Y, with two mono legs merging into one stereo end, is only allowed into a
+channel pair today, so a Y row that ends on a multi is always a mono leg.
+
+When checking a request, the rows that the request removes or replaces are left out
+first. A `cable_batch` checks against its final state.
+
+### D4: A multi end resolves by width
+
+`inputEnd` and `outputEnd` get a `stage_multi` case. It is resolved per leg, with the
+leg's index in the request:
+
+- **Unset or stereo, and every leg of the request on that end is on this same port**:
+  `endJack`. The group is `stage_multi:<id>:<port>`, and the role is L for leg 0 and R
+  for leg 1. With this, `groupRefusal`'s "one jack at each end, L to L" holds
+  unchanged.
+- **Stereo, with a single plain cable**: `endJack`, role L. The existing
+  `singleCableRefusal` then says "use a Y cable".
+- **Otherwise**: `monoEnd`, labelled `<multi> Ret N` or `<multi> In N`. A mono line
+  meeting a stereo cable is refused by the existing mono-to-jack sentences.
+
+Each end carries a `line` marker. A stereo group whose two ends are a line and an
+`endPair` is refused with: "<desk output> is two connectors, so it takes two lines.
+Use a Y cable onto two lines." A two-jack source is already `monoEnd` per port, so its
+stereo cable is refused today.
+
+A Y's R leg landed later through `landInputCableLeg` or `landOutputCableLeg` resolves
+the multi end with role R. It shares the port with the L leg when the multi is the
+Y's stereo end.
+
+### D5: Occupancy is "one cable per side", with groups as one cable
+
+`check*CableAmong` lets a row onto a `stage_multi` port that is already in use only
+when the existing row belongs to the same group. That means the same `pair_id`, or,
+inside a request, a leg of the same request. Every other kind keeps today's check, and
+the new partial index still enforces it in the database.
+
+### D6: Tracing picks the leg by role
+
+The L row is the row whose `id == pair_id`, or a row with no group. Passing through a
+multi line, the walk leaves on the outgoing row with the same role as the row it
+arrived on. When only one row leaves, it takes that row, because a plain cable out of
+a mono line has no role to match.
+
+Every walk that does a `.find()` on a port is replaced with this rule:
+
+- in the frontend: `inputSignalFlow` (backward), `signalFlow` (forward),
+  `outputGraph.derivedOutputPortColor`, `matrix.ts` feeds, and the patch Sheet
+  chains;
+- in the backend: `audio_pdf_sections.go` `inputSourcesByChannel` and
+  `outputDestinations`.
+
+Counts that already work on sets of ports stay as they are, so a stereo line counts
+as one used line. That covers `multiPairsUsed`, `patchCapacity.usedPorts` and the
+node footers.
+
+### D7: The gesture treats a stereo multi port as a stereo jack
+
+`cableGesture` builds a `GestureEnd` for a multi port:
+
+- a stereo line becomes `shape:'jack'` with `ports:[p,p]`;
+- a mono line becomes `shape:'mono'`;
+- an unset line becomes `shape:'mono'` with `canCarryStereo: true`, so a stereo jack
+  can land on it as a stereo cable, and a mono jack lands as a plain cable.
+
+`sameEnd` also compares the node and the side, because both ports are now the same
+number. The canvas "taken" checks count a group as one cable (D5).
+
+### D8: The canvas draws a stereo line as a jack
+
+When a line carries stereo:
+
+- the multi's `PortRow` gets the stereo ring;
+- `mate` is the port itself, so both rows end on the one dot and a stereo cable draws
+  as one curve;
+- a Y from the line draws its fork from that dot.
+
+`cableGeometry` and `cableEnds.jackPortsOf` accept a jack whose ports are equal. The
+Matrix gives a stereo line `ports:[p,p]`, so `readPatch` reads the two rows as one
+stereo point.
+
+### D9: design/patterns.md gets one sentence
+
+The new sentence goes after "Stereo meets stereo":
+
+> A stage multi line is a jack of whatever first lands on it. A one-connector stereo
+> jack's stereo cable rides one line as L+R, and the line wears the ring. Its far end
+> follows the stereo rules. A desk's stereo output is two connectors and takes two
+> lines.
+
+The user waived the mockup on 2026-12-20. No value in `tokens.md` or `components.md`
+changes.
+
+## Risks / Trade-offs
+
+- **[The table rebuild on live data]** → It copies every column by name and keeps
+  every index. A migration test seeds rows, runs 062 up and down, and checks the rows
+  and the constraints.
+- **[A missed `.find()` reads the L row for R]** → The tests trace an amp-to-IEM chain
+  through `Ret 3` in each consumer: the Sheet, the Matrix, the inspector, the PDF and
+  colour. A walk that picks L for R produces a visibly wrong R path.
+- **[L and R arrive from different channels]** → The colour falls back to neutral,
+  which is the existing `agreedColor` behaviour.
+- **[Width depends on the order of edits]** → This is intended. If the near end is
+  removed, the far end's cable still holds the width, so nothing is stranded.
