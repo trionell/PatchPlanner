@@ -497,6 +497,8 @@ holds what each act means, so the desk, the phone (§7i) and both tabs cannot di
 | An action that changes more than was acted on | It asks first, and otherwise it does not. One question holds everything the action does besides what was asked for, under up to four words: **Removed** red, **Moved**, **Changed** and **Rental order** amber. Three entries each, then a count that opens the rest. The button says the act with its numbers (*Move 39, remove 1*), and *Back* returns to where the question came from. Never two questions in a row. The Matrix is the instance (§4d). |
 | A loss, stated before an action | Lines led by a word, in a note box that takes the alert tint of its **worst** line (A3, B1): **Left out** red — what the target cannot hold; **Changed** amber — what it does differently; **Moved** amber — a row whose number changes, counted, with the full list folded below; **Fits again**, untinted — rows a previous change left out that now fit. A box with only *Fits again* lines is untinted. One quiet sentence after them says what is kept. Never a toast and never blocking: the primary names what happens and is never disabled for a loss. A preview with no line is not shown — the change is applied at once. The desk model switch and placing deskless rows are the instances; the console export (Slice 49) is the next. |
 | Read-only | Controls absent (P7). A banner states the role once — `ReadOnlyBanner` — rather than each control explaining itself. |
+| A note at sign-in | An act the person **chose** and that signed them out — declining the terms, deleting their account — lands on `/login` with a note in the **neutral** box: `rounded-[5px] border border-zinc-800 bg-zinc-950/60 px-4 py-3 text-sm text-zinc-300`, above the sign-in button. Not the red refusal box below: nothing went wrong. It says what happened and what was kept — *Your account is deleted, with 14 events and 2 inventories. You are signed out.* (Slice 61) |
+| The accept step | A **state of the whole app** between sign-in and the first page, not a route: while an account has not accepted the terms and privacy versions in force, `RootGate` renders it on whatever address was asked for, and the API refuses everything it does not need. A `Card` at `max-w-md`, centred on Login's ground under Login's brand mark. It names the signed-in email, lists both documents (`DocRow`: name, version, a *Read* link), and answers **Decline and sign out** (ghost) · **Accept and continue** (primary), with no checkbox. After a change it says which version was accepted and when, marks the changed document with an amber `changed` badge, shows that version's change note in a gaps-tinted note box with *This is a summary. The full text is what you accept.*, and keeps **Download my data** and **Delete account…** open beneath it. On a phone the answers stack full width, primary on top (Slice 61). |
 | A refusal at sign-in | The error box above the sign-in button **names the refused account** — *Sign-up is closed, and **x@example.com** is not on the list* — because the commonest cause is the wrong Google account, and a message without the email cannot say so. The button then reads *Sign in with another Google account* and asks Google for its chooser (Slice 60). |
 
 ## 6 · App chrome
@@ -513,6 +515,8 @@ Chrome recedes (P8). Built in Wave 1; the values below are what the code does.
 | nav item | `flex items-center gap-3 border-l-2 px-3 py-2 text-sm` |
 | nav item, active | `border-amber-500 bg-zinc-850 text-amber-400` |
 | Admin | a fifth item, last, `Shield` icon, the same values; rendered only for an admin, with no rule above it (Slice 60) |
+| frame layout | `flex flex-col`, so the foot can take `mt-auto` |
+| foot | the two legal texts, *Terms of Service* · *Privacy Policy*, `mt-auto flex flex-wrap gap-x-4 gap-y-1 px-3 text-xs`, links `text-zinc-500 hover:text-zinc-300`. Chrome, so it recedes (P8): no icons, no rule. There is no app footer — one under a work surface is where a sheet's last rows would hide (Slice 61) |
 
 The sidebar is the **same ground as the content**, separated by its rule rather than
 by being lighter. It used to be `bg-zinc-900`, which made the navigation the
@@ -528,6 +532,7 @@ primary action" rather than "the page you are on".
 |---|---|
 | frame | `sticky top-0 z-20 flex h-14 items-center border-b border-zinc-800 bg-zinc-950/95 backdrop-blur px-8` |
 | title | `text-base font-semibold text-zinc-100` |
+| account | the avatar and name are **one link to `/account`**: `flex items-center gap-3 rounded-md py-1 pl-1 pr-2.5 text-sm text-zinc-300`, the sidebar's `hover:bg-zinc-850 hover:text-zinc-100`, and that hover held (`bg-zinc-850 text-zinc-100`) while on the page. Your account is where your name already is; it is not a sidebar item, because the sidebar's items are the places you plan in (Slice 61) |
 | phone | the same `h-14`, at `px-4`, title `text-sm font-semibold` — §7a |
 
 The mockup's own bar title is 13 px at an 11 px base — `text-base` is that carried
@@ -591,6 +596,11 @@ ground as the content**, marked by its rule, and the active item is
 equivalent, so the colour carries it alone; this is the one place the accent marks
 position rather than action, and it is legible only because the bar holds four
 slots and nothing else on the phone is amber except a primary button.
+
+**More's first row is Account** (Slice 61), a 52 px row with `UserRound`, because it
+is about you rather than a place you plan in; the header's `h-7` avatar is a 28 px
+target and is not the way in. The sheet **ends with the two legal texts**, as
+`text-xs text-zinc-500` links at `min-h-11`, under its rows.
 
 **`More` is an overflow, not a menu.** Three of the four slots are destinations
 because three labelled 44 px targets fit across 375 px; the fourth takes the rest —
@@ -1164,3 +1174,26 @@ floor. That registration is the reason a fixed scale is worth its white space.
 
 P7 is §8a's rule for a graph, restated for a plan: **divide rather than shrink**,
 and never cut through the thing being drawn.
+
+## 9 · The reading page
+
+A long text a person reads once, outside the app shell (Slice 61). `/terms` and
+`/privacy` are its instances, in `pages/Legal.tsx`. One layout for a signed-in and a
+signed-out reader, because Google's reviewer opens the privacy URL signed out and a
+text inside the shell for one reader and outside it for the other would be two
+layouts for one text.
+
+| Part | Value |
+|---|---|
+| ground | Login's: `bg-zinc-950`, no sidebar and no bottom bar at any width |
+| bar | the header's values (§6): `sticky top-0 h-14 border-b border-zinc-800 bg-zinc-950/95 backdrop-blur px-8`; the brand mark and name at the left, `ui/Tabs` between the sibling texts from 900 px, the way back at the right |
+| the way back | signed out, **Sign in** (`outline`, `sm`); signed in, **Back to PatchPlanner** (`ghost`, `sm`, `ArrowLeft`) — to the page you came from, or the dashboard when you arrived by a link |
+| column | `minmax(0, 65ch)`, centred; at 14 px Inter about 490 px, some 75 characters a line |
+| text | the reading line, `text-sm leading-6 text-zinc-300` ([tokens.md](tokens.md) §4); `strong` in `zinc-100`; links are the running-text link ([tokens.md](tokens.md) §2) |
+| title · version | `text-2xl font-semibold`, then *Version N, effective D Mon YYYY* at `text-sm text-zinc-400`, read from the file's own version line |
+| headings | `text-base font-semibold text-zinc-100`, `mt-8 mb-2` |
+| tables | `SheetTable`'s header at the navigation tier: micro-label on the inset ground at `px-3 py-2`, cells `p-3` on the row rule. On a phone **each row stacks**: the first cell is its title, each other cell sits under its column's micro-label |
+| contents | from 900 px, a `188px` rail beside the column, `sticky`, entries `text-xs` with the sidebar's 2 px left edge — `border-zinc-100 text-zinc-100` on the current section, **not amber** (P4), `border-zinc-800 text-zinc-400` otherwise. Below 900 px the rail goes and the tabs head the text |
+| end | a rule, then *Next:* the other text, and the contact address |
+| phone | the bar is a 44 px back arrow and the text's title; the type does not change ([tokens.md](tokens.md) §7 re-decides geometry, never type) |
+

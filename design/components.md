@@ -509,6 +509,13 @@ Cancel is present here and absent from `ui/Sheet`'s footer
 close target abandons an edit you can re-open, while here the two buttons *are*
 the question, and a question with one answer is not one.
 
+**A confirm whose consequence is a list pins its answers** (Slice 61): `pinned`
+moves Cancel and the act into `Dialog`'s footer, so the body scrolls inside the
+dialog's `85svh` and the answers stay on screen however long the list. On a phone
+they stack full width, the act on top, nearest the list it answers. The body is then
+the caller's own blocks rather than one sentence. Deleting your own account is the
+first caller: it names every shared event and every person in it.
+
 Three callers — the two flow inspectors, converted together (ROADMAP D2), and
 removing someone's access to an event (Slice 38), which had no confirm at all and
 fired on one tap of a bare icon. The remaining `window.confirm` call sites are

@@ -49,6 +49,7 @@ translucency, not by a palette of six greys.
 | **Muted** | `text-zinc-500` | Micro-labels, placeholders, counts, notes columns, the chain's tail. |
 | **Faint** | `text-zinc-600` | Lane labels, hidden-row counts, an em-dash standing in for no value. |
 | **Arrow / separator** | `text-zinc-600` | The `→` between chain hops — quieter than the hops it separates. |
+| **Link in running text** | `text-zinc-100 underline decoration-zinc-600 underline-offset-[3px]`, `hover:decoration-zinc-300` | A link inside prose: the legal texts, the account page, the accept step (Slice 61). The surrounding ink raised to primary and underlined. **Never amber**: amber is focus and action (P4), and in a text a reader is reading it reads as emphasis. `TEXT_LINK` in `legal/LegalText.tsx`. |
 
 ## 3 · Density tiers
 
@@ -132,6 +133,14 @@ tool look like a terminal emulator.
 | Lane label | `font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-600` | `LANE_LABEL` |
 | Numeric cell | `font-mono tabular-nums text-zinc-400` | `NumCell` in `ui/SheetTable.tsx` |
 | Chain line | `font-mono text-[11px] text-zinc-300` | `ChainCell` |
+| Reading line | `text-sm leading-6` (14 px on 24 px) | the reading page only ([patterns.md](patterns.md) §9) |
+
+**The reading line is the one line height that changes, and only on the reading
+page** (Slice 61). 14 px is the navigation tier's base, so a legal text is the same
+size as everything else a person reads here; `text-sm`'s own 20 px line is right for
+a label and tight for eight hundred words. Headings on that page are
+`text-base font-semibold`, one step above the text, and the title is Login's
+`text-2xl`. Nowhere else changes its line.
 
 ## 5 · Accent and semantics
 
