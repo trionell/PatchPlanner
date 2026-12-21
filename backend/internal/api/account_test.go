@@ -5,13 +5,17 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+	"github.com/trionell/patchplanner/internal/api/middleware"
 	"github.com/trionell/patchplanner/internal/db"
 	"github.com/trionell/patchplanner/internal/domain"
 )
@@ -312,5 +316,81 @@ func TestAdminCannotDeleteThemselves(t *testing.T) {
 	_, body := doJSON(t, http.MethodGet, server.URL+"/account", nil)
 	if !strings.Contains(string(body), `"canDelete":false`) {
 		t.Fatalf("admin summary = %s", body)
+	}
+}
+
+// A failed export must answer as a failure, not as a download: the confirm
+// offers "Download your data first" right before an irreversible delete.
+func TestFailedExportIsNotADownload(t *testing.T) {
+	database := openMigratedTestDB(t)
+	token := seedSession(t, database)
+	// Fails after writing part of a ZIP, as a database error halfway would.
+	failing := func(_ *sql.DB, _ int64, _ time.Time, w io.Writer) error {
+		_, _ = w.Write(bytes.Repeat([]byte("PK"), 4096))
+		return errors.New("database is locked")
+	}
+	r := chi.NewRouter()
+	r.Use(middleware.RequireAuth(database, time.Hour))
+	AccountHandler{DB: database, WriteExport: failing}.Register(r)
+	server := httptest.NewServer(r)
+	t.Cleanup(server.Close)
+
+	req, _ := http.NewRequest(http.MethodGet, server.URL+"/account/export", nil)
+	req.AddCookie(&http.Cookie{Name: middleware.SessionCookieName, Value: token})
+	response, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	body, _ := io.ReadAll(response.Body)
+	if response.StatusCode != http.StatusInternalServerError || response.Header.Get("Content-Type") == "application/zip" {
+		t.Fatalf("failed export = %d %s %.60q", response.StatusCode, response.Header.Get("Content-Type"), body)
+	}
+}
+
+func TestDeclineKeepsEveryAccountThatHoldsSomething(t *testing.T) {
+	cases := map[string]func(t *testing.T, database *sql.DB, id int64){
+		"an admin": func(t *testing.T, database *sql.DB, id int64) {
+			if err := db.MarkAdmin(database, id); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"one that accepted before": func(t *testing.T, database *sql.DB, id int64) {
+			if err := db.AcceptTerms(database, id, 0, 0); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"a member of someone else's event": func(t *testing.T, database *sql.DB, id int64) {
+			other, err := db.UpsertUserByGoogleSub(database, "other-sub", "other@example.com", "Olga Other", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, err := database.Exec(`INSERT INTO events (name, owner_user_id) VALUES ('Theirs', ?)`, other.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			eventID, _ := r.LastInsertId()
+			if _, err := database.Exec(`INSERT INTO event_memberships (event_id, user_id, role) VALUES (?, ?, 'viewer')`, eventID, id); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	for name, setup := range cases {
+		t.Run(name, func(t *testing.T) {
+			url, database := gatedServer(t, 1)
+			id := testUserID(t, database)
+			// Empty, apart from what the case adds.
+			if _, err := database.Exec(`DELETE FROM inventories WHERE owner_user_id = ?`, id); err != nil {
+				t.Fatal(err)
+			}
+			setup(t, database, id)
+			status, body := doJSON(t, http.MethodPost, url+"/account/decline", nil)
+			if status != http.StatusOK || !strings.Contains(string(body), `"deleted":false`) {
+				t.Fatalf("decline = %d %s, want kept", status, body)
+			}
+			if _, err := db.GetUserByID(database, id); err != nil {
+				t.Fatalf("the account was deleted: %v", err)
+			}
+		})
 	}
 }

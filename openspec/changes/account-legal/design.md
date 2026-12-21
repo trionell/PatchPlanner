@@ -98,8 +98,11 @@ Event file: `{exportedAt, event, members: [{name, email, role}], tables: {name:
 `[]byte` becomes a string. `account.json`: profile (with the user's defaults),
 acceptances, memberships (event name, owner name and email, role) and the
 reference template. `sign-ins.json`: audit rows with the account as actor and kind
-signed in or signed up. The ZIP is written straight to the response with
-`archive/zip`; `Content-Disposition` names `patchplanner-export-<date>.zip`.
+signed in or signed up. The ZIP is built in memory with `archive/zip` and sent
+only once complete; `Content-Disposition` names `patchplanner-export-<date>.zip`.
+The first version streamed it, and the review found that a failure halfway reached
+the browser as a successful download, right before an irreversible delete. The
+largest real account exports 180 KB.
 
 `owned_items` has no owner column, so it is not the account's and is not exported.
 
@@ -148,8 +151,8 @@ Account page. These are edits to the user's text, and the report names them.
 
 - The gate costs one query per authenticated request. Indexed on `user_id`; the
   session lookup already costs one.
-- An export of a large account is built in one request. Streaming keeps memory flat;
-  the export limit caps how often.
+- An export is held in memory until it is complete. At 180 KB for the largest real
+  account that is nothing; the export limit caps how often.
 - The generic walk exports every column, including ids and internal flags. That is
   the honest copy the policy promises, and the README says it is not importable.
 - A pre-slice account with nothing in it that declines is deleted. It holds

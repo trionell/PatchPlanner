@@ -33,7 +33,12 @@ export function AccountPage() {
       {/* On a phone the page scrolls inside the shell's body, which has no panel to do it. */}
       <div className={isMobile ? '-mx-4 -my-4 min-h-0 flex-1 overflow-y-auto px-4 py-4' : undefined}>{body}</div>
       {deleting && query.data && (
-        <DeleteAccountDialog summary={query.data} onCancel={() => setDeleting(false)} onDownload={download.start} />
+        <DeleteAccountDialog
+          summary={query.data}
+          onCancel={() => setDeleting(false)}
+          onDownload={download.start}
+          exportState={download.state}
+        />
       )}
     </>
   )

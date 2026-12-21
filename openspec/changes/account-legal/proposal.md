@@ -26,7 +26,7 @@ person take their data or delete their account, both of which the policy promise
 - **`/account`**, reached from the header's name on desk and the first row of More
   on a phone: who you are (read-only), the versions you accepted, **Download my
   data**, and **Delete account…**.
-- **Export**: one ZIP of JSON, built on request and streamed. A README, the
+- **Export**: one ZIP of JSON, built on request and sent once complete. A README, the
   account with every acceptance and membership, your own sign-in records, every
   owned event in full and every owned inventory in full. Nothing of events other
   people own beyond name, owner and role. Shares the export rate limit. No import.

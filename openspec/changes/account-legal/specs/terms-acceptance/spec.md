@@ -44,10 +44,16 @@ write no audit row.
 - **THEN** the app opens on the address they asked for, and their account holds a
   record of both versions and the time
 
-#### Scenario: Accepting a version no longer in force
+#### Scenario: Accepting a version that is no longer current
 
-- **WHEN** an accept request names a version other than the one in force
+- **WHEN** an accept request names a version other than the one currently served
+  (a page left open across a deploy)
 - **THEN** the server refuses it with 409 and stores nothing
+
+#### Scenario: Accepting a version ahead of its date
+
+- **WHEN** a new account accepts a version that is served but not yet in force
+- **THEN** the acceptance is stored, since that is the text it was shown
 
 ### Requirement: A changed version says what changed and leaves the way out open
 

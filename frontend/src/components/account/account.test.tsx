@@ -69,6 +69,7 @@ describe('the delete confirm', () => {
     }
     expect(markup).toContain('14 events and 2 inventories')
     expect(markup).toContain('3 of those events are shared, so 7 other people lose them too:')
+    expect(markup).toContain('The other 11 are not shared.')
     expect(markup).toContain('They are not told. If they need anything from these events, tell them first.')
     expect(markup).toContain('You also leave 2 events other people own. What you changed in them stays.')
     expect(markup).toContain('Download your data first')
@@ -88,6 +89,13 @@ describe('the delete confirm', () => {
     expect(deleteCardSentence(empty)).toBe(
       'This deletes your account. You own no events and no inventories. You leave the 1 event another person owns.',
     )
+  })
+
+  it('says when the copy it offers is saved', () => {
+    const markup = renderToStaticMarkup(
+      <DeleteAccountText summary={shared} onDownload={() => {}} exportState={{ status: 'done', name: 'patchplanner-export-2026-12-21.zip' }} />,
+    )
+    expect(markup).toContain('Saved patchplanner-export-2026-12-21.zip')
   })
 
   it('labels the answer with what goes', () => {

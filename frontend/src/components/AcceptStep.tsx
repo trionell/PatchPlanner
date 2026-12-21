@@ -169,7 +169,12 @@ export function AcceptCard({ user, terms, privacy }: { user: CurrentUser; terms:
         </CardFooter>
       </Card>
       {deleting && account.data && (
-        <DeleteAccountDialog summary={account.data} onCancel={() => setDeleting(false)} onDownload={download.start} />
+        <DeleteAccountDialog
+          summary={account.data}
+          onCancel={() => setDeleting(false)}
+          onDownload={download.start}
+          exportState={download.state}
+        />
       )}
     </Ground>
   )

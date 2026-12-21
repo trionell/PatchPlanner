@@ -1,10 +1,14 @@
 package api
 
 import (
+	"bytes"
 	"database/sql"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/trionell/patchplanner/internal/api/middleware"
@@ -21,6 +25,9 @@ type AccountHandler struct {
 	DB      *sql.DB
 	Terms   Terms
 	Exports *middleware.Limiter
+	// WriteExport builds the ZIP; nil is service.WriteAccountExport. Tests
+	// replace it to fail partway.
+	WriteExport func(database *sql.DB, userID int64, now time.Time, w io.Writer) error
 }
 
 func (h AccountHandler) Register(r chi.Router) {
@@ -103,16 +110,27 @@ func (h AccountHandler) decline(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, declineResponse{Deleted: deletable})
 }
 
+// export builds the whole ZIP before sending a byte. Streaming it would mean a
+// failure halfway reached the browser as a complete, empty or truncated
+// download, and the person could go on to delete their account believing they
+// had a copy. The largest real account exports 180 KB.
 func (h AccountHandler) export(w http.ResponseWriter, r *http.Request) {
 	user, _ := middleware.UserFromContext(r.Context())
 	now := h.Terms.now()
+	write := h.WriteExport
+	if write == nil {
+		write = service.WriteAccountExport
+	}
+	var buf bytes.Buffer
+	if err := write(h.DB, user.ID, now, &buf); err != nil {
+		slog.Error("account export failed", slog.Int64("user", user.ID), slog.Any("error", err))
+		writeError(w, http.StatusInternalServerError, "The export could not be built. Nothing was downloaded; try again.")
+		return
+	}
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", contentDisposition(service.ExportFileName(now)))
-	// Streamed: once the first byte is out a failure can only cut the file
-	// short, which the browser reports as a failed download.
-	if err := service.WriteAccountExport(h.DB, user.ID, now, w); err != nil {
-		slog.Error("account export failed", slog.Int64("user", user.ID), slog.Any("error", err))
-	}
+	w.Header().Set("Content-Length", strconv.Itoa(buf.Len()))
+	_, _ = buf.WriteTo(w)
 }
 
 type deleteAccountResponse struct {

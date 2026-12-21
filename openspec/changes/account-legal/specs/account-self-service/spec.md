@@ -37,7 +37,8 @@ containing:
 It SHALL contain nothing of an event the account does not own beyond the
 membership line, and no admin action on the account. A table added to an event or
 inventory later SHALL be exported without changing the export. It SHALL share the
-export rate limit. While it builds the button reads **Preparing…** and is disabled.
+export rate limit. An export that fails SHALL answer as an error, never as a
+complete or partial download. While it builds the button reads **Preparing…** and is disabled.
 
 #### Scenario: A member of someone else's event
 

@@ -7,7 +7,9 @@ import {
   ownsSentence,
   selfDeleteLabel,
   sharedSentence,
+  unsharedSentence,
 } from '../../lib/account'
+import type { ExportState } from '../../hooks/useAccountExport'
 import { TEXT_LINK } from '../legal/LegalText'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 
@@ -21,10 +23,12 @@ export function DeleteAccountDialog({
   summary,
   onCancel,
   onDownload,
+  exportState,
 }: {
   summary: AccountSummary
   onCancel: () => void
   onDownload: () => void
+  exportState: ExportState
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -52,14 +56,23 @@ export function DeleteAccountDialog({
       onCancel={onCancel}
       onConfirm={confirm}
     >
-      <DeleteAccountText summary={summary} onDownload={onDownload} />
+      <DeleteAccountText summary={summary} onDownload={onDownload} exportState={exportState} />
       {error && <p className="text-red-400">{error}</p>}
     </ConfirmDialog>
   )
 }
 
 /** The confirm's body, apart from the dialog so it renders in a test. */
-export function DeleteAccountText({ summary, onDownload }: { summary: AccountSummary; onDownload: () => void }) {
+export function DeleteAccountText({
+  summary,
+  onDownload,
+  exportState = { status: 'idle' },
+}: {
+  summary: AccountSummary
+  onDownload: () => void
+  exportState?: ExportState
+}) {
+  const unshared = unsharedSentence(summary)
   const owns = ownsSentence(summary)
   const shared = sharedSentence(summary)
   const member = memberSentence(summary)
@@ -83,6 +96,7 @@ export function DeleteAccountText({ summary, onDownload }: { summary: AccountSum
               </div>
             ))}
           </div>
+          {unshared && <p>{unshared}</p>}
           <p>They are not told. If they need anything from these events, tell them first.</p>
         </>
       )}
@@ -98,6 +112,10 @@ export function DeleteAccountText({ summary, onDownload }: { summary: AccountSum
         </button>{' '}
         if you want a copy.
       </p>
+      {/* The dialog stays open while the copy builds, so it says when the copy is done. */}
+      {exportState.status === 'busy' && <p className="text-xs">Preparing your data…</p>}
+      {exportState.status === 'done' && <p className="text-xs">Saved {exportState.name}</p>}
+      {exportState.status === 'error' && <p className="text-xs text-red-400">{exportState.message}</p>}
     </>
   )
 }

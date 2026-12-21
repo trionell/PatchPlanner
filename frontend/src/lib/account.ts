@@ -23,6 +23,13 @@ export function sharedSentence(s: Pick<AccountSummary, 'sharedEvents' | 'sharedW
   return `${n} of those events ${n === 1 ? 'is' : 'are'} shared, so ${plural(s.sharedWith, 'other person', 'other people')} ${lose} ${n === 1 ? 'it' : 'them'} too:`
 }
 
+/** The owned events nobody else is in: counted, never named. Null when there are none or none is shared. */
+export function unsharedSentence(s: Pick<AccountSummary, 'events' | 'sharedEvents'>): string | null {
+  const rest = s.events - s.sharedEvents.length
+  if (s.sharedEvents.length === 0 || rest <= 0) return null
+  return rest === 1 ? 'The other event is not shared.' : `The other ${rest} are not shared.`
+}
+
 /** The events you leave, or null when you are a member of none. */
 export function memberSentence(s: Pick<AccountSummary, 'memberOf'>): string | null {
   if (s.memberOf === 0) return null
