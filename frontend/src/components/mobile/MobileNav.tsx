@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { CalendarRange, LayoutDashboard, LogOut, MoreHorizontal, Package2, Settings } from 'lucide-react'
-import { NavLink } from 'react-router-dom'
+import { NavLink } from 'react-router'
 import { logout } from '../../api/auth'
 import { cn } from '../../lib/utils'
 import { Sheet } from '../ui/Sheet'

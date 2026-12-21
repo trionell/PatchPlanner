@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/trionell/patchplanner/internal/api/middleware"
 	dbstore "github.com/trionell/patchplanner/internal/db"
 	"github.com/trionell/patchplanner/internal/domain"
 	"github.com/trionell/patchplanner/internal/service"
@@ -14,24 +15,28 @@ import (
 )
 
 type RentalHandler struct {
-	DB *sql.DB
+	DB      *sql.DB
+	Exports *middleware.Limiter
 }
 
 func (h RentalHandler) Register(r chi.Router) {
 	r.Get("/rentals", h.getSummary)
 	r.Put("/rentals/manual/{itemID}", h.putManualLine)
 	r.Delete("/rentals/manual/{itemID}", h.deleteManualLine)
-	r.Get("/rental-export", h.exportFile)
-	r.Get("/rental-export/report", h.exportReport)
+	r.With(exportLimit(h.Exports)).Get("/rental-export", h.exportFile)
+	// The report builds the whole price-list export from the stored workbook and
+	// only skips writing it out, so it costs what an export costs. It runs on a
+	// button press, never as a live query.
+	r.With(exportLimit(h.Exports)).Get("/rental-export/report", h.exportReport)
 	// Available for every inventory, whatever its source format — these are
 	// what guarantee no inventory is a dead end (Slice 22).
-	r.Get("/rental-export/pdf", h.exportPDF)
-	r.Get("/rental-export/xlsx", h.exportGenericXLSX)
+	r.With(exportLimit(h.Exports)).Get("/rental-export/pdf", h.exportPDF)
+	r.With(exportLimit(h.Exports)).Get("/rental-export/xlsx", h.exportGenericXLSX)
 	// The audio plan as one document — input patch, output patch, stage rig
 	// and both signal-flow drawings (Slice 40). Registered on the same event
 	// router as the rest, so RequireEventAccess already covers it: an export
 	// reads, and a viewer may read.
-	r.Get("/audio-export/pdf", h.exportAudioPDF)
+	r.With(exportLimit(h.Exports)).Get("/audio-export/pdf", h.exportAudioPDF)
 	h.registerConsoleExport(r)
 }
 

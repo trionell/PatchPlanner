@@ -1,7 +1,6 @@
 package service
 
 import (
-	"bytes"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -69,7 +68,7 @@ func (s ExportService) BuildRentalExport(eventID int64) (*excelize.File, domain.
 		return nil, domain.RentalExportReport{}, ErrNoInventoryTemplate
 	}
 
-	file, err := excelize.OpenReader(bytes.NewReader(sourceXLSX))
+	file, err := openSpreadsheet(sourceXLSX)
 	if err != nil {
 		return nil, domain.RentalExportReport{}, fmt.Errorf("open price list: %w", err)
 	}

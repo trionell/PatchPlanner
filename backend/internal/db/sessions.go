@@ -23,8 +23,9 @@ func CreateSession(database *sql.DB, userID int64, ttl time.Duration) (string, e
 	}
 	token := base64.RawURLEncoding.EncodeToString(raw)
 
-	_, err := database.Exec(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)`,
-		hashToken(token), userID, time.Now().Add(ttl).UTC().Format(time.RFC3339))
+	now := time.Now().UTC()
+	_, err := database.Exec(`INSERT INTO sessions (token_hash, user_id, expires_at, last_seen_at) VALUES (?, ?, ?, ?)`,
+		hashToken(token), userID, now.Add(ttl).Format(time.RFC3339), now.Format(time.RFC3339))
 	if err != nil {
 		return "", fmt.Errorf("create session: %w", err)
 	}
@@ -32,15 +33,43 @@ func CreateSession(database *sql.DB, userID int64, ttl time.Duration) (string, e
 }
 
 // GetSessionUser resolves a raw session token to its user, rejecting
-// unknown or expired sessions with sql.ErrNoRows.
-func GetSessionUser(database *sql.DB, token string) (domain.User, error) {
+// unknown sessions, expired ones, and ones unused for longer than idle with
+// sql.ErrNoRows.
+func GetSessionUser(database *sql.DB, token string, idle time.Duration) (domain.User, error) {
+	now := time.Now().UTC()
 	row := database.QueryRow(`
 		SELECT `+userColumnsPrefixed("u")+`
 		FROM sessions s
 		JOIN users u ON u.id = s.user_id
-		WHERE s.token_hash = ? AND s.expires_at > ?`,
-		hashToken(token), time.Now().UTC().Format(time.RFC3339))
+		WHERE s.token_hash = ? AND s.expires_at > ? AND s.last_seen_at > ?`,
+		hashToken(token), now.Format(time.RFC3339), now.Add(-idle).Format(time.RFC3339))
 	return scanUser(row)
+}
+
+// SessionTouchInterval is how stale last_seen_at may get before a request
+// rewrites it. An hour of slack on a 14-day idle limit costs nothing, and it
+// keeps ordinary use from turning every read into a write.
+const SessionTouchInterval = time.Hour
+
+// TouchSession records that the session was used, at most once per
+// SessionTouchInterval.
+func TouchSession(database *sql.DB, token string) error {
+	now := time.Now().UTC()
+	_, err := database.Exec(`UPDATE sessions SET last_seen_at = ? WHERE token_hash = ? AND last_seen_at < ?`,
+		now.Format(time.RFC3339), hashToken(token), now.Add(-SessionTouchInterval).Format(time.RFC3339))
+	if err != nil {
+		return fmt.Errorf("touch session: %w", err)
+	}
+	return nil
+}
+
+// DeleteExpiredSessions removes every session past its absolute expiry. It
+// runs on sign-in, which is rare enough to need no scheduler.
+func DeleteExpiredSessions(database *sql.DB) error {
+	if _, err := database.Exec(`DELETE FROM sessions WHERE expires_at <= ?`, time.Now().UTC().Format(time.RFC3339)); err != nil {
+		return fmt.Errorf("delete expired sessions: %w", err)
+	}
+	return nil
 }
 
 // DeleteSession removes the session for token, if any. Deleting an

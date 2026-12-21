@@ -208,3 +208,13 @@ func DeleteEvent(db *sql.DB, id int64) error {
 	}
 	return nil
 }
+
+// CountOwnedEvents counts the events userID owns. Events they are only a
+// member of are someone else's to count.
+func CountOwnedEvents(database *sql.DB, userID int64) (int, error) {
+	var n int
+	if err := database.QueryRow(`SELECT COUNT(*) FROM events WHERE owner_user_id = ?`, userID).Scan(&n); err != nil {
+		return 0, fmt.Errorf("count owned events: %w", err)
+	}
+	return n, nil
+}

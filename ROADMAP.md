@@ -2,21 +2,22 @@
 
 ## What remains
 
-**Slices 0–43 and 46–58 are delivered.** This file is a per-slice record written
-after delivery; everything below this section is history. One defect is open: D7.
+**Slices 0–43 and 46–59 are delivered.** This file is a per-slice record written
+after delivery; everything below this section is history. Two defects are open: D7 and D11.
 Slice 46 — the stage plot icon set redrawn by hand — is on
 `redraw-stage-plot-icons` and awaiting the user's decision to merge. Slice 53 —
 device jacks — merged 2026-12-16, and Slice 54 — duplicate in the Rig drawer —
-merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21.
+merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21.
 
 | | |
 |---|---|
 | **D7** — Resizing an element leaves the third dimension behind | open |
-| **Slice 59** — Security hardening | planned |
 | **Slice 60** — Admin role, console and the sign-up switch | planned |
 | **Slice 61** — Terms, privacy, account deletion and export | planned |
 | **Slice 62** — Invites by link | planned |
 | **Slice 63** — Operations, and opening sign-up | planned |
+| **Slice 64** — Dependency major versions | planned |
+| **D11** — Loading the audio patch can fail with SQLITE_BUSY | open |
 
 The table is empty because the roadmap is **asking**, not because the tool is
 finished. Slices 40 and 41 — the audio plan and the stage plot as generated
@@ -100,7 +101,55 @@ Order: **59** has no dependencies. **60** comes before 62 and 63. **61** comes
 before 63, because Google will not move the OAuth client to Production without a
 privacy policy URL. **63** is last.
 
-- **Slice 59 — Security hardening.** No UI.
+- **Slice 59 — Security hardening** (`openspec/changes/archive/2026-12-21-security-hardening`).
+  **Merged to main 2026-12-21; archived the same day, its specs synced into
+  `request-protection`, `account-limits` and `session-lifetime`.**
+
+  **What it delivered:**
+  - Every response carries CSP, nosniff, Referrer-Policy, X-Frame-Options and,
+    over HTTPS, HSTS.
+  - Go's `CrossOriginProtection` refuses cross-site writes.
+  - Bodies are capped at 1 MiB, or 5 MiB for the upload, and an uploaded
+    workbook may unpack to at most 64 MiB.
+  - The server has timeouts.
+  - Token-bucket limits apply to sign-in (per IP), writes and the seven
+    document endpoints (per user).
+  - An account owns at most 500 events and 25 inventories.
+  - A session unused for 14 days stops working (migration 063), and signing in
+    replaces the browser's previous session.
+  - By the user's ruling, every dependency was brought current:
+    - Go modules to latest, with `toolchain go1.27.5`;
+    - npm to latest within each major;
+    - React Router 6 → 7, since no 6.x is patched;
+    - zod 4 with resolvers 7.
+
+    Dependabot keeps them current weekly, and CI runs govulncheck and
+    `npm audit`.
+
+  **Decisions worth keeping:**
+  - zod 4 probes `new Function` on load, which the CSP reports on every page.
+    It runs jitless rather than the CSP gaining `'unsafe-eval'`.
+  - The rental report costs what an export costs, so it shares the export limit.
+    The console preview is a live query and stays unlimited.
+  - nginx's default 1 MiB body cap would have hidden the 5 MiB upload limit. The
+    example config now raises it to 6 MiB, and **the live server's nginx needs
+    the same line**.
+  - PDFs take about 10 ms on real data, so the 120 s write timeout is all margin.
+
+  **Left as found:** the equipment picker saves one PUT per picked item, so a
+  batch of more than about 100 items meets the write limit partway; the sheet
+  keeps the failures and retries them.
+
+  **Major versions still to do, none with an advisory:**
+  - React 19;
+  - Tailwind 4;
+  - Vite 8 with Vitest 5;
+  - TypeScript 7;
+  - lucide-react 1.
+
+  **Not walked in the UI:** Matrix block move, cascade, phone output edit.
+
+  **The brief it was built from:**
   - Security headers from the Go binary rather than nginx: CSP, HSTS,
     `frame-ancestors 'none'`, nosniff and Referrer-Policy. CSP has to allow the
     Google profile picture host.
@@ -136,10 +185,10 @@ privacy policy URL. **63** is last.
   - The texts are versioned. Acceptance is stored per user as version and time.
     First sign-in, and the first sign-in after a version change, both stop at an
     accept step.
-  - Deleting your own account means confirm, then delete. **Decision for the
-    slice:** what happens to an event the user owns that has other members:
-    delete it, hand it to the longest-standing contributor, or block deletion
-    until ownership is transferred (Slice 62 adds transfer).
+  - Deleting your own account means confirm, then delete. **Every event the user
+    owns is deleted with the account, including events other people are members
+    of** (user's ruling 2026-12-21). The confirm must name those shared events and
+    their members, since it deletes other people's access too.
   - Export of your own data: account, the events you own, your inventories, as
     one download.
   - The audit log keeps a deleted user's rows without the email.
@@ -162,6 +211,26 @@ privacy policy URL. **63** is last.
   - The Google OAuth client moves from Testing to Production: brand details,
     privacy policy URL, terms URL, authorised domain.
   - Then the admin flips sign-up to open.
+
+## Slice 64 — Dependency major versions
+
+Planned 2026-12-21, from Slice 59. The user's standing ruling is to keep
+dependencies current. Slice 59 took every package to the latest version within
+its major, and made the two major moves an advisory forced: React Router 7 and
+zod 4. Dependabot now opens one PR per major. These majors were left because each
+one is a migration, not a bump. None had an advisory on 2026-12-21.
+
+- **React 18 → 19**, with `@types/react` and `@types/react-dom`. This also
+  unblocks React Router 8, which needs React ≥ 19.2.7.
+- **Tailwind 3 → 4**, with tailwind-merge 3. The config moves into CSS.
+  `design/tokens.md` values must come out pixel-identical: a token that changes
+  value is a design edit, and trips the Frontend Design Workflow.
+- **Vite 6 → 8**, with `@vitejs/plugin-react` 6 and Vitest 5.
+- **TypeScript 5 → 7.** Check that `tsc -b` still does what the gate relies on.
+- **lucide-react 0.474 → 1.** Check for renamed icons.
+
+Each can be its own change. Order: React first (Router 8 follows it), then
+Tailwind on its own, since it is the one that can move pixels.
 
 ## Slices 47–49 — From a desk's model to a file the desk loads (OpenSpec)
 
@@ -2572,6 +2641,47 @@ of a traced fault; neither is yours to grant. Once it is approved, an open defec
 also takes a row in **What remains** at the top of this file, and loses that row
 when it is fixed. The section stays either way: the index is the worklist, the
 sections are the record.
+
+### D11 — Loading the audio patch can fail with SQLITE_BUSY
+
+**Found:** 2026-12-21, by the browser walk for Slice 59. Roughly one walk run in
+ten, `GET /events/{id}/audio-patch` answered 500 with
+`adopt waiting desk_mixes: database is locked (5) (SQLITE_BUSY)`. The page shows
+an error where the patch should be. Each time, it happened right after an event
+was created and its tabs loaded. This is very likely the "intermittent 500" Slice
+56's walk saw and could not reproduce.
+
+**Cause.** The read writes. `getAudioPatch` (`backend/internal/api/audio_patch.go:179`)
+calls `EnsureDeskMains` for every desk on every load. `EnsureDeskMains`
+(`backend/internal/db/desk_mixes.go:117`) opens a deferred transaction with
+`db.Begin()`. It reads (`SELECT COUNT(*) FROM event_consoles`), then writes: the
+adopting `UPDATE` and the mains `INSERT … WHERE NOT EXISTS`.
+
+When two connections do this at once, both hold a read lock and both try to
+upgrade it to a write lock. SQLite cannot let both wait, since that would
+deadlock, so it fails one at once with SQLITE_BUSY. The `busy_timeout(5000)` in
+`db.go` is never consulted. React Query firing the audio patch alongside the
+other queries is enough to produce the collision.
+
+**What a fix has to cover:**
+- A concurrent load of the same event never 500s.
+- The mains repair still happens for a desk made before mains existed (Slice 48
+  D3).
+
+**The decision a fix makes first.** There are two ways, and they are not
+exclusive:
+- **(a) Stop writing on a read.** Move the repair into a one-off migration, and
+  into `CreateConsole`, which already calls `EnsureDeskMains`
+  (`backend/internal/db/consoles.go:144`). `GET` then only reads. This is the
+  narrow fix.
+- **(b) Start transactions as writers.** Put `_txlock=immediate` on the DSN, so
+  every `Begin` takes the write lock up front and waits on the busy handler
+  instead of failing.
+
+  This covers all 37 `db.Begin()` sites, including any other read-then-write
+  transaction with the same latent fault. The cost: every transaction
+  serialises, read-only ones included. Before choosing (b), check whether any
+  transaction that only reads goes through `Begin`.
 
 ### D10 — Clicking a free jack starts a cable and cancels it ✅ fixed 2026-12-15
 

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/trionell/patchplanner/internal/api/middleware"
 	dbstore "github.com/trionell/patchplanner/internal/db"
 	"github.com/trionell/patchplanner/internal/domain"
 	"github.com/trionell/patchplanner/internal/service"
@@ -17,7 +18,8 @@ var validShapeKinds = map[string]bool{"rect": true, "ellipse": true, "line": tru
 var validPlotViews = map[string]bool{"top": true, "front": true, "side": true}
 
 type StagePlotsHandler struct {
-	DB *sql.DB
+	DB      *sql.DB
+	Exports *middleware.Limiter
 }
 
 func (h StagePlotsHandler) Register(r chi.Router) {
@@ -45,7 +47,7 @@ func (h StagePlotsHandler) Register(r chi.Router) {
 			// they are drawings of different rooms. Registered inside the same
 			// router as the rest, so RequireEventAccess already covers it — an
 			// export reads, and a viewer may read.
-			r.Get("/export/pdf", h.exportPDF)
+			r.With(exportLimit(h.Exports)).Get("/export/pdf", h.exportPDF)
 		})
 	})
 	h.registerTrussRoutes(r)

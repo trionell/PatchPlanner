@@ -59,7 +59,12 @@ func (s InventoryService) Import(inventoryID int64, filename string, r io.Reader
 // whether it can find what it needs. Neither check duplicates parsing
 // rules that live elsewhere.
 func detectInventoryFormat(data []byte) (string, error) {
-	file, err := excelize.OpenReader(bytes.NewReader(data))
+	file, err := openSpreadsheet(data)
+	if isUnzipSizeLimit(err) {
+		return "", ImportValidationError{Problems: []string{
+			"this file is too large once unpacked - the limit is 64 MiB",
+		}}
+	}
 	if err != nil {
 		return "", ImportValidationError{Problems: []string{
 			"this file could not be read as a spreadsheet - it must be a .xlsx file",

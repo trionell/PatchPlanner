@@ -386,3 +386,12 @@ func scanInventory(row scanner) (domain.Inventory, error) {
 	}
 	return inventory, nil
 }
+
+// CountOwnedInventories counts the inventories userID owns.
+func CountOwnedInventories(database *sql.DB, userID int64) (int, error) {
+	var n int
+	if err := database.QueryRow(`SELECT COUNT(*) FROM inventories WHERE owner_user_id = ?`, userID).Scan(&n); err != nil {
+		return 0, fmt.Errorf("count owned inventories: %w", err)
+	}
+	return n, nil
+}

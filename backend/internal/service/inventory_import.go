@@ -1,7 +1,6 @@
 package service
 
 import (
-	"bytes"
 	"database/sql"
 	"fmt"
 	"io"
@@ -27,7 +26,7 @@ func (s InventoryService) ImportFromXLSX(inventoryID int64, filename string, r i
 	if err != nil {
 		return domain.InventoryImportResult{}, fmt.Errorf("read xlsx: %w", err)
 	}
-	file, err := excelize.OpenReader(bytes.NewReader(data))
+	file, err := openSpreadsheet(data)
 	if err != nil {
 		return domain.InventoryImportResult{}, fmt.Errorf("open xlsx: %w", err)
 	}

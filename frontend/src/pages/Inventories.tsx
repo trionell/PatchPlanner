@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router'
 import { ArrowLeft, Download, Filter, MoreHorizontal, Plus, Search } from 'lucide-react'
 import { inventoryTemplateUrl, listCategories, listItems, listMyInventories } from '../api/inventories'
 import { InventorySheet } from '../components/inventory/InventorySheet'

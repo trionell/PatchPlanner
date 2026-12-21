@@ -39,7 +39,7 @@ func newEventTestServer(t *testing.T, database *sql.DB) *httptest.Server {
 	t.Helper()
 	r := chi.NewRouter()
 	r.Route("/events/{eventID}", func(er chi.Router) {
-		er.Use(RequireAuth(database))
+		er.Use(RequireAuth(database, 336*time.Hour))
 		er.Use(RequireEventAccess(database))
 		er.Get("/ping", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
 		er.Post("/ping", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })

@@ -21,7 +21,7 @@ planned slice. Re-check them before publishing:
   - audit log and terms acceptance: Slices 60 and 61
   - backups on separate storage: Slice 63
   - server log retention 14 days: Slice 63 must configure it
-  - what happens to an owned, shared event on account deletion: Slice 61 decides
+  - an owned event is deleted with its owner's account, shared or not (user's ruling 2026-12-21)
 -->
 
 # Privacy Policy
@@ -116,8 +116,8 @@ EU/EEA under its own safeguards.
 | Backups | 30 days. Data deleted from the Service disappears from the backups within 30 days |
 
 **When you delete your account,** we delete your account data and the content you
-own. [DECISION FROM SLICE 61: what happens to an event you own that other people
-are members of.] Changes you made to events owned by other people stay in those
+own. That includes every event you own, even one other people are members of:
+it is deleted for them too. Changes you made to events owned by other people stay in those
 events, because they are part of someone else's plan.
 
 ## 6. Cookies and local storage
