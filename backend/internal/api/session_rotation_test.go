@@ -97,7 +97,7 @@ func TestSignInIsLimitedPerIPAndLogoutIsNot(t *testing.T) {
 	config := testAuthConfig()
 	config.Provider = fakeIdentityProvider{profile: profile}
 	limits := unlimited()
-	limits.SignIn = DefaultLimits().SignIn
+	limits.SignIn = burstOnly().SignIn
 	server := httptest.NewServer(NewRouter(database, config, limits))
 	t.Cleanup(server.Close)
 	client := noRedirectClient(t)

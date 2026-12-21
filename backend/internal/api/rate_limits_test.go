@@ -6,8 +6,20 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trionell/patchplanner/internal/api/middleware"
 	"github.com/trionell/patchplanner/internal/db"
 )
+
+// burstOnly has DefaultLimits' bursts with a refill of one token a minute, so
+// a test's assertion about the burst cannot be undone by the time a slow CI
+// runner takes to send it. The refill itself is the middleware tests' job.
+func burstOnly() Limits {
+	return Limits{
+		SignIn:  middleware.NewLimiter(20, 1),
+		Writes:  middleware.NewLimiter(100, 1),
+		Exports: middleware.NewLimiter(20, 1),
+	}
+}
 
 func countEvents(t *testing.T, database *sql.DB) int {
 	t.Helper()
@@ -19,7 +31,7 @@ func countEvents(t *testing.T, database *sql.DB) int {
 }
 
 func TestWriteFloodIsLimitedPerUser(t *testing.T) {
-	server, database := newTestServerWithLimits(t, DefaultLimits())
+	server, database := newTestServerWithLimits(t, burstOnly())
 	inventoryID := testOwnerInventoryID(t, server.URL)
 	create := map[string]any{"name": "Flood", "inventoryId": inventoryID}
 
@@ -75,7 +87,7 @@ func TestWriteFloodIsLimitedPerUser(t *testing.T) {
 }
 
 func TestExportsAreLimitedPerUser(t *testing.T) {
-	server, _ := newTestServerWithLimits(t, DefaultLimits())
+	server, _ := newTestServerWithLimits(t, burstOnly())
 	eventID := seedEvent(t, server.URL)
 	url := server.URL + "/events/" + itoa(eventID) + "/rental-export/pdf"
 
@@ -90,7 +102,7 @@ func TestExportsAreLimitedPerUser(t *testing.T) {
 }
 
 func TestRentalReportSharesTheExportLimit(t *testing.T) {
-	server, _ := newTestServerWithLimits(t, DefaultLimits())
+	server, _ := newTestServerWithLimits(t, burstOnly())
 	eventID := seedEvent(t, server.URL)
 	report := server.URL + "/events/" + itoa(eventID) + "/rental-export/report"
 	pdf := server.URL + "/events/" + itoa(eventID) + "/rental-export/pdf"
