@@ -35,4 +35,4 @@
 - [x] 5.2 Gates, plus golangci-lint
 - [x] 5.3 Browser walk on a DB copy (desk and phone width)
 - [x] 5.4 Reviewer pass; fix findings
-- [ ] 5.5 ROADMAP.md: Slice 61 status and outcome
+- [x] 5.5 ROADMAP.md: Slice 61 status and outcome
