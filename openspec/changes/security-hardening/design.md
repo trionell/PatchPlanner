@@ -161,19 +161,40 @@ has no style-in-JS library and no `insertRule`. The browser walk is what proves
 this. If it finds a violation, add `'unsafe-inline'` to `style-src` only, and
 record that here.
 
-### Dependencies
+### Dependencies: current, not merely patched
 
-- excelize v2.11.1 (2026-11-02) postdates every fix `govulncheck` lists; the
-  latest fix is dated 2026-09-30.
-- `golang.org/x/text` goes to the latest version.
-- react-router-dom 6.30.6 is the patched 6.x. `npm audit` offers it without
-  `--force`, so this is not a major-version move.
-- zod 3 → 4 is a major version, but it is used in one file with seven
-  `z.string()` and a handful of others. @hookform/resolvers 5 is the first
-  release that understands zod 4.
+The user's ruling (2026-12-21) is to keep dependencies up to date, not only
+to bump what an advisory names. So:
 
-The CI steps are `go run golang.org/x/vuln/cmd/govulncheck@latest ./...` in the
-backend job, and `npm audit --omit=dev --audit-level=high` in the frontend job.
+- Every direct Go module goes to its latest version. The sqlite driver bump raised
+  the `go` directive to 1.26.0. `toolchain go1.27.5` makes CI build and run
+  govulncheck with a patched standard library. Before this change, CI built with
+  whatever `go 1.25.0` resolved to.
+- npm: every package goes to the latest version within its major. Two majors were
+  forced:
+  - **React Router 7.** 6.30.6 is still inside the advisory's range, so
+    `react-router-dom` 6 is replaced by `react-router` 7.18.8. That version
+    supports React 18; 8.x requires React 19. The only code change is the import
+    path.
+  - **zod 4** with @hookform/resolvers 7. zod 4's stricter inference exposed a
+    schema that declared the dates optional while the form type declared them
+    required. The schema now says what the form holds (always a string), and the
+    type is `z.infer` of it.
+- Left at their current major, for a slice of their own:
+  - React 19 and its types;
+  - Tailwind 4, with tailwind-merge 3;
+  - Vite 8 with plugin-react 6, and Vitest 5;
+  - TypeScript 7;
+  - lucide-react 1.
+
+  Each is a migration rather than a bump, and none has an advisory.
+  `npm audit` is clean with dev dependencies included.
+- Dependabot opens weekly PRs for gomod, npm and GitHub Actions. Minor and
+  patch bumps are grouped, and each major is a PR of its own.
+- The CI steps are `go run golang.org/x/vuln/cmd/govulncheck@latest ./...` and
+  `npm audit --omit=dev --audit-level=high`. Dev dependencies never ship, so they
+  do not gate the build. The actions move to their current majors, and Node goes
+  from 20 (end of life) in deploy and 22 in CI to 24 in both.
 
 ## Risks / Trade-offs
 

@@ -136,10 +136,10 @@ privacy policy URL. **63** is last.
   - The texts are versioned. Acceptance is stored per user as version and time.
     First sign-in, and the first sign-in after a version change, both stop at an
     accept step.
-  - Deleting your own account means confirm, then delete. **Decision for the
-    slice:** what happens to an event the user owns that has other members:
-    delete it, hand it to the longest-standing contributor, or block deletion
-    until ownership is transferred (Slice 62 adds transfer).
+  - Deleting your own account means confirm, then delete. **Every event the user
+    owns is deleted with the account, including events other people are members
+    of** (user's ruling 2026-12-21). The confirm must name those shared events and
+    their members, since it deletes other people's access too.
   - Export of your own data: account, the events you own, your inventories, as
     one download.
   - The audit log keeps a deleted user's rows without the email.

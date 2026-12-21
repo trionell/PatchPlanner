@@ -62,6 +62,9 @@ prices, patch lists, stage plots, files you import, and so on.
 - Anyone who opens an invite link before it expires or is revoked can join with
   the role it gives. Treat the link like a key.
 - What collaborators do with content you share with them is between you and them.
+- An event belongs to its owner. If the owner deletes their account, the event is
+  deleted, also for everyone it was shared with. Export what you need from an
+  event you do not own.
 
 ## 5. What we can and cannot see
 

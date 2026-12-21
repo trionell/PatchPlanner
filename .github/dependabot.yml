@@ -1,0 +1,28 @@
+# Weekly pull requests that keep dependencies current (user's standing
+# preference, 2026-12-21). Minor and patch bumps are grouped into one PR per
+# ecosystem; a major version arrives as its own PR, because it may need code.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /backend
+    schedule:
+      interval: weekly
+    groups:
+      go-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

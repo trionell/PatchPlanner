@@ -1,10 +1,11 @@
 ## 1. Dependencies and CI
 
-- [ ] 1.1 Bump `github.com/xuri/excelize/v2` to v2.11.1 and `golang.org/x/text` to latest; `go mod tidy`; backend gates green
-- [ ] 1.2 `govulncheck ./...` reports no vulnerability our code calls; record any that remain unreachable in design.md
-- [ ] 1.3 Bump react-router-dom to 6.30.6; bump zod to 4 and @hookform/resolvers to 5; port the one zod schema; frontend gates green
-- [ ] 1.4 `npm audit --omit=dev --audit-level=high` exits 0
-- [ ] 1.5 Add the govulncheck step to the backend job and the npm audit step to the frontend job in `.github/workflows/ci.yml`
+- [x] 1.1 Every direct Go module to its latest version (chi, migrate, excelize v2.11.1, oauth2, x/text, sqlite); `go.mod` pins `toolchain go1.27.5`; backend tests green
+- [x] 1.2 `govulncheck ./...` reports 0 vulnerabilities our code calls
+- [x] 1.3 npm to latest within each major; zod 4 and @hookform/resolvers 7 with the form's value type derived from its schema; react-router-dom 6 → react-router 7 (6.x has no patched release); frontend gates green
+- [x] 1.4 `npm audit` (dev included) reports 0 vulnerabilities
+- [x] 1.5 CI: govulncheck and `npm audit --omit=dev --audit-level=high` steps; actions to their latest majors; Node 24 in CI and deploy
+- [x] 1.6 `.github/dependabot.yml`: weekly gomod, npm and github-actions; minor/patch grouped, majors one PR each
 
 ## 2. Headers, cross-origin and body limits
 
