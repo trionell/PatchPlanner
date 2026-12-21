@@ -12,7 +12,7 @@ merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56
 | | |
 |---|---|
 | **D7** — Resizing an element leaves the third dimension behind | open |
-| **Slice 62** — Invites by link | planned |
+| **Slice 62** — Invites by link | delivered on `event-invites`, not merged |
 | **Slice 63** — Operations, and opening sign-up | planned |
 | **Slice 64** — Dependency major versions | planned |
 | **D11** — Loading the audio patch can fail with SQLITE_BUSY | open |
@@ -247,16 +247,64 @@ privacy policy URL. **63** is last.
   **Left as found:** the admin audit log's "Admin actions" filter shows a
   "Deleted own account" row, since every non-sign-in kind is filed there.
 
-- **Slice 62 — Invites by link.** Needs a mockup.
-  - An invite carries an event, a role and an expiry, and optionally an email it
-    is locked to. It produces a link the inviter copies. The link can be used
-    once, or until it expires, which is a decision for the slice. Opening it
-    signs you in and then joins you to the event.
-  - Owner and contributors list pending invites and revoke them.
-  - Leave an event, and transfer ownership.
-  - `GET /users` (`backend/internal/api/users.go`) today returns every user's
-    name and email to any signed-in user. It shrinks to the people you already
-    share an event with. Invites no longer need the invitee to have signed in.
+- **Slice 62 — Invites by link** (`openspec/changes/event-invites`).
+  **Delivered on `event-invites` 2026-12-22, not merged.** Mockup revision 2
+  approved by the user 2026-12-21
+  (https://claude.ai/artifact/1HGp9ancGAaByuhrWXLUSL).
+
+  **What it delivered:**
+  - *Who has access* gets **+ Add** (people you already share an event with) and
+    **+ Link**, one form open at a time. A link is made from role, expiry
+    (1/7/30 days, default 7), once or until it expires (the inviter chooses,
+    default once) and an optional email lock. Only a hash is stored, so the
+    address is shown once. Live links are cards anyone who can share revokes at
+    once; a viewer never sees them and the server refuses a viewer the list. At
+    most 20 live links per event.
+  - `/invite/<token>`, outside `RootGate`, answers every state: live, locked,
+    member, expired, revoked, used up, unknown, wrong account, sign-up closed.
+    A dead link names nothing about the event.
+  - Sign-in carries the link in a cookie beside the OAuth state. A locked link
+    never makes an account for another email, or for an unverified one; a
+    closed sign-up lands on the link's page. A new account accepts the terms on
+    a step that names the event and reads *Accept and join*.
+  - **Leave this event…** for a contributor or viewer, behind a confirm. The
+    owner hands the event on with **Owner…** in a member's role list.
+  - The handover copies the event's catalog for the new owner, with its rate
+    card, and moves every event-side item reference onto the copy (ruled
+    2026-12-21), so the event survives the old owner deleting their account. The
+    new owner's caps on events and inventories apply.
+  - **BREAKING (API):** `GET /users` returns only people who share an event with
+    you, as id, name, email and picture. A direct add of anyone else is 400.
+  - Migrations 066 (`event_invites`) and 067 (`users.email_verified`).
+  - `design/`: `patterns.md` §5 *A link's landing* and the accept step's join
+    line; `components.md` §`ui/GearList` *a secret shown once*.
+
+  **Decisions worth keeping:**
+  - The join on return from Google happens on the server, and only when the
+    sign-in started with `Sec-Fetch-Site: same-origin`. Found in review: a
+    sign-in link on any page would otherwise join a signed-in visitor with no
+    press, because Google reuses its session silently.
+  - The handover's remap follows the schema's foreign keys into
+    `inventory_items` by the Slice 61 export walk; `TestEventItemRefs` pins the
+    12 columns. A second event on the same catalog does not move.
+  - The join takes its use as the transaction's first statement. Read-then-write
+    in rollback-journal mode cannot wait on the busy timeout, so a racing join
+    returned 500 (found in review).
+  - A revoked or used-up link keeps its row, so the landing can tell *turned
+    off* and *already used* from a link that never existed.
+
+  **Walked** on a DB copy at desk and 375 px: make a link, copy, open it signed
+  out, join signed in, used-up and member pages, handover (the copy checked in
+  the DB across every item column, the other event on the catalog unmoved),
+  leave, a locked link on the phone with a bad email refused, the wrong-account
+  page, and accept-and-join for an account that had not accepted. **Not
+  walked:** Google's real round trip, including the join on return (covered by
+  callback tests).
+
+  **Left as found:** the Overview's Inventory row after a handover shows the
+  catalog's name only; the mockup's "Maja's gear, Jonas's copy" needs a record
+  that a catalog is a copy, which nothing keeps. `DuplicateInventory` still
+  does not copy a catalog's rate card or pricing terms; the handover does.
 - **Slice 63 — Operations, and opening sign-up.** No UI beyond the switch from
   Slice 60.
   - Backups copied off the VPS (`deploy/backup.sh.example` keeps them on the same

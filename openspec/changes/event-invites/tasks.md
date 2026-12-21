@@ -30,5 +30,5 @@
 - [x] 4.1 `design/patterns.md` §5: *A link's landing*; the accept step's join line. `design/components.md` §`ui/GearList`: *a secret shown once*
 - [x] 4.2 Gates, and `golangci-lint` if it can be installed to the scratchpad
 - [x] 4.3 Browser walk on a DB copy at desk and 375 px: make, copy, open signed out in another profile, join; revoke; leave; transfer
-- [ ] 4.4 Reviewer pass; fix what it finds
-- [ ] 4.5 `ROADMAP.md`: Slice 62 delivered on `event-invites`
+- [x] 4.4 Reviewer pass; fix what it finds
+- [x] 4.5 `ROADMAP.md`: Slice 62 delivered on `event-invites`
