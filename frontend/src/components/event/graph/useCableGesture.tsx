@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { jackPortsOf } from './cableEnds'
 import { gestureAccepts, gestureStatus, gestureStep, IDLE, type CableLegEnds, type GestureEnd, type GestureState } from '../../../lib/cableGesture'
 
 /** What both canvases' PortRefs have in common. */
@@ -8,7 +9,9 @@ export interface GesturePort {
   port: number
   direction: 'in' | 'out'
   label: string
-  jack?: { width: 'mono' | 'stereo'; role?: 'L' | 'R'; label: string }
+  jack?: { width: 'mono' | 'stereo'; role?: 'L' | 'R'; label: string; shared?: boolean }
+  /** A stage multi line with nothing on it yet (stage-multi-stereo-lines). */
+  line?: boolean
 }
 
 const bare = (label: string) => label.replace(/ [LR]$/, '')
@@ -23,11 +26,10 @@ export function gestureEnd(port: GesturePort, isPair: boolean, box?: string): Ge
   // "HP amp Out 1", not "Out 1": the status line and the picker name the box.
   const named = (label: string) => (box && !label.startsWith(box) ? `${box} ${label}` : label)
   if (port.jack?.width === 'stereo') {
-    const l = port.jack.role === 'R' ? port.port - 1 : port.port
-    return { ...base, ports: [l, l + 1], shape: 'jack', label: named(bare(port.label)) }
+    return { ...base, ports: jackPortsOf(port), shape: 'jack', label: named(bare(port.label)) }
   }
   if (isPair) return { ...base, ports: [0, 1], shape: 'pair', label: named(bare(port.label)) }
-  return { ...base, ports: [port.port], shape: 'mono', label: named(port.label) }
+  return { ...base, ports: [port.port], shape: 'mono', label: named(port.label), ...(port.line ? { line: true } : {}) }
 }
 
 /** A Y left with R not landed, being taken up again from its stereo jack. */

@@ -45,10 +45,12 @@ const boxOf = (patch: Patch, line: Line) => patch.model.boxes.get(line.box) as B
 const isPassThrough = (box: Box) => box.kind === 'stagebox' || box.kind === 'local' || box.kind === 'aux' || box.kind === 'multi'
 
 /** The ports a square's rows run between, L first. */
-function legsOf(model: MatrixModel, point: Pick<Point, 'from' | 'to' | 'role'>): { from: Line; fromPort: number; to: Line; toPort: number }[] {
+function legsOf(model: MatrixModel, point: Pick<Point, 'from' | 'to' | 'role'> & { shape?: Point['shape'] }): { from: Line; fromPort: number; to: Line; toPort: number }[] {
   const from = model.lines.get(point.from) as Line
   const to = model.lines.get(point.to) as Line
-  const sides = from.ports.length === 2 && to.ports.length === 2 ? [0, 1] : [point.role === 'R' ? 1 : 0]
+  /* A stereo cable onto an empty multi line lands both sides on its one port (stage-multi-stereo-lines). */
+  const oneLine = point.shape === 'stereo' && (from.line || to.line)
+  const sides = (from.ports.length === 2 && to.ports.length === 2) || oneLine ? [0, 1] : [point.role === 'R' ? 1 : 0]
   return sides.map((side) => ({ from, fromPort: from.ports[side] ?? from.ports[0], to, toPort: to.ports[side] ?? to.ports[0] }))
 }
 
@@ -253,7 +255,7 @@ export function refusal(patch: Patch, from: Line, to: Line): string | undefined 
   if (graph === 'routing') return undefined
   const rule = joinRefusal(graph, { kind: from.kind, direction: 'out', label: from.name }, { kind: to.kind, direction: 'in', label: to.name })
   if (rule) return rule
-  if (from.shape === 'mono' && to.shape === 'jack') {
+  if (from.shape === 'mono' && to.shape === 'jack' && !from.line) {
     return `${from.name} is mono and ${to.name} is a stereo jack. A stereo jack takes a stereo cable from a stereo jack or a desk's stereo output; to feed it from mono, put a device between them.`
   }
   if (from.shape === 'pair' && to.shape === 'pair') return 'A stereo cable runs from a stereo jack or into one; two stereo channels are not joined by a cable.'

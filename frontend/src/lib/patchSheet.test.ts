@@ -185,6 +185,31 @@ describe('outputChainSegments', () => {
     expect(labels(model.lines[0].segments)).toEqual(['Mixer : 3', 'Multi A Ret 3', 'PLM 12K44 in 1'])
   })
 
+  it('reads both sides of a stereo cable over one multi line as that line once (stage-multi-stereo-lines)', () => {
+    const grid = { ...stageboxes[0], profile: { kind: 'stagebox' as const, inputs: [], outputs: [{ count: 1, connector: 'xlr', width: 'stereo' as const, name: 'HP' }], links: [], routes: [] } }
+    const iem = outDevice({ id: 11, name: 'IEM TX', input_port_count: 2, profile: { kind: 'device', inputs: [{ count: 1, connector: 'xlr', width: 'stereo', name: 'In' }], outputs: [], links: [], routes: [] } })
+    const cables = [
+      outCable({ id: 1, to_kind: 'stagebox', to_id: 1, to_port: 0 }),
+      outCable({ id: 2, from_port: 1, to_kind: 'stagebox', to_id: 1, to_port: 1 }),
+      outCable({ id: 3, from_kind: 'stagebox', from_id: 1, from_port: 0, to_kind: 'stage_multi', to_id: 5, to_port: 2, pair_id: 3, shape: 'stereo' }),
+      outCable({ id: 4, from_kind: 'stagebox', from_id: 1, from_port: 1, to_kind: 'stage_multi', to_id: 5, to_port: 2, pair_id: 3, shape: 'stereo' }),
+      outCable({ id: 5, from_kind: 'stage_multi', from_id: 5, from_port: 2, to_kind: 'device', to_id: 11, to_port: 0, pair_id: 5, shape: 'stereo' }),
+      outCable({ id: 6, from_kind: 'stage_multi', from_id: 5, from_port: 2, to_kind: 'device', to_id: 11, to_port: 1, pair_id: 5, shape: 'stereo' }),
+    ]
+    const model = outputChainSegments(output({ width: 'stereo' }), outputContext({ stageboxes: [grid], devices: [iem], cables }))
+    expect(model.lines).toHaveLength(1)
+    expect(labels(model.lines[0].segments)).toEqual(['Mixer : 3', 'SB1 : 1–2 › HP', 'Multi A Ret 3', 'IEM TX In'])
+  })
+
+  it('keeps the Ret name on a stereo output over two returns', () => {
+    const cables = [
+      outCable({ id: 1, to_kind: 'stage_multi', to_id: 5, to_port: 2 }),
+      outCable({ id: 2, from_port: 1, to_kind: 'stage_multi', to_id: 5, to_port: 3 }),
+    ]
+    const model = outputChainSegments(output({ width: 'stereo' }), outputContext({ cables }))
+    expect(labels(model.lines[0].segments)).toEqual(['Mixer : 3', 'Multi A Ret 3–4'])
+  })
+
   it('names the desk when the event has one', () => {
     const model = outputChainSegments(output(), outputContext({ cables: [outCable()] }), { consoleLabel: 'FOH · SD10' })
     expect(model.lines[0].segments[0].label).toBe('FOH · SD10 : 3')

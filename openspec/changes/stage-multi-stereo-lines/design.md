@@ -86,10 +86,11 @@ leg's index in the request:
 - **Otherwise**: `monoEnd`, labelled `<multi> Ret N` or `<multi> In N`. A mono line
   meeting a stereo cable is refused by the existing mono-to-jack sentences.
 
-Each end carries a `line` marker. A stereo group whose two ends are a line and an
-`endPair` is refused with: "<desk output> is two connectors, so it takes two lines.
-Use a Y cable onto two lines." A two-jack source is already `monoEnd` per port, so its
-stereo cable is refused today.
+Each end carries a `line` marker, so the refusals for a plain cable say "carries
+L+R" rather than calling the line a stereo jack. A desk's stereo output or a stereo
+input channel never meets a multi: `outputJoinRefusal` and `inputJoinRefusal` already
+refuse those joins. A two-jack source resolves to `monoEnd` on each port, so a stereo
+cable from it is refused today. No extra pair check is needed.
 
 A Y's R leg landed later through `landInputCableLeg` or `landOutputCableLeg` resolves
 the multi end with role R. It shares the port with the L leg when the multi is the

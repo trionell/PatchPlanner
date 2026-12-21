@@ -463,3 +463,55 @@ describe('keeping the place', () => {
     expect(nameScroll(folded, 'out', 32, { key: 'nothing', start: 0 })).toBeUndefined()
   })
 })
+
+describe('a stage multi line carrying L+R (stage-multi-stereo-lines)', () => {
+  const loom = { id: 3, event_id: 1, name: 'Loom', length_m: 30, channels: 8, connector_type: 'xlr', returns: 0, position_x: 0, position_y: 0, input_position_x: 0, input_position_y: 0 }
+  const line = (dir: '<' | '>', n: number) => `stage_multi:3${dir}${n - 1}`
+
+  it('runs a stereo jack onto one empty line when the same square is pressed again', () => {
+    const { patch, cab } = rig(seed(), { stageMultis: [loom] })
+    const first = pressSquare(patch, cab, IDLE_SESSION, src(9), line('<', 5))
+    expect(first.save).toBeUndefined()
+    expect(first.session.half).not.toBeNull()
+    const second = pressSquare(patch, cab, first.session, src(9), line('<', 5))
+    const batch = cableChanges(seed(), writePatch(second.save!.next, patch, seed()))
+    expect(batch.add).toEqual([
+      {
+        shape: 'stereo',
+        cable_item_id: undefined,
+        legs: [
+          { from_kind: 'source', from_id: 9, from_port: 0, to_kind: 'stage_multi', to_id: 3, to_port: 4 },
+          { from_kind: 'source', from_id: 9, from_port: 1, to_kind: 'stage_multi', to_id: 3, to_port: 4 },
+        ],
+      },
+    ])
+  })
+
+  it('reads a stereo line as one stereo jack and sends it on as a Y', () => {
+    const cables = [
+      ...seed(),
+      cable('source', 9, 0, 'stage_multi', 3, 4, { id: 80, pair_id: 80, shape: 'stereo' }),
+      cable('source', 9, 1, 'stage_multi', 3, 4, { id: 81, pair_id: 80, shape: 'stereo' }),
+    ]
+    const { model, patch, cab } = rig(cables, { stageMultis: [loom] })
+    expect(model.lines.get(line('>', 5))).toMatchObject({ shape: 'jack', ports: [4, 4] })
+    expect(model.lines.get(line('>', 6))).toMatchObject({ shape: 'mono', line: true })
+    const into = patch.points.filter((point) => point.to === line('<', 5))
+    expect(into).toHaveLength(1)
+    expect(into[0]).toMatchObject({ shape: 'stereo', role: undefined, rows: [80, 81] })
+
+    const first = pressSquare(patch, cab, IDLE_SESSION, line('>', 5), 'console_local:1<2')
+    const second = pressSquare(patch, cab, first.session, line('>', 5), 'console_local:1<3')
+    const batch = cableChanges(cables, writePatch(second.save!.next, patch, cables))
+    expect(batch.add).toEqual([
+      {
+        shape: 'y',
+        cable_item_id: undefined,
+        legs: [
+          { from_kind: 'stage_multi', from_id: 3, from_port: 4, to_kind: 'console_local', to_id: 1, to_port: 2 },
+          { from_kind: 'stage_multi', from_id: 3, from_port: 4, to_kind: 'console_local', to_id: 1, to_port: 3 },
+        ],
+      },
+    ])
+  })
+})

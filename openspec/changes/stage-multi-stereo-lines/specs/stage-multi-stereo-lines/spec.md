@@ -42,15 +42,16 @@ no width again. The width SHALL never be stored or edited by hand.
 
 A stereo cable SHALL land on a single multi line only when the end it comes from is
 one connector carrying both sides: a stereo jack on a device, a stagebox or a source,
-or another multi line that carries L+R. A desk's stereo output, a stereo input channel
-and a stereo source on two jacks are two physical connectors. A stereo cable from any
-of them to a multi line SHALL be refused with a sentence that says to use two lines. A
-Y cable whose legs land on two multi lines SHALL keep working as it does today.
+or another multi line that carries L+R. A stereo source on two jacks is two physical
+connectors, so a stereo cable from it to one multi line SHALL be refused. A desk's
+stereo output never reaches a multi directly: the existing rule already sends it
+through a stagebox or LOCAL. A Y cable whose legs land on two multi lines SHALL keep
+working as it does today.
 
-#### Scenario: A desk's stereo output cannot share one line
+#### Scenario: A two-jack stereo source cannot share one line
 
-- **WHEN** a planner tries to land a desk's stereo output on one multi return with a stereo cable
-- **THEN** the request is refused with a sentence saying a stereo output is two connectors and takes two lines
+- **WHEN** a planner tries to land a stereo source that plugs in on two jacks on one multi channel line with a stereo cable
+- **THEN** the request is refused
 
 #### Scenario: A Y still splits onto two lines
 

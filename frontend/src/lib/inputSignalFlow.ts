@@ -1,6 +1,7 @@
 import { channelPorts, inputDeviceProfile, isCablelessEdge, nodeName, type PortRef } from './inputGraph'
 import { feeder } from './jacks'
 import { stageboxProfile } from './outputGraph'
+import { legRole, sameSide } from './multiLines'
 import { misleadingJackLabel } from './signalFlow'
 import type { Console, InputCable, InputChannel, InputDevice, InputSource, StageMulti, Stagebox } from '../types'
 
@@ -82,8 +83,9 @@ function leavingJack(kind: PortRef['kind'], id: number, port: number, context: I
  * Walks input_cables backward from one Channel port — to whichever edge
  * targets it, to that edge's origin, recursing until a Source (research.md
  * R8) — rather than the Output graph's forward walk from the Mixer. A
- * to-port always carries at most one cable, so this is always a single
- * linear chain, never a branch.
+ * to-port carries at most one cable, except a stage multi line carrying a
+ * stereo cable's two sides; the walk keeps to the side it arrived on there
+ * (stage-multi-stereo-lines), so this is always a single linear chain.
  */
 function walkBackwardFromPort(port: PortRef, context: InputFlowContext): { hops: FlowHop[]; sourceName?: string } {
   const hops: FlowHop[] = []
@@ -91,9 +93,11 @@ function walkBackwardFromPort(port: PortRef, context: InputFlowContext): { hops:
   let cursorId = port.id
   let cursorPort = port.port
   let sourceName: string | undefined
+  let role: 'L' | 'R' | undefined
 
   for (let depth = 0; depth < 32; depth++) {
-    const cable = context.cables.find((c) => c.to_kind === cursorKind && c.to_id === cursorId && c.to_port === cursorPort)
+    const into = context.cables.filter((c) => c.to_kind === cursorKind && c.to_id === cursorId && c.to_port === cursorPort)
+    const cable = sameSide(into, role)[0]
     // A link is a thru for another box, never a channel's signal path: a chain
     // does not pass through one (device-jacks).
     if (!cable || cable.from_kind === 'device_link') break
@@ -123,6 +127,7 @@ function walkBackwardFromPort(port: PortRef, context: InputFlowContext): { hops:
     const upstream = upstreamPort(cable.from_kind, cable.from_id, cable.from_port, context)
     if (upstream === undefined) break
     cursorPort = upstream
+    role = legRole(cable)
     cursorKind = cable.from_kind
     cursorId = cable.from_id
   }
