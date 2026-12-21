@@ -57,6 +57,12 @@ export function InvitePage() {
       setJoining(false)
       // 409 carries the state the link is in now: show that page instead. An
       // answer to the terms may just have been stored, so re-read the account too.
+      // The session ended while the page was open: show the signed-out page,
+      // which keeps the link.
+      if (e instanceof ApiError && e.status === 401) {
+        await queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
+        return
+      }
       if (e instanceof ApiError && e.status === 409) {
         await queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
         await queryClient.invalidateQueries({ queryKey: ['invite', token] })
@@ -171,7 +177,10 @@ export function InviteLanding({
 
   // The two refusals about the account itself, sent back by sign-in: no account
   // was made, so nobody is signed in, and the red box names the email (Slice 60).
-  if (error === 'not_allowed') {
+  // A dead link says so first: a refusal about the account is beside the
+  // point when the link would not have let anyone in.
+  const dead = DEAD[p.state]
+  if (error === 'not_allowed' && !dead) {
     return (
       <InviteGround signedOut={!user}>
         <p className={REFUSAL}>
@@ -183,7 +192,7 @@ export function InviteLanding({
       </InviteGround>
     )
   }
-  if (error === 'wrong_account' || p.state === 'wrong_account') {
+  if ((error === 'wrong_account' && !dead) || p.state === 'wrong_account') {
     const email = p.signedInEmail ?? errorEmail
     return (
       <InviteGround signedOut={!user}>
@@ -201,7 +210,6 @@ export function InviteLanding({
     )
   }
 
-  const dead = DEAD[p.state]
   if (dead) {
     return (
       <InviteGround signedOut={!user}>

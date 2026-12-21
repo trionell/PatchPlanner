@@ -100,3 +100,12 @@ func SharesAnEvent(database *sql.DB, a, b int64) (bool, error) {
 	}
 	return true, nil
 }
+
+// SetEmailVerified records whether Google vouched for the account's email at
+// this sign-in. Only a verified email satisfies a link locked to it (Slice 62).
+func SetEmailVerified(database *sql.DB, userID int64, verified bool) error {
+	if _, err := database.Exec(`UPDATE users SET email_verified = ? WHERE id = ?`, boolInt(verified), userID); err != nil {
+		return fmt.Errorf("set email verified: %w", err)
+	}
+	return nil
+}

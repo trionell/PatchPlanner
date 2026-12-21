@@ -36,3 +36,15 @@ func TestEventItemRefs(t *testing.T) {
 		t.Fatalf("event item references = %v\nwant %v", got, want)
 	}
 }
+
+func TestMaskEmail(t *testing.T) {
+	for in, want := range map[string]string{
+		"tomas@nybergsound.com": "to•••@nybergsound.com",
+		"ab@x.com":              "a•••@x.com",
+		"a@x.com":               "•••@x.com",
+	} {
+		if got := MaskEmail(in); got != want {
+			t.Errorf("MaskEmail(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

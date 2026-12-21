@@ -91,6 +91,12 @@ describe('a dead link', () => {
     expect(markup).toContain('Go to PatchPlanner')
   })
 
+  it('is told before a sign-in refusal', () => {
+    const markup = render({ state: 'revoked' }, { error: 'not_allowed', email: 'marcus.holm@gmail.test' })
+    expect(markup).toContain('This link was turned off')
+    expect(markup).not.toContain('Sign-up is closed')
+  })
+
   it('offers your events when you are signed in', () => {
     expect(render({ state: 'used' }, { user: IDA })).toContain('Go to your events')
   })

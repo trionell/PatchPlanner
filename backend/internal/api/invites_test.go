@@ -229,10 +229,20 @@ func TestInviteRevokeUnknownAndLock(t *testing.T) {
 		t.Errorf("wrong-account join: status %d body %s", status, raw)
 	}
 	tomas, tomasClient := seedPerson(t, database, server.URL, "tomas", "tomas@nybergsound.com", "Tomas")
+	// An email Google has not vouched for could be anyone's: it does not
+	// satisfy the lock until a sign-in records it verified.
+	if p := preview(t, tomasClient, server.URL, token); p.State != domain.InviteStateWrongAccount {
+		t.Errorf("unverified preview = %+v, want wrong account", p)
+	}
+	if status, _ := call(t, tomasClient, http.MethodPost, server.URL+"/invites/"+token+"/join", nil); status != http.StatusConflict {
+		t.Errorf("unverified join: status %d, want 409", status)
+	}
+	if err := db.SetEmailVerified(database, tomas.ID, true); err != nil {
+		t.Fatal(err)
+	}
 	if status, raw := call(t, tomasClient, http.MethodPost, server.URL+"/invites/"+token+"/join", nil); status != http.StatusOK {
 		t.Fatalf("matching join (case ignored): status %d body %s", status, raw)
 	}
-	_ = tomas
 
 	// A contributor revokes a link the owner made; it then reads as revoked.
 	second := makeInvite(t, server.URL, eventID, map[string]any{"role": "viewer", "expiresDays": 7, "singleUse": true})
@@ -470,6 +480,13 @@ func TestTransferOwnership(t *testing.T) {
 // profile, and returns where the callback sends the browser.
 func signInFromInvite(t *testing.T, profile service.Profile, legalInForce bool, setup func(*sql.DB) string) (string, *sql.DB) {
 	t.Helper()
+	return signInFromInviteVia(t, profile, legalInForce, "same-origin", setup)
+}
+
+// signInFromInviteVia is signInFromInvite with the Sec-Fetch-Site the browser
+// sends on the sign-in request: same-origin from the landing's own button.
+func signInFromInviteVia(t *testing.T, profile service.Profile, legalInForce bool, fetchSite string, setup func(*sql.DB) string) (string, *sql.DB) {
+	t.Helper()
 	database := openMigratedTestDB(t)
 	effective := time.Now().AddDate(1, 0, 0)
 	if legalInForce {
@@ -488,7 +505,14 @@ func signInFromInvite(t *testing.T, profile service.Profile, legalInForce bool, 
 	token := setup(database)
 
 	client := noRedirectClient(t)
-	loginResp, err := client.Get(server.URL + "/auth/google/login?invite=" + token)
+	loginReq, err := http.NewRequest(http.MethodGet, server.URL+"/auth/google/login?invite="+token, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fetchSite != "" {
+		loginReq.Header.Set("Sec-Fetch-Site", fetchSite)
+	}
+	loginResp, err := client.Do(loginReq)
 	if err != nil {
 		t.Fatalf("login: %v", err)
 	}
@@ -599,5 +623,91 @@ func TestInviteSignInWhileSignUpIsClosed(t *testing.T) {
 	}
 	if n := countUsersWithEmail(t, database, "marcus@example.com"); n != 0 {
 		t.Errorf("accounts for marcus = %d, want none", n)
+	}
+}
+
+// A link to the sign-in route on another site must not join a signed-in
+// visitor with no press: Google reuses its session silently (Slice 62 review).
+func TestInviteSignInFromAnotherSiteDoesNotJoin(t *testing.T) {
+	for _, site := range []string{"cross-site", ""} {
+		var eventID int64
+		var token string
+		profile := service.Profile{Sub: "bob", Email: "bob@example.com", Name: "Bob"}
+		location, database := signInFromInviteVia(t, profile, false, site, func(database *sql.DB) string {
+			if _, err := db.UpsertUserByGoogleSub(database, "bob", "bob@example.com", "Bob", ""); err != nil {
+				t.Fatal(err)
+			}
+			token, eventID = seedInviteEvent(t, database, "")
+			return token
+		})
+		if want := "http://localhost:5173/invite/" + token; location != want {
+			t.Errorf("Sec-Fetch-Site %q: location = %q, want the landing %q", site, location, want)
+		}
+		bob, _ := db.GetUserByGoogleSub(database, "bob")
+		if _, found, _ := db.GetEventRole(database, eventID, bob.ID); found {
+			t.Errorf("Sec-Fetch-Site %q: joined with no press", site)
+		}
+	}
+}
+
+// A locked link refuses a new account whose email Google did not verify, even
+// when the address matches.
+func TestInviteSignInLockedUnverified(t *testing.T) {
+	var token string
+	profile := service.Profile{Sub: "tomas", Email: "tomas@example.com", Name: "Tomas", EmailUnverified: true}
+	location, database := signInFromInvite(t, profile, false, func(database *sql.DB) string {
+		if err := db.SetSignupMode(database, domain.SignupOpen); err != nil {
+			t.Fatal(err)
+		}
+		token, _ = seedInviteEvent(t, database, "tomas@example.com")
+		return token
+	})
+	if !strings.HasPrefix(location, "http://localhost:5173/invite/"+token+"?error=wrong_account") {
+		t.Fatalf("callback location = %q, want the wrong-account landing", location)
+	}
+	if n := countUsersWithEmail(t, database, "tomas@example.com"); n != 0 {
+		t.Errorf("accounts = %d, want none", n)
+	}
+}
+
+// Two joins racing on a once link admit exactly one, and the other is told the
+// link was used rather than getting a server error.
+func TestInviteOnceLinkRace(t *testing.T) {
+	server, database, _ := newInviteTestServer(t)
+	eventID := seedEvent(t, server.URL)
+	token := tokenOf(t, makeInvite(t, server.URL, eventID, map[string]any{"role": "viewer", "expiresDays": 7, "singleUse": true}))
+
+	const n = 6
+	clients := make([]*http.Client, n)
+	for i := range clients {
+		_, clients[i] = seedPerson(t, database, server.URL, fmt.Sprintf("r%d", i), fmt.Sprintf("r%d@example.com", i), "R")
+	}
+	statuses := make(chan int, n)
+	start := make(chan struct{})
+	for _, c := range clients {
+		go func(c *http.Client) {
+			<-start
+			req, _ := http.NewRequest(http.MethodPost, server.URL+"/invites/"+token+"/join", nil)
+			resp, err := c.Do(req)
+			if err != nil {
+				statuses <- 0
+				return
+			}
+			_ = resp.Body.Close()
+			statuses <- resp.StatusCode
+		}(c)
+	}
+	close(start)
+	counts := map[int]int{}
+	for range clients {
+		counts[<-statuses]++
+	}
+	if counts[http.StatusOK] != 1 || counts[http.StatusConflict] != n-1 {
+		t.Fatalf("statuses = %v, want one 200 and %d 409", counts, n-1)
+	}
+	var members int
+	_ = database.QueryRow(`SELECT COUNT(*) FROM event_memberships WHERE event_id = ?`, eventID).Scan(&members)
+	if members != 1 {
+		t.Errorf("members = %d, want 1", members)
 	}
 }

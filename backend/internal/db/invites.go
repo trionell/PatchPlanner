@@ -61,12 +61,11 @@ func MaskEmail(email string) string {
 		return "•••"
 	}
 	local := []rune(email[:at])
+	// Two characters, one for a short address, none for a one-character one:
+	// never the whole local part.
 	keep := 2
 	if len(local) <= 2 {
-		keep = 1
-	}
-	if len(local) < keep {
-		keep = len(local)
+		keep = len(local) - 1
 	}
 	return string(local[:keep]) + "•••" + email[at:]
 }
@@ -276,9 +275,15 @@ func PreviewInvite(database *sql.DB, token string, user *domain.User, now time.T
 	}
 	if r.lockedMail != "" {
 		preview.LockedEmailMasked = MaskEmail(r.lockedMail)
-		if user != nil && !strings.EqualFold(user.Email, r.lockedMail) {
-			preview.State = domain.InviteStateWrongAccount
-			return preview, nil
+		if user != nil {
+			verified, err := emailVerified(database, user.ID)
+			if err != nil {
+				return domain.InvitePreview{}, err
+			}
+			if !verified || !strings.EqualFold(user.Email, r.lockedMail) {
+				preview.State = domain.InviteStateWrongAccount
+				return preview, nil
+			}
 		}
 	}
 	event := r.event
@@ -291,10 +296,18 @@ func PreviewInvite(database *sql.DB, token string, user *domain.User, now time.T
 }
 
 // InviteLockMismatch reports whether token names a live link locked to an
-// email other than email — the check that keeps a locked link from creating
+// email other than email, or to any email when Google did not verify it — the check that keeps a locked link from creating
 // an account for anyone else (Slice 62). An unknown or dead link is no
 // mismatch: it admits nobody anyway.
-func InviteLockMismatch(database *sql.DB, token, email string, now time.Time) (bool, error) {
+func emailVerified(database *sql.DB, userID int64) (bool, error) {
+	var verified bool
+	if err := database.QueryRow(`SELECT email_verified FROM users WHERE id = ?`, userID).Scan(&verified); err != nil {
+		return false, fmt.Errorf("read email verified: %w", err)
+	}
+	return verified, nil
+}
+
+func InviteLockMismatch(database *sql.DB, token, email string, verified bool, now time.Time) (bool, error) {
 	if !ValidInviteToken(token) {
 		return false, nil
 	}
@@ -305,7 +318,7 @@ func InviteLockMismatch(database *sql.DB, token, email string, now time.Time) (b
 	if err != nil {
 		return false, fmt.Errorf("load invite: %w", err)
 	}
-	return r.deadState(now) == "" && r.lockedMail != "" && !strings.EqualFold(r.lockedMail, email), nil
+	return r.deadState(now) == "" && r.lockedMail != "" && (!verified || !strings.EqualFold(r.lockedMail, email)), nil
 }
 
 // JoinResult is what a join did: the event, and the state when it did not.
@@ -317,9 +330,11 @@ type JoinResult struct {
 }
 
 // JoinInvite makes user a member through token. The use is taken by one
-// conditional UPDATE in the same transaction as the membership, so two joins
-// racing on a once link admit exactly one: SQLite serialises the writes and
-// the second UPDATE matches no row.
+// conditional UPDATE that is the transaction's **first** statement: it takes
+// the write lock before any read lock, so a second join racing on a once link
+// waits on the busy timeout instead of failing, then matches no row. Every
+// condition — live, not a member, the lock's email verified and equal — is in
+// that one statement. When it takes nothing, the landing's own read says why.
 func JoinInvite(database *sql.DB, token string, user domain.User, now time.Time) (JoinResult, error) {
 	if !ValidInviteToken(token) {
 		return JoinResult{State: domain.InviteStateUnknown}, nil
@@ -330,49 +345,44 @@ func JoinInvite(database *sql.DB, token string, user domain.User, now time.Time)
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	r, err := loadInviteByToken(tx, token)
+	var inviteID, eventID int64
+	var role string
+	var createdBy sql.NullInt64
+	err = tx.QueryRow(`
+		UPDATE event_invites SET use_count = use_count + 1
+		WHERE token_hash = ? AND `+liveWhere+`
+		  AND (locked_email IS NULL OR (
+			locked_email = (SELECT email FROM users WHERE id = ?)
+			AND (SELECT email_verified FROM users WHERE id = ?) = 1))
+		  AND NOT EXISTS (SELECT 1 FROM events e WHERE e.id = event_invites.event_id AND e.owner_user_id = ?)
+		  AND NOT EXISTS (SELECT 1 FROM event_memberships m WHERE m.event_id = event_invites.event_id AND m.user_id = ?)
+		RETURNING id, event_id, role, created_by_user_id`,
+		HashInviteToken(token), formatSQLTime(now), user.ID, user.ID, user.ID, user.ID).Scan(&inviteID, &eventID, &role, &createdBy)
 	if errors.Is(err, sql.ErrNoRows) {
-		return JoinResult{State: domain.InviteStateUnknown}, nil
-	}
-	if err != nil {
-		return JoinResult{}, fmt.Errorf("load invite: %w", err)
-	}
-	result := JoinResult{EventID: r.eventID}
-
-	var owner sql.NullInt64
-	var memberRole sql.NullString
-	if err := tx.QueryRow(`SELECT e.owner_user_id, (SELECT role FROM event_memberships WHERE event_id = e.id AND user_id = ?) FROM events e WHERE e.id = ?`,
-		user.ID, r.eventID).Scan(&owner, &memberRole); err != nil {
-		return JoinResult{}, fmt.Errorf("check membership: %w", err)
-	}
-	if (owner.Valid && owner.Int64 == user.ID) || memberRole.Valid {
-		result.State = domain.InviteStateMember
+		_ = tx.Rollback()
+		preview, err := PreviewInvite(database, token, &user, now)
+		if err != nil {
+			return JoinResult{}, err
+		}
+		result := JoinResult{State: preview.State}
+		if preview.Event != nil {
+			result.EventID = preview.Event.ID
+		}
+		// Live by the read but refused by the write: it was used up between them.
+		if result.State == domain.InviteStateLive {
+			result.State = domain.InviteStateUsed
+		}
 		return result, nil
 	}
-	if dead := r.deadState(now); dead != "" {
-		result.State = dead
-		return result, nil
-	}
-	if r.lockedMail != "" && !strings.EqualFold(user.Email, r.lockedMail) {
-		result.State = domain.InviteStateWrongAccount
-		return result, nil
-	}
-
-	taken, err := tx.Exec(`UPDATE event_invites SET use_count = use_count + 1 WHERE id = ? AND `+liveWhere, r.id, formatSQLTime(now))
 	if err != nil {
 		return JoinResult{}, fmt.Errorf("take invite: %w", err)
 	}
-	if n, _ := taken.RowsAffected(); n == 0 {
-		result.State = domain.InviteStateUsed
-		return result, nil
-	}
 	if _, err := tx.Exec(`INSERT INTO event_memberships (event_id, user_id, role, invited_by_user_id) VALUES (?, ?, ?, ?)`,
-		r.eventID, user.ID, r.role, r.createdBy); err != nil {
+		eventID, user.ID, role, createdBy); err != nil {
 		return JoinResult{}, fmt.Errorf("add member: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return JoinResult{}, fmt.Errorf("commit join: %w", err)
 	}
-	result.State = domain.InviteStateLive
-	return result, nil
+	return JoinResult{EventID: eventID, State: domain.InviteStateLive}, nil
 }

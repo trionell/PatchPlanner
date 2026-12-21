@@ -128,9 +128,12 @@ PatchPlanner**.
 
 The landing's sign-in SHALL send the token to the sign-in route, which SHALL keep
 it beside the OAuth state for the length of the round trip. After a successful
-sign-in the callback SHALL return to the link's page instead of `/`. Arriving
-there signed in, from that round trip, on a live link the account may use, the
-page SHALL join at once and open the event's Overview.
+sign-in the callback SHALL return to the link's page instead of `/`. When the
+sign-in was started by the landing's own button on this site, and the account
+needs no acceptance, the server SHALL join on the way back and open the event's
+Overview. A sign-in started from anywhere else SHALL return to the link's page
+and SHALL NOT join: a page on another site must not be able to join a signed-in
+visitor with no press.
 
 Signed in without that round trip, the page SHALL show the invite and join only
 on **Join as …**: a signed-in person always sees what they are joining first.
@@ -142,6 +145,13 @@ on **Join as …**: a signed-in person always sees what they are joining first.
 - **THEN** they land on the event's Overview as a member with the link's role,
   having pressed nothing else
 
+#### Scenario: A sign-in link on another site
+
+- **WHEN** a page on another site sends a signed-in visitor to the sign-in route
+  with a link's token
+- **THEN** after Google they land on the link's page, not on the event, and are
+  not a member until they press **Join as …**
+
 #### Scenario: Signed in
 
 - **WHEN** a signed-in non-member opens a live link
@@ -151,10 +161,14 @@ on **Join as …**: a signed-in person always sees what they are joining first.
 ### Requirement: Joining by link is checked when it happens
 
 Joining SHALL succeed only while the link is live and, for a locked link, only
-when the signed-in account's email equals the locked email (case ignored). A join
+when the signed-in account's email equals the locked email (case ignored) and
+Google verified that email at the account's latest sign-in. An unverified email
+SHALL read as the wrong account, and SHALL NOT create an account through a
+locked link. A join
 SHALL add the account as a member with the link's role and the link's maker as
 the inviter. A once link SHALL be used up by the first join and SHALL admit
-nobody after; two joins racing on a once link SHALL admit exactly one. An
+nobody after; two joins racing on a once link SHALL admit exactly one, and the other SHALL
+be answered with the used-up state, never a server error. An
 until-expiry link SHALL count each join. A member or the owner opening a link
 SHALL keep their role and SHALL NOT use the link. Joining SHALL require the
 account to have accepted the terms in force.

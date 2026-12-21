@@ -41,6 +41,13 @@ func TestListUsers(t *testing.T) {
 	if len(users) != 1 {
 		t.Fatalf("users = %+v, want only the co-member", users)
 	}
+	// Name, email and picture only: no sign-up or last sign-in time.
+	shape := decodeJSON[[]map[string]any](t, raw)
+	for key := range shape[0] {
+		if key != "id" && key != "email" && key != "name" && key != "pictureUrl" {
+			t.Errorf("GET /users carries %q", key)
+		}
+	}
 
 	var found bool
 	for _, u := range users {

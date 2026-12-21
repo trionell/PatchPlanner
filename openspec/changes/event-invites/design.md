@@ -92,10 +92,17 @@ like the state cookie) beside `pp_oauth_state`. The callback reads and clears it
    `/invite/<token>?error=wrong_account&email=…`.
 2. The sign-up gate refuses a new account → redirect to
    `/invite/<token>?error=not_allowed&email=…` instead of `/login`.
-3. After the session is made: if the account needs no acceptance, the server
+3. After the session is made, **only when the sign-in request carried
+   `Sec-Fetch-Site: same-origin`** (the landing's own button; the cookie value
+   is then `join.<token>`): if the account needs no acceptance, the server
    tries the join; success redirects to `/events/<id>`, anything else to
    `/invite/<token>`, where the page shows the state. If it needs acceptance,
    redirect to `/invite/<token>` and the page shows the accept step.
+
+Without that header the callback lands on `/invite/<token>` and joins nothing
+(found in review): a link to the sign-in route on any page would otherwise join a
+signed-in visitor, because Google reuses its session with no prompt. A browser
+that sends no `Sec-Fetch-Site` gets the landing and its **Join** button.
 
 The join on return happens on the server, so the client has no "just came back"
 flag to carry. *Alternative:* a `?auto=1` the page acts on. That is a URL that
@@ -104,12 +111,18 @@ seeing what it is.
 
 ### Joining
 
-One transaction: `UPDATE event_invites SET use_count = use_count + 1 WHERE id = ?
-AND revoked_at IS NULL AND expires_at > ? AND (single_use = 0 OR use_count = 0)`;
-zero rows → re-read and report the state; else insert the membership with
-`invited_by_user_id = created_by_user_id`. Member and owner are checked first and
-use nothing. Two racing joins on a once link: SQLite serialises the writes, and
-the second `UPDATE` matches no row.
+One transaction whose **first** statement is the take: `UPDATE event_invites SET
+use_count = use_count + 1 WHERE token_hash = ? AND <live> AND <lock satisfied>
+AND <not owner> AND <not member> RETURNING …`; then the membership insert with
+`invited_by_user_id = created_by_user_id`. Taking the write lock before any read
+lock matters in rollback-journal mode: a transaction that reads first and then
+writes cannot use the busy handler, so a racing join failed with *database is
+locked* (found in review). Zero rows → roll back and answer with the landing's
+own read of the state.
+
+A lock is satisfied only by a **verified** email. `users.email_verified`
+(migration 067) is written at every sign-in from Google's answer, because the
+join happens in a later request that never sees the profile.
 
 ### Transfer and the catalog copy
 
@@ -138,8 +151,9 @@ of a catalog their other events use.
 ### `GET /users`
 
 `db.ListCoMembers(userID)`: events the caller owns or is a member of, then their
-owners and members, minus the caller. Same JSON shape as today, with `isAdmin`
-and `status` still blanked.
+owners and members, minus the caller. The response is `{id, name, email,
+pictureUrl}` only: a link makes strangers co-members, and sign-up and last
+sign-in times are not the picker's to hand out.
 
 ### Frontend
 
@@ -174,4 +188,6 @@ secret shown once*.
 
 ## Migration Plan
 
-Migration 066 is additive. Down drops the table. No data conversion.
+Migrations 066 and 067 are additive. Down drops the table and the column. No
+data conversion; every existing account reads unverified until its next sign-in,
+which only matters for a link locked to its email.

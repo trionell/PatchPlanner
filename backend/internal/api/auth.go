@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -50,6 +51,10 @@ const oauthStateCookieName = "pp_oauth_state"
 // trip, beside the state cookie and for as long (Slice 62).
 const inviteCookieName = "pp_invite"
 
+// inviteJoinPrefix marks a carried link whose sign-in the landing's own button
+// started, so the callback may join without a second press.
+const inviteJoinPrefix = "join."
+
 // Register wires the unauthenticated auth routes: signing in, completing
 // the OAuth round trip, and signing out are all reachable without an
 // existing session.
@@ -86,10 +91,20 @@ func (h AuthHandler) login(w http.ResponseWriter, r *http.Request) {
 	// A sign-in from a link's landing carries the link, so the callback can
 	// bring the person back to it. Only a token of the right shape is kept:
 	// it is written into a redirect on the way back.
+	//
+	// The join on the way back is only for a sign-in the landing's own button
+	// started. Anything else — a link to this route on another site — would let
+	// a page join a signed-in visitor to an event with no press, since Google
+	// reuses its session silently (Slice 62 review). Such a link still brings
+	// the person back to the landing, which asks.
 	if token := r.URL.Query().Get("invite"); db.ValidInviteToken(token) {
+		value := token
+		if r.Header.Get("Sec-Fetch-Site") == "same-origin" {
+			value = inviteJoinPrefix + token
+		}
 		http.SetCookie(w, &http.Cookie{
 			Name:     inviteCookieName,
-			Value:    token,
+			Value:    value,
 			Path:     "/",
 			HttpOnly: true,
 			SameSite: http.SameSiteLaxMode,
@@ -112,9 +127,12 @@ func (h AuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 	// The state cookie is single-use; clear it on the way out regardless
 	// of outcome.
 	http.SetCookie(w, &http.Cookie{Name: oauthStateCookieName, Value: "", Path: "/", MaxAge: -1})
-	invite := ""
-	if c, err := r.Cookie(inviteCookieName); err == nil && db.ValidInviteToken(c.Value) {
-		invite = c.Value
+	invite, joinOnReturn := "", false
+	if c, err := r.Cookie(inviteCookieName); err == nil {
+		token, pressed := strings.CutPrefix(c.Value, inviteJoinPrefix)
+		if db.ValidInviteToken(token) {
+			invite, joinOnReturn = token, pressed
+		}
 		http.SetCookie(w, &http.Cookie{Name: inviteCookieName, Value: "", Path: "/", MaxAge: -1})
 	}
 
@@ -155,7 +173,7 @@ func (h AuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 	// the switch says (Slice 62). Recorded as the not-on-the-list refusal it
 	// amounts to.
 	if isNew && invite != "" {
-		mismatch, err := db.InviteLockMismatch(h.DB, invite, profile.Email, h.now())
+		mismatch, err := db.InviteLockMismatch(h.DB, invite, profile.Email, !profile.EmailUnverified, h.now())
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "check invite")
 			return
@@ -188,6 +206,10 @@ func (h AuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 	user, err := db.UpsertUserByGoogleSub(h.DB, profile.Sub, profile.Email, profile.Name, profile.PictureURL)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "create user")
+		return
+	}
+	if err := db.SetEmailVerified(h.DB, user.ID, !profile.EmailUnverified); err != nil {
+		writeError(w, http.StatusInternalServerError, "record email verified")
 		return
 	}
 	// Set, never cleared: the env var names admins, the DB keeps them.
@@ -262,7 +284,11 @@ func (h AuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 		MaxAge:   int(h.Config.SessionTTL.Seconds()),
 	})
 	if invite != "" {
-		http.Redirect(w, r, h.Config.FrontendURL+h.afterInviteSignIn(user, invite), http.StatusFound)
+		landing := "/invite/" + invite
+		if joinOnReturn {
+			landing = h.afterInviteSignIn(user, invite)
+		}
+		http.Redirect(w, r, h.Config.FrontendURL+landing, http.StatusFound)
 		return
 	}
 	http.Redirect(w, r, h.Config.FrontendURL+"/", http.StatusFound)
