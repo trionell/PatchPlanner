@@ -1,0 +1,1346 @@
+<!DOCTYPE html>
+<!-- PatchPlanner: mockup for Slice 61, the OpenSpec change account-legal. Revision 1, for approval
+     before the proposal and the specs are written.
+
+     What prompted it: ROADMAP "Slices 59–63", Slice 61. Google will not move the OAuth client to
+     Production without a privacy policy URL, and the app has no account page of any kind. The
+     slice serves legal/terms-of-service.md and legal/privacy-policy.md at /terms and /privacy,
+     stores acceptance per user as version and time, stops at an accept step on first sign-in and
+     after a version change, and lets a user export their own data and delete their own account.
+
+     Already decided by the user (2026-12-21): deleting an account deletes every event it owns,
+     including events other people are members of, and the confirm must name those events and
+     their members. Google is the only sign-in; there is no mail provider. The admin sees account
+     data only. No admin acts on an admin, self included (Slice 60). Revoking admin stays a manual
+     database edit (Slice 60). The legal texts are the user's drafts; their placeholders are now
+     filled in, so the text shown here is the files' own body, verbatim, with no brackets left.
+     Everything else here is a proposal.
+
+     The argument: the legal texts are a page anyone can read, at a reading measure, outside the
+     app shell; nobody reaches the app without having accepted the current version, and a changed
+     version says what changed; a returning user who will not accept can still take their data
+     and leave; the account has one page, reached from your own name; export is one ZIP of JSON;
+     and delete names every shared event and every person in it before it asks.
+
+     Checked against the running code, not assumed: Login.tsx (no legal links today), Layout.tsx's
+     header (name and avatar are not a link; there is no footer), MobileNav's More sheet (Admin,
+     My Defaults, Sign out), App.tsx (no /account, /terms or /privacy route), lib/admin.ts's
+     deleteSentences and deleteLabel, db.DeleteAccount (events bind only to their owner's catalog,
+     so owned inventories go with no one else's event touched), and StartPage.tsx's footer. The
+     database was not opened.
+
+     Live: the legal reader in §01 (switch documents, switch signed in and out, jump by section),
+     the accept step in §04 and §05 (accept or decline), and the account page in §07 (three sample
+     accounts; Download, Delete account…, the confirm, and where it lands). Everything else is
+     drawn by the same functions from fixed samples, held still.
+
+     CSS: everything above "ADDITIONS FOR CHANGE account-legal" is carried verbatim from
+     admin-console's mockup, which carried matrix-view's and its predecessors'. The additions open
+     with the tokens the inherited block lacks, then Card, the reader, the accept step and the
+     account page.
+
+     Form: a full document, as the previous mockups were, because the publisher refuses content that
+     does not begin with a doctype. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Terms, privacy and your account mockup</title>
+<meta name="claude:search" content="Interactive design mockup for PatchPlanner's terms of service and privacy policy pages, the step where a user accepts the terms on first sign-in or after they change, and an account page where a user downloads their data or deletes their account, drawn for desktop and for a 375 px phone.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f5,#0c0c0e);--ink:light-dark(#18181b,#f4f4f5);--soft:light-dark(#52525b,#a1a1aa);--rule:light-dark(#d4d4d8,#27272a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1080px;margin:auto;padding:36px 20px 80px}
+h1{font-size:34px;line-height:1.1;margin:0 0 10px}h2{font-size:21px;margin:44px 0 6px}p{max-width:68ch;margin:0 0 14px;color:var(--soft)}
+li{max-width:68ch;margin-bottom:8px;color:var(--soft)}li b,p b{color:var(--ink)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px}
+/* app */
+.app{color-scheme:dark;background:#18181b;border:1px solid #27272a;border-radius:8px;color:#e4e4e7;font-size:14px;display:flex;overflow:hidden}
+.scroll{flex:1;overflow:auto}.plane{position:relative;width:620px;height:380px}
+.mono,.lab{font-family:ui-monospace,Menlo,Consolas,monospace}
+.lab{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#a1a1aa;font-weight:500}
+.node{position:absolute;width:200px;background:#1f2028;border:1px solid #3f3f46;border-radius:7px;box-shadow:0 2px 8px #0006}
+.node.desk{border-color:#f59e0b8c}
+.nh{height:20px;display:flex;align-items:center;justify-content:space-between;padding:0 6px;border-bottom:1px solid #27272a;background:#09090b99;border-radius:6px 6px 0 0}
+.nf{height:24px;display:flex;align-items:center;padding:0 6px;border-top:1px solid #27272a;font-size:10px;color:#a1a1aa}
+.row{position:relative;display:flex;align-items:center;gap:5px;padding-right:6px;font-size:11px;border-bottom:1px solid #27272a99}
+.row:last-child{border:0}.row.on,.row.held{background:#f59e0b1a}
+.tape{width:3px;align-self:stretch}
+.grip{width:14px;align-self:stretch;display:grid;place-items:center;color:#52525b;cursor:grab;touch-action:none;margin-left:-1px}
+.row:hover .grip{color:#d4d4d8}.held .grip{color:#fcd34d!important;cursor:grabbing}
+.nm{flex:1;display:flex;gap:6px;align-items:center;background:none;border:0;color:#d4d4d8;font:inherit;padding:0;text-align:left;height:100%;cursor:pointer}
+.nm span:first-child{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.on .nm span:first-child{font-weight:600;color:#fafafa}
+.md{font-size:10px;color:#71717a;white-space:nowrap}
+.pv{width:8px;height:3px;border-radius:2px;background:#3f3f46}.pv.v{background:#ef4444;box-shadow:0 0 5px #ef4444a6}
+.ports span{display:flex;height:20px;align-items:center;justify-content:flex-end;gap:4px;font:9px ui-monospace,monospace;color:#52525b}
+.dot{width:8px;height:8px;border-radius:9px;border:1px solid #71717a;display:block}
+.line{position:absolute;left:0;right:0;height:2px;margin-top:-1px;background:#f59e0b;z-index:3;pointer-events:none}
+svg.c{position:absolute;inset:0;width:620px;height:380px;pointer-events:none}
+.insp{width:240px;flex:none;border-left:1px solid #27272a;padding:10px;display:flex;flex-direction:column;gap:10px}
+.fld{display:grid;grid-template-columns:44px 1fr;gap:8px;align-items:center}
+.box{height:28px;border:1px solid #3f3f46;border-radius:6px;background:#09090b;color:#f4f4f5;font-size:12px;padding:0 8px;display:flex;align-items:center;width:100%;font-family:inherit}
+.ord{display:flex;align-items:center;gap:8px;font-size:11px;color:#71717a}.ord input{width:56px;flex:none;font-family:ui-monospace,monospace}
+input:focus-visible,button:focus-visible{outline:2px solid #f59e0b;outline-offset:1px}
+.phone{flex-direction:column;max-width:340px;background:#1f2028;border-radius:16px 16px 0 0;padding:14px;gap:12px}
+.phone .box{height:40px;font-size:16px}.phone .fld{grid-template-columns:52px 1fr}.phone .ord{font-size:13px}.phone .ord input{width:76px}
+.still{padding:24px}.still .node{position:relative;box-shadow:none}
+@media(max-width:700px){.app.live{flex-direction:column}.insp{width:auto;border-left:0;border-top:1px solid #27272a}}
+/* ADDITIONS FOR SLICE 52 */
+h2 i{font:500 13px ui-monospace,Menlo,Consolas,monospace;color:var(--soft);margin-right:10px}
+.tbl{overflow-x:auto;margin:0 0 14px}table{border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:7px 18px 7px 0;border-bottom:1px solid var(--rule);white-space:nowrap}
+th{font-weight:500;color:var(--soft)}td:nth-child(n+3),th:nth-child(n+3){text-align:right;font-variant-numeric:tabular-nums}
+blockquote{margin:0 0 14px;padding:12px 16px;border:1px solid var(--rule);border-radius:5px;max-width:74ch}blockquote p{color:var(--ink);margin:0}blockquote p+p{margin-top:10px}
+.out{font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--soft);margin:10px 0 0;max-width:none}
+.pg{font:inherit;font-size:14px;padding:6px 12px;border:1px solid var(--soft);border-radius:6px;background:none;color:var(--ink);cursor:pointer;margin:12px 0 0}
+/* the panel at the app's own metrics: graph/tokens.ts */
+.bx{position:absolute;width:200px;background:#1f2028;border:1px solid #3f3f46;border-radius:7px;box-shadow:0 2px 8px #0006;line-height:1.5}
+.bx.desk{border-color:#f59e0b8c}.bx.sel{border-color:#f59e0b;box-shadow:0 0 0 2px #f59e0b4d}
+.bh{display:flex;align-items:center;gap:6px;width:100%;border:0;border-bottom:1px solid #27272a;background:none;padding:4px 6px;font-family:inherit;font-size:11px;font-weight:600;line-height:1.5;color:#f4f4f5;text-align:left}
+button.bh,button.bf{cursor:pointer}.bh b{margin-left:auto;border-radius:3px;background:#27272a;padding:0 4px;font:400 10px/1.5 ui-monospace,Menlo,monospace;color:#a1a1aa}
+.bb{padding:4px 0}.bb.dv{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}.dv>div{display:flex;flex-direction:column;gap:4px}
+.bf{display:block;width:100%;border:0;border-top:1px solid #27272a;background:none;padding:2px 6px 4px;font:10px/1.5 ui-monospace,Menlo,monospace;color:#71717a;text-align:left}button.bf:hover{color:#d4d4d8}
+.bare .bf{border-top:0}
+.pr{position:relative;display:flex;height:18px;align-items:center;gap:6px;padding:0 6px;font-size:11px;color:#d4d4d8}
+.pr.sp{justify-content:space-between}.pr.sp>span{display:flex;align-items:center;gap:6px}.pr.rt{flex-direction:row-reverse}
+.pd{flex:none;width:7px;height:7px;border-radius:9px;border:1px solid #71717a;background:#27272a;display:block}
+/* numbers are missing here: a line between two rows, adding no height */
+.cut::before{content:"";position:absolute;left:20px;right:20px;top:-.5px;height:1px;background:#71717a}.dv .cut::before{top:-2.5px;left:6px;right:6px}
+.pl{position:relative}.pl svg{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.rail{width:240px;flex:none;border-left:1px solid #27272a;padding:10px;display:flex;flex-direction:column;gap:10px;line-height:1.5}
+.rh{display:flex;align-items:center}.rh button{margin-left:auto;border:0;background:none;color:#71717a;padding:0;font-size:14px;line-height:1;cursor:pointer}
+.ti{font-size:14px;font-weight:600;color:#f4f4f5}.lab2{font:500 10px/1.5 ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:#71717a}
+.gh{display:flex;justify-content:space-between;align-items:baseline}.gh .md{font-size:10px}
+.sec{display:flex;flex-direction:column;gap:6px}.act{display:flex;gap:6px}
+.btn{height:28px;padding:0 10px;border:1px solid #3f3f46;border-radius:6px;background:#18181b;color:#f4f4f5;font:500 12px Inter,system-ui,sans-serif;cursor:pointer}.btn:hover{background:#27272a}.btn:disabled{opacity:.5;pointer-events:none}
+.gr{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;touch-action:manipulation;user-select:none}
+.cl{height:24px;padding:0;display:flex;align-items:center;justify-content:center;gap:2px;border-radius:6px;font:10px ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;cursor:pointer}
+.cl.s{border:1px solid #52525b;background:#18181b;color:#f4f4f5}.cl.h{border:1px dashed #52525b;background:none;color:#a1a1aa;text-decoration:line-through}
+.cl.p{border:1px solid transparent;background:#27272a;color:#d4d4d8;cursor:default}.cl .pd{width:5px;height:5px;border:0}
+.cl:hover:not(.p){border-color:#a1a1aa}
+.key{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:10px;color:#a1a1aa}.key span{display:flex;align-items:center;gap:4px}.key .cl{width:20px;height:16px;border-radius:4px;cursor:default;font-size:9px}
+.nt{display:flex;flex-direction:column;gap:4px;border:1px solid #27272a;border-radius:5px;background:#09090b99;padding:6px;font-size:11px;line-height:1.375;color:#a1a1aa}
+.leg{display:flex;align-items:center;gap:8px;font-size:10px}.leg svg{position:static}
+.sheet{width:375px;max-width:100%;background:#18181b;border:1px solid #3f3f46;border-radius:12px 12px 0 0;color:#e4e4e7;color-scheme:dark}
+.sheet .hd{display:flex;align-items:center;border-bottom:1px solid #27272a;padding:8px 16px}.sheet .hd button{margin-left:auto;width:44px;height:44px;border:0;background:none;color:#a1a1aa;font-size:18px}
+.sheet .bd{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.sheet .gr{grid-template-columns:repeat(6,1fr);gap:6px}.sheet .cl{height:44px;font-size:13px;gap:4px}.sheet .cl .pd{width:7px;height:7px}.sheet .btn{height:44px;flex:1;font-size:14px}.sheet .key{font-size:12px}.sheet .key .cl{width:26px;height:20px;font-size:10px}.sheet .gh .md{font-size:12px}
+.fig{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start;padding:24px}.fig .bx{position:relative;box-shadow:none}.fig figure{margin:0;width:200px}.fig figcaption{font-size:12px;line-height:1.45;color:#a1a1aa;margin-bottom:10px}
+@media(max-width:700px){.rail{width:100%;border-left:0;border-top:1px solid #27272a}.gr{max-width:340px}}
+/* ADDITIONS FOR CHANGE device-jacks */
+/* tokens: Tailwind's zinc and amber as the app uses them (design/tokens.md §1, §2, §5) */
+:root{--z950:#09090b;--z900:#18181b;--z850:#1f2028;--z800:#27272a;--z700:#3f3f46;--z600:#52525b;--z500:#71717a;--z400:#a1a1aa;--z300:#d4d4d8;--z200:#e4e4e7;--z100:#f4f4f5;--a500:#f59e0b;--a400:#fbbf24;--a300:#fcd34d;--r400:#f87171;--e400:#34d399;--row:#27272a99;--inset:#09090b99;--edit:#f59e0b0d;--stripe:#ffffff05;--ring:#f59e0b66;--scrim:#09090bcc;--paper:#ffffff;
+ --cR:#ef4444;--cO:#f97316;--cG:#22c55e;--cV:#a78bfa;--cB:#38bdf8;--cK:#f472b6}
+.mono{font-variant-numeric:tabular-nums}
+.app .pl{flex:none}
+/* a stereo jack: one connector, one dot, a second ring. Box-shadow, so the dot stays 7 px in the layout and on the cable's end */
+.hit{display:grid;place-items:center;width:15px;height:15px;margin:-4px;padding:0;border:0;background:none;cursor:pointer;flex:none}
+.hit:hover .pd{border-color:var(--z300)}
+.pd.ring{margin:0 2px;box-shadow:0 0 0 2px var(--z850),0 0 0 3px var(--c,var(--z500))}
+.pd.pn{background:var(--a500)!important;border-color:var(--a500)!important}
+.pd.ring.pn{box-shadow:0 0 0 2px var(--z850),0 0 0 3px var(--a500),0 0 0 5px var(--ring)}
+.lr{display:flex;flex-direction:column;justify-content:space-between;height:28px;font:10px/10px ui-monospace,Menlo,monospace;color:var(--z500);flex:none}
+.jn{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pr.rt .jn{text-align:right}
+.tg{flex:none;font:10px/1 ui-monospace,Menlo,monospace;color:var(--z400)}
+.pr.sp>span{display:flex;align-items:center;gap:6px}
+.pl svg path.in-rt{stroke:var(--z500);stroke-width:1;stroke-dasharray:3 3;opacity:.75}
+.pl svg.ov{z-index:2}.ytag text{font:10px ui-monospace,Menlo,monospace;fill:var(--z300)}
+.col{display:flex;flex-direction:column;gap:4px}
+.runh{display:flex;align-items:center;height:18px;border-top:1px solid var(--z800);padding:0 6px;justify-content:flex-end}
+.bb.rl{padding:0}
+.mo{position:relative;display:flex;align-items:center;gap:6px;padding:0 6px 0 0;border-bottom:1px solid var(--row);font-size:11px;color:var(--z300)}.mo:last-child{border-bottom:0}
+.mo .tape{width:3px;align-self:stretch;flex:none}.mo .nm2{flex:1;padding-left:3px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pair{display:flex;flex-direction:column;gap:13px;padding:0;border:0;background:none;cursor:pointer}
+.pair2{display:flex;flex-direction:column;gap:13px}
+.pl svg path{fill:none;stroke-width:2}
+.status{display:flex;flex-wrap:wrap;gap:4px 14px;border-top:1px solid var(--z800);background:var(--inset);padding:8px 12px;font-size:11px;color:var(--z400)}
+.status b{font-weight:500;color:var(--e400)}
+.app.col1{flex-direction:column}
+.out b{color:var(--ink);font-weight:500}
+kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--rule);border-radius:4px;padding:0 4px}
+/* the catalog sheet and its row editor (components.md §2, patterns.md §2) */
+.st{width:100%;font-size:12px;color:var(--z200)}
+.st th{background:var(--inset);font:500 10px ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--z500);padding:6px 8px;border-bottom:1px solid var(--z800);text-align:left}
+.st td{padding:4px 8px;border-bottom:1px solid var(--row);color:var(--z200);text-align:left;white-space:nowrap}
+.st .sr{cursor:pointer}.st .sr:hover td{background:var(--z800)}.st .zb td{background:var(--stripe)}
+.st .open td{background:var(--edit);border-bottom-color:transparent}.st .edr>td{padding:0 8px 8px;background:var(--edit);white-space:normal}
+.st .num{text-align:right;font-family:ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;color:var(--z400)}.st .mu{color:var(--z500)}.st .wr{white-space:normal}
+.re{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;border-left:2px solid var(--a500);border-radius:0 6px 6px 0;background:var(--edit);padding:10px 12px}
+.fs{display:flex;flex-direction:column;gap:4px}
+.in{height:32px;border:1px solid var(--z700);border-radius:6px;background:var(--z900);color:var(--z100);font:12px Inter,system-ui,sans-serif;padding:0 8px}
+.in.n{width:56px;font-family:ui-monospace,Menlo,monospace}.in.p{width:68px}.in.w{width:220px}.in.w2{width:160px}
+.acts{display:flex;gap:8px;margin-left:auto}
+.btn.pri{height:32px;background:var(--a500);border-color:var(--a500);color:var(--z950)}.btn.pri:hover{background:var(--a400)}
+.btn.gh{height:32px;border-color:transparent;background:none;color:var(--z300)}.btn.red{color:var(--r400)}
+.w100{width:100%}
+.sg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--z700);border-radius:6px;background:var(--z900)}
+.sg button{height:26px;padding:0 8px;border:0;border-radius:4px;background:none;color:var(--z400);font:12px Inter,system-ui,sans-serif;cursor:pointer}
+.sg button[aria-pressed=true]{background:var(--z700);color:var(--z100)}
+/* the connector profile */
+.pf{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--z800);padding-top:10px}
+.pfh{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.pfh .md{margin-left:auto}
+.pfb{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:12px 24px;align-items:start}
+.side{display:flex;flex-direction:column;gap:6px}.side+.side{border-top:1px solid var(--z800);padding-top:8px}
+.run{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:var(--z500)}
+.run .md{margin-left:auto;font-family:ui-monospace,Menlo,monospace}
+.x{width:28px;height:28px;border:0;border-radius:6px;background:none;color:var(--z500);cursor:pointer;font-size:12px}.x:hover{background:var(--z800);color:var(--r400)}
+.add{align-self:flex-start}
+.route{display:flex;flex-direction:column;gap:8px;min-width:0}
+.say{font-size:11px;line-height:1.45;color:var(--z400);max-width:60ch}.say b{color:var(--z200);font-weight:500}
+.mx{border-collapse:collapse;font:10px/1 ui-monospace,Menlo,monospace;color:var(--z500)}
+.mx th,.mx td{padding:0;border-bottom:0;background:none;text-transform:none;letter-spacing:0;text-align:center;white-space:nowrap;font-weight:400}
+.mx thead th{height:16px;padding:0 1px}
+.mx tbody th{text-align:left;padding-right:8px;font:11px Inter,system-ui,sans-serif;color:var(--z300)}
+.mx td{width:24px;height:24px;border-left:1px solid var(--row)}.mx .lk1{border-left:1px solid var(--z700)}
+.mx tbody tr:nth-child(even) td{background:var(--stripe)}
+.mx button{width:24px;height:24px;display:grid;place-items:center;padding:0;border:0;background:none;cursor:pointer}
+.mx button i{display:block;width:10px;height:10px;border:1px solid var(--z600)}
+.mx button:hover i{border-color:var(--z300)}.mx button.on i{background:var(--a400);border-color:var(--a400)}
+.mxk{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:10px;color:var(--z400)}.mxk span{display:flex;align-items:center;gap:5px}.mxk i{display:block;width:10px;height:10px;border:1px solid var(--z600)}.mxk i.on{background:var(--a400);border-color:var(--a400)}
+/* the Rig drawer and a GearCard (patterns.md §3) */
+.drw{position:relative;width:100%;max-width:760px;background:var(--z950);border:1px solid var(--z700);border-radius:8px;color:var(--z200)}
+.drw .dh{padding:16px 20px;border-bottom:1px solid var(--z800)}.drw .dh b{display:block;font-size:18px;font-weight:600;color:var(--z100)}.drw .dh span{font-size:12px;color:var(--z400)}
+.drw .db{padding:14px 20px;display:flex;flex-direction:column;gap:8px}.drw .df{padding:10px 20px;border-top:1px solid var(--z800);font-size:12px;color:var(--z500)}
+.dsh{display:flex;align-items:center;gap:8px}.dsh .md{color:var(--z600)}
+.gc{display:flex;flex-direction:column;gap:6px;border:1px solid var(--z800);background:var(--z900);border-radius:6px;padding:8px 10px}
+.gt{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.gt b{font-size:14px;font-weight:500;color:var(--z100)}.gt>span{font-size:12px;color:var(--z400)}.gt .sp{flex:1}
+.gsp{display:flex;flex-wrap:wrap;gap:2px 12px;font:10px ui-monospace,Menlo,monospace;color:var(--z500)}.gsp b{font-weight:400;color:var(--z300)}
+.chip{display:inline-flex;align-items:center;border-radius:999px;padding:1px 6px;font-size:10px;font-weight:500;background:var(--z800);color:var(--z300)}
+.gf{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;border-left:2px solid var(--a500);border-radius:0 6px 6px 0;background:var(--edit);padding:8px 10px}
+.cp{width:100%;display:flex;flex-direction:column;gap:4px;border:1px solid var(--z800);border-radius:5px;background:var(--inset);padding:6px 8px;font-size:11px;line-height:1.45;color:var(--z400)}
+.cp ul{margin:0;padding-left:16px}.cp li{margin:0;color:var(--z300);font-size:11px;max-width:none}.cp .act{margin-top:2px}
+.dlg{position:absolute;inset:0;display:grid;place-items:center;background:var(--scrim);border-radius:8px;padding:16px}
+.dlg>div{width:100%;max-width:380px;display:flex;flex-direction:column;gap:12px;background:var(--z900);border:1px solid var(--z700);border-radius:8px;padding:16px;font-size:14px;color:var(--z300)}
+.dlg b{color:var(--z100);font-size:16px;font-weight:600}.dlg .acts{justify-content:flex-end}
+/* chains (components.md, event/ChainCell) */
+.chn{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;font:11px/1.6 ui-monospace,Menlo,monospace;color:var(--z300)}
+.chn i{font-style:normal;color:var(--z600)}.chn u{text-decoration:none;border-bottom:1px dotted var(--z600)}.chn .bad{color:var(--r400)}.chn .t{color:var(--z500)}
+.chn em{font-style:normal;color:var(--z100)}
+.paper{background:var(--paper);border-radius:4px;padding:10px;display:inline-block}
+/* the phone (tokens.md §7, components.md §5) */
+.sheet .in{height:40px;font-size:14px;padding:0 12px}.sheet .in.n{width:76px}.sheet .in.p{width:96px}
+.sheet .sg{padding:0;gap:0;width:100%}.sheet .sg button{flex:1;height:42px;border-radius:5px;font-size:14px}
+.sheet .x{width:44px;height:44px;font-size:14px}
+.sheet .pf{border-top:0;padding-top:0;gap:14px}.sheet .side{gap:8px}
+.prun{display:flex;flex-direction:column;gap:8px;border:1px solid var(--z800);background:var(--z900);border-radius:6px;padding:10px 12px}
+.prun .ln{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--z500)}.prun .ln .in:not(.n):not(.p){flex:1}
+.prun .md{font-size:12px}
+.rrow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;border-bottom:1px solid var(--row);font-size:14px;color:var(--z200)}
+.rrow select{width:140px}
+.sheet .btn{height:40px;font-size:14px;flex:none}.sheet .add{width:100%}
+.sheet .bd.sc{max-height:640px;overflow-y:auto}
+.phc{width:375px;max-width:100%;border:1px solid var(--z700);border-radius:18px;overflow:hidden;background:var(--z950);color:var(--z200)}
+.phc .bar{display:flex;align-items:center;gap:8px;height:56px;padding:0 12px;border-bottom:1px solid var(--z800);font-size:14px;font-weight:600;color:var(--z100)}
+.phc .win{height:300px;overflow:auto;background:var(--z900)}
+.phc .sheet{width:100%;border-width:1px 0 0;border-radius:12px 12px 0 0}
+.nt2{display:flex;flex-direction:column;gap:4px;border:1px solid var(--z800);border-radius:5px;background:var(--inset);padding:8px;font-size:12px;line-height:1.45;color:var(--z400)}
+.nt2 .r{display:flex;justify-content:space-between;gap:10px}.nt2 .r span:last-child{color:var(--z200);text-align:right}
+.info{display:flex;gap:8px;font-size:12px;line-height:1.45;color:var(--z400)}.info i{flex:none;width:18px;height:18px;border:1px solid var(--z600);border-radius:9px;display:grid;place-items:center;font:600 11px Inter,system-ui,sans-serif;font-style:normal;color:var(--z400)}
+@media(max-width:700px){.drw .db,.drw .dh{padding-inline:12px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* revision 3: a device that follows instead of racking, the gap foot, the leg buttons */
+.bb.dv2{position:relative;padding:0}.dv2 .c{position:absolute;top:4px;bottom:4px;width:calc(50% - 4px)}.dv2 .l{left:0}.dv2 .r{right:0}
+.dv2 .pr,.dv2 .runh{position:absolute;left:0;right:0}
+.tg{margin:0 0 0 4px}.pr.rt .tg{margin:0 4px 0 0}
+.jn>span{display:inline}
+.bf.gap{color:var(--a300)}
+.status.warn{border-top-color:var(--a500)}.status b.w{color:var(--a300)}
+.pg.sm{margin:4px 6px 0 0;padding:3px 10px;font-size:13px}
+/* ADDITIONS FOR CHANGE matrix-view */
+:root{--a100:#fef3c7;--grid:#27272a99;--boxr:#3f3f46;--sel:#f59e0b26;--aim:#ffffff0d;--ask:#f59e0b0f;--askr:#f59e0b66;--hatch:#71717a38;--cT:#2dd4bf;--errb:#991b1b;--err:#450a0a80;--errt:#fca5a5;--c:20px}
+main{max-width:1176px}
+h1{max-width:none}
+.try{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.try .pg{margin:0}
+/* the panel (patterns.md §1) */
+.mp{display:flex;flex-direction:column;overflow:hidden;color-scheme:dark;background:var(--z950);border:1px solid var(--z700);border-radius:12px;color:var(--z200);font:12px/1.5 Inter,system-ui,sans-serif;margin:0 0 14px}
+.mbar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-bottom:1px solid var(--z800);padding:10px 12px}
+.mbar .t{font-size:14px;font-weight:600;color:var(--z100);margin-right:4px}.mbar .g{flex:1}
+.mbar .sg button{height:24px;font-weight:500}.mbar .sg button[aria-pressed=true]{background:var(--a500);color:var(--z950)}
+.mbar .in{flex:0 1 240px;min-width:140px}
+.ix{flex:none;display:flex;gap:16px;border-bottom:1px solid var(--z800);padding:0 12px}
+.ix button{height:33px;border:0;border-bottom:2px solid transparent;background:none;color:var(--z400);font:12px Inter,system-ui,sans-serif;padding:0;cursor:pointer}
+.ix button[aria-pressed=true]{border-color:var(--a500);color:var(--z100)}.ix span{font:11px ui-monospace,Menlo,monospace;color:var(--z500);margin-left:6px}
+/* the grid: 20 px lines, a 200 px row head, a 116 px column head */
+.ms{flex:1 1 auto;min-height:0;overflow:auto;position:relative;outline:0;overscroll-behavior:contain}
+.mp:has(.ms:focus-visible){border-color:var(--a500);box-shadow:0 0 0 1px var(--a500)}
+.mw{position:relative;min-width:0}
+.mt{position:sticky;top:0;z-index:4;display:flex;background:var(--z950);border-bottom:1px solid var(--z700)}
+.mc{position:sticky;left:0;z-index:5;flex:none;display:flex;flex-direction:column;justify-content:flex-end;padding:0 8px 5px;background:var(--z950);border-right:1px solid var(--z700);font-size:10px;line-height:1.5;color:var(--z500)}
+.mh{position:relative;flex:none;background:var(--z950)}
+.mg{position:absolute;top:0;height:20px;display:flex;align-items:center;gap:5px;padding:0 5px;border:0;border-left:1px solid var(--boxr);background:var(--z900);font:500 11px Inter,system-ui,sans-serif;color:var(--z300);white-space:nowrap;overflow:hidden}
+button.mg{cursor:pointer}button.mg:hover{color:var(--z100)}
+.mg em,.vh em,.rg em{font:10px ui-monospace,Menlo,monospace;color:var(--z500);font-variant-numeric:tabular-nums}
+.mg>i,.rg>i,.vh>i{font-style:normal;font-size:8px;color:var(--z500)}
+.vh{position:absolute;top:20px;width:20px;height:96px;display:flex;align-items:center;gap:5px;writing-mode:vertical-rl;transform:rotate(180deg);padding:5px 0 3px;border:0;border-right:1px solid var(--grid);background:none;font:11px/20px Inter,system-ui,sans-serif;color:var(--z300);white-space:nowrap;overflow:hidden;text-align:left}
+.vh.b{border-right-color:var(--boxr)}.vh.tall{top:0;height:116px}.vh b,.rl b{font:400 11px ui-monospace,Menlo,monospace;color:var(--z500);font-variant-numeric:tabular-nums}
+.vh .d,.rl .d{color:var(--z500)}.vh.on,.rl.on{background:var(--z800);color:var(--z100)}.vh.se b,.rl.se b{color:var(--a300)}
+.vh.fo{background:var(--z900);cursor:pointer}
+.mr{position:sticky;left:0;z-index:3;flex:none;background:var(--z950);border-right:1px solid var(--z700)}
+.rg{position:absolute;left:0;height:20px;width:100%;display:flex;align-items:center;gap:5px;border:0;border-top:1px solid var(--boxr);background:var(--z900);padding:0 8px;font:500 11px Inter,system-ui,sans-serif;color:var(--z300);white-space:nowrap}
+button.rg{cursor:pointer}.rg em{margin-left:auto}.rg u{font:10px ui-monospace,Menlo,monospace;color:var(--z500);text-decoration:underline dotted}
+.rl{position:absolute;left:0;width:100%;height:20px;display:flex;align-items:center;gap:6px;padding-right:6px;border-bottom:1px solid var(--grid);font-size:11px;color:var(--z300);white-space:nowrap}
+.rl.b{border-top:1px solid var(--boxr)}.rl s{width:3px;align-self:stretch;flex:none}.rl b{width:17px;text-align:right;flex:none}.rl .n{overflow:hidden;text-overflow:ellipsis;flex:1}
+.rl .x{width:auto;height:auto;color:var(--a300);font:10px ui-monospace,Menlo,monospace}.rl .ring,.vh .ring{flex:none;width:5px;height:5px;border-radius:9px;background:var(--z500);box-shadow:0 0 0 1px var(--z950),0 0 0 2px var(--z500);margin:2px}
+.mb{position:relative;flex:none;cursor:default;touch-action:pan-x pan-y;user-select:none;background:linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/20px 20px,linear-gradient(transparent 19px,var(--grid) 19px) 0 0/20px 20px}
+.mb>*{position:absolute;pointer-events:none}
+.gr0{left:0;height:20px;background:var(--z900);border-top:1px solid var(--boxr)}.gc0{top:0;width:1px;background:var(--boxr)}
+.cutr{left:0;height:1px;background:var(--z500)}.cutc{top:0;width:1px;background:var(--z500)}
+.ht{background:repeating-linear-gradient(135deg,transparent 0 3px,var(--hatch) 3px 4px),var(--z950)}
+.aim{background:var(--aim)}
+.k{width:20px;height:20px;display:flex;align-items:center;justify-content:center;gap:1px;font:10px/1 ui-monospace,Menlo,monospace;color:var(--z200)}
+.k i{display:block;width:10px;height:10px;background:var(--k,var(--a500));border-radius:1px;flex:none}
+.k.dead i{background:none;border:2px solid var(--z500)}
+.k.st i{box-shadow:0 0 0 2px var(--z950),0 0 0 3px var(--k,var(--a500))}.k.st.dead i{box-shadow:0 0 0 2px var(--z950),0 0 0 3px var(--z500)}
+.k.was{opacity:.28}.k.sel{background:var(--sel);box-shadow:inset 0 0 0 1px var(--a500)}
+.k.gh{background:var(--sel);box-shadow:inset 0 0 0 1px var(--a500)}
+.k.no{box-shadow:inset 0 0 0 1px var(--z400);background:repeating-linear-gradient(135deg,transparent 0 3px,var(--z500) 3px 4px)}.k.no i{display:none}
+.k.way{background:none;box-shadow:inset 0 0 0 1px var(--r400)}.k.way i{opacity:.35}
+.k.way::after{content:"";position:absolute;inset:2px;background:linear-gradient(45deg,transparent 46%,var(--r400) 46% 54%,transparent 54%),linear-gradient(-45deg,transparent 46%,var(--r400) 46% 54%,transparent 54%)}
+.k.can i{background:none;border:1px solid var(--z300)}.k.cur{box-shadow:inset 0 0 0 2px var(--a500)}
+.fd{width:20px;height:20px;text-align:center;font:10px/20px ui-monospace,Menlo,monospace;color:var(--z300);font-variant-numeric:tabular-nums}
+.mq{border:1px dashed var(--a500);background:var(--sel)}
+/* the line that closes the grid: reads a point, holds a block, asks */
+.ml{flex:none;border-top:1px solid var(--z800);background:var(--inset);min-height:33px;padding:7px 12px;font-size:11px;color:var(--z400);display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.ml b{font-weight:500;color:var(--z100)}.ml .sp{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.ml .lg{display:flex;align-items:center;gap:5px;font-size:10px}.ml .lg .k,.ml .lg .ht{position:relative;width:14px;height:14px;display:flex}.ml .lg .k.way{width:16px;height:16px}
+.ml.hold{border-top-color:var(--a500)}
+.ml .btn{height:26px;padding:0 9px;font-size:12px}.ml .btn.pri{height:26px}.ml .btn.gh{height:26px;border-color:transparent;background:none}
+.stp{display:inline-flex;align-items:center;gap:3px}.stp .btn{width:26px;padding:0}.ml .lab2{font-size:10px}
+.ml label{display:flex;align-items:center;gap:6px;color:var(--z300);cursor:pointer}.ml input[type=checkbox]{accent-color:var(--a500)}
+.ml .say2{flex-basis:100%;color:var(--z300)}.ml .why{color:var(--a300)}
+.q{width:100%;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-start;border:1px solid var(--askr);background:var(--ask);border-radius:6px;padding:8px 10px;font-size:12px;color:var(--z300)}
+.q>div:first-child{flex:1 1 320px;display:flex;flex-direction:column;gap:3px}.q strong{font-weight:600;color:var(--a100)}.q .w{font:11px/1.6 ui-monospace,Menlo,monospace}.q .w i{font-style:normal;color:var(--a300)}
+.q .a{display:flex;gap:6px;margin-left:auto}.q summary{cursor:pointer;color:var(--z400)}
+.ml .er{border:1px solid var(--errb);background:var(--err);color:var(--errt);border-radius:6px;padding:6px 10px}
+.emp{padding:28px 16px;font-size:13px;color:var(--z400);display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+/* arrangements of specimens */
+.pair22{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,500px),1fr));gap:18px 22px;margin:0 0 14px}
+.pair22>figure{margin:0}.pair22 figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:62ch}.pair22 figcaption b{color:var(--ink)}
+.small{zoom:.72}
+.tbl td.w2{white-space:normal;min-width:230px;text-align:left}.tbl .l3 td,.tbl .l3 th{text-align:left}
+.tbl table{width:100%}.mono2{font:13px ui-monospace,Menlo,monospace}
+/* the phone: the same grid, held. Every length is a count of lines times --s, so a zoom is one number */
+.phs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,375px),1fr));gap:26px 22px;align-items:start;margin:0 0 14px}.phs figure{margin:0;min-width:0}.phs figure.wide{grid-column:1/-1}
+.phs figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:375px;min-height:81px}.phs figcaption b{color:var(--ink)}.phs .wide figcaption{min-height:0;max-width:62ch}
+.lv{display:flex;flex-wrap:wrap;gap:26px;align-items:flex-start;margin:0 0 22px}.lv>div:last-child{flex:1 1 320px;min-width:0}.lv ol{padding-left:20px;margin:0 0 12px}.lv li{margin:0 0 8px}
+.hm{position:relative;width:375px;max-width:100%;height:667px;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--z700);border-radius:18px;background:var(--z950);color:var(--z200);color-scheme:dark;font:13px/1.35 Inter,system-ui,sans-serif;-webkit-text-size-adjust:none}
+.hm.full{position:fixed;inset:0;z-index:50;width:auto;height:100dvh;border:0;border-radius:0}.lock,.lock body{overflow:hidden}
+.hm *{box-sizing:border-box}.hm button{-webkit-tap-highlight-color:transparent;touch-action:manipulation;cursor:pointer}
+.tp{flex:none;display:flex;flex-wrap:wrap;gap:4px;padding:2px 4px;border-bottom:1px solid var(--z800);align-items:center}
+.ib{flex:none;min-width:44px;height:44px;border:0;border-radius:6px;background:none;color:var(--z300);font:18px Inter,system-ui,sans-serif}.ib.sl{font-size:14px;padding:0 8px;color:var(--a400)}.ib.sl[aria-pressed=true]{background:var(--a500);color:var(--z950);font-weight:500}
+.tp select,.tp .fi{height:44px;min-width:0;border:1px solid var(--z700);border-radius:6px;background:var(--z900);color:var(--z100);font:16px Inter,system-ui,sans-serif;padding:0 6px}.tp select{flex:1 1 0}.tp .fi{flex:1 1 100%}.tp .fi[hidden]{display:none}
+.hm .ms{flex:1 1 0;overflow:auto;touch-action:pan-x pan-y;overscroll-behavior:none;scrollbar-width:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.hm .ms::-webkit-scrollbar{display:none}
+.hm .mw{width:calc(var(--rh) + var(--nx)*var(--s) + var(--tx,0px));height:calc(var(--hh) + var(--ny)*var(--s) + var(--ty,0px))}
+.mt0{position:sticky;top:0;z-index:4;display:flex;width:100%;height:var(--hh);background:var(--z950);border-bottom:1px solid var(--z700)}.by0{display:flex}
+.mc0{position:sticky;left:0;z-index:5;flex:none;width:var(--rh);display:flex;flex-direction:column;justify-content:flex-end;padding:0 6px 4px;background:var(--z950);border-right:1px solid var(--z700);font-size:10px;color:var(--z500)}
+.mh0{position:relative;flex:none;width:calc(var(--nx)*var(--s))}
+.mr0{position:sticky;left:0;z-index:3;flex:none;width:var(--rh);height:calc(var(--ny)*var(--s));background:var(--z950);border-right:1px solid var(--z700)}
+.mb0{position:relative;flex:none;width:calc(var(--nx)*var(--s));height:calc(var(--ny)*var(--s));background:linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/var(--s) var(--s),linear-gradient(var(--grid) 1px,transparent 1px) 0 0/var(--s) var(--s)}.tiny .mb0{background:none;box-shadow:inset -1px -1px 0 var(--boxr)}
+.cb0{position:absolute;top:0;left:calc(var(--p)*var(--s));width:calc(var(--n)*var(--s));height:20px;border:0;border-left:1px solid var(--boxr);background:var(--z900);color:var(--z300);font:500 11px/20px Inter,system-ui,sans-serif;padding:0 4px;text-align:left;overflow:clip;white-space:nowrap}.cb0 span{position:sticky;left:calc(var(--rh) + 4px)}
+.cb0.fo{height:100%}.hm:not(.sm) .cb0.fo span,.sm .cb0.fo span{position:static;writing-mode:vertical-rl;transform:rotate(180deg);display:block;height:100%;width:100%;line-height:calc(var(--s) - 8px);text-align:left}
+.ch0{position:absolute;top:20px;left:calc(var(--p)*var(--s));width:var(--s);height:calc(var(--hh) - 21px);display:flex;align-items:center;gap:5px;writing-mode:vertical-rl;transform:rotate(180deg);padding:5px 0 3px;border-right:1px solid var(--grid);font-size:11px;line-height:1;color:var(--z300);white-space:nowrap;overflow:hidden}.ch0.tall{top:0;height:calc(var(--hh) - 1px)}.ch0.b{border-right-color:var(--boxr)}
+.hm b{font-weight:500}.ch0 b,.rh0 b{font:400 11px/1 ui-monospace,Menlo,monospace;color:var(--z500)}.hm .d{color:var(--z500)}
+.sm .ch0{writing-mode:horizontal-tb;transform:none;border:0;justify-content:center;overflow:visible;padding:0}.sm .ch0 b{font-size:10px}
+.rh0,.rg0{position:absolute;left:0;top:calc(var(--p)*var(--s));width:100%;height:var(--s);display:flex;align-items:center;gap:5px;padding-right:4px;border-top:1px solid var(--grid);font-size:11px;line-height:1;color:var(--z300);white-space:nowrap}.rh0.b{border-top-color:var(--boxr)}
+.rh0 s{width:3px;align-self:stretch;flex:none}.rh0 b{width:14px;text-align:right;flex:none}.rh0 .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:1.3}.rh0 .x{font:10px ui-monospace,Menlo,monospace;color:var(--a300)}
+.rh0 .ring,.ch0 .ring{flex:none;width:5px;height:5px;border-radius:9px;background:var(--z500);box-shadow:0 0 0 1px var(--z950),0 0 0 2px var(--z500);margin:2px}
+.rg0{border:0;border-top:1px solid var(--boxr);background:var(--z900);font-family:Inter,system-ui,sans-serif;font-weight:500;padding:0 4px 0 6px}.rg0 span{overflow:hidden;text-overflow:ellipsis;line-height:1.3}.rg0 em{margin-left:auto;font:10px ui-monospace,Menlo,monospace;color:var(--z500)}
+.sm .rh0{left:20px;width:24px;border:0;padding:0;gap:0}.sm .rh0 s{position:absolute;left:0;height:100%}.sm .rh0 b{font-size:10px;width:19px}
+.rb0{position:absolute;left:0;top:calc(var(--p)*var(--s));width:20px;height:calc(var(--n)*var(--s));border:0;border-top:1px solid var(--boxr);background:var(--z900);color:var(--z300);font:500 11px/20px Inter,system-ui,sans-serif;padding:0;overflow:hidden}.rb0 span{display:block;writing-mode:vertical-rl;transform:rotate(180deg);width:20px;margin:auto 0;white-space:nowrap}
+/* the fold mark: the desktop's, drawn larger. Open points down, folded points at what it hides */
+.rg0 i,.cb0 i,.rb0 i{flex:none;font:12px/1 Inter,system-ui,sans-serif;color:var(--z300)}.cb0 i{margin-right:4px}.cb0.fo i{margin:0 0 4px}.rb0{display:flex;flex-direction:column;align-items:center}.rb0 i{height:12px;margin-top:2px}.rb0[aria-expanded=false]{overflow:visible;justify-content:center}.rb0[aria-expanded=false] i{margin:0}
+.sm .cb0.fo{overflow:visible;padding:0}.hm.sm .cb0.fo span{writing-mode:horizontal-tb;transform:none;display:flex;align-items:center;justify-content:center;width:100%;height:100%}.sm .cb0.fo i{margin:0}.rg0:active,.cb0:active,.rb0:active{background:var(--z700)}
+.ch0.on,.rh0.on{background:var(--z800)}.on b,.on .n,.ch0.on span{color:var(--z100)!important}
+.mk>*{position:absolute;left:calc(var(--x)*var(--s));top:calc(var(--y)*var(--s));pointer-events:none}
+.vl{width:1px;height:100%;background:var(--boxr)}.hb{width:100%;height:var(--s);background:var(--z900);border-top:1px solid var(--boxr)}.hb.c{height:1px;background:var(--z500);border:0}.vl.c{background:var(--z500)}
+.mk .hx{width:var(--s);height:var(--s);border:solid transparent;border-width:1px 0 0 1px;background:repeating-linear-gradient(135deg,transparent 0 3px,var(--hatch) 3px 4px) padding-box}
+.ax{width:var(--s);height:100%;background:#ffffff14}.ay{width:100%;height:var(--s);background:#ffffff14}
+.hm .k{width:var(--s);height:var(--s)}.hm .k i{width:max(4px,min(16px,calc(var(--s)*.5)));height:max(4px,min(16px,calc(var(--s)*.5)))}.hm .k u{text-decoration:none;font-size:10px}.hm .k u:empty,.sm .k u{display:none}
+.tiny .k{display:block}.tiny .k i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}.tiny .k.dead i{border-width:1px}.tiny .k.st i{box-shadow:none}.tiny .k.sel,.tiny .k.gh{box-shadow:none}
+.rg1{width:var(--s);height:var(--s)}.rg1::after{content:"";position:absolute;left:50%;top:50%;width:max(16px,100%);height:max(16px,100%);transform:translate(-50%,-50%);border:2px solid var(--a500);border-radius:3px}
+.fd0{width:var(--s);height:var(--s);display:flex;align-items:center;justify-content:center;font:10px/1 ui-monospace,Menlo,monospace;color:var(--z300)}
+.mq0{width:calc(var(--w)*var(--s));height:calc(var(--v)*var(--s));border:2px solid var(--a500);background:var(--sel)}
+.hd{position:absolute;display:none;z-index:2;width:44px;height:44px;touch-action:none;left:max(-6px,calc(var(--x)*var(--s) - 34px));top:max(-6px,calc(var(--y)*var(--s) - 34px))}.hd.z{left:min(calc(100% - 38px),calc(var(--x)*var(--s) - 10px));top:min(calc(100% - 38px),calc(var(--y)*var(--s) - 10px))}
+.hd::after{content:"";position:absolute;inset:11px;border-radius:99px;background:var(--a500);border:3px solid var(--z950);box-shadow:0 0 0 1px var(--a500)}
+.bt{flex:none;border-top:1px solid var(--z700);background:var(--inset);padding:4px 8px calc(4px + env(safe-area-inset-bottom))}
+.hl{min-height:48px;display:flex;flex-direction:column;justify-content:center;gap:2px}.ln2{display:flex;align-items:center;gap:8px;min-height:48px}.tx{flex:1;min-width:0}.t1{color:var(--z200)}.t1 b{color:var(--z100)}.t2{font-size:12px;color:var(--z400)}.t2.l{color:var(--z300)}.hm .why{color:var(--a300)}
+.hbn{flex:none;min-width:72px;height:44px;border:1px solid var(--z700);border-radius:6px;background:none;color:var(--z100);font:500 14px Inter,system-ui,sans-serif;padding:0 10px}.hbn.pri{background:var(--a500);border-color:var(--a500);color:var(--z950)}.hbn.red{color:var(--r400)}.ln2>.hbn.pri,.ln2>.hbn.red{min-width:88px}
+.act0{display:flex;gap:8px;padding:2px 0 4px}.act0 .hbn{flex:1 1 auto}.act0 .pri,.act0 .red{flex-grow:2}
+.hm .chk{display:flex;gap:10px;align-items:center;min-height:44px;color:var(--z300);cursor:pointer}.hm .chk input{width:22px;height:22px;flex:none;accent-color:var(--a500)}
+.tl{display:flex;flex-wrap:wrap;gap:4px;justify-content:space-between;border-top:1px solid var(--z800);padding-top:3px}.tl button{width:44px;height:44px;border:0;background:none;color:var(--z200);font:18px Inter,system-ui,sans-serif;padding:0}.ar{display:flex;border:1px solid var(--z700);border-radius:6px;margin:-1px}.ar button{font-size:13px}.ar button+button{border-left:1px solid var(--z800)}
+.zc{display:flex}.tl .rd0{width:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}.rd0 b{font:12px/1.2 ui-monospace,Menlo,monospace;color:var(--z100)}.rd0 span{font-size:12px;line-height:1.2;color:var(--a400)}
+.asks .tl{display:none}.hm .q{display:flex;flex-direction:column;flex-wrap:nowrap;gap:8px;font-size:13px;margin:4px 0;padding:8px 10px}.hm .q>div:first-child{flex:0 1 auto;min-height:62px;max-height:220px;overflow:auto;overscroll-behavior:contain}.hm .q .r{grid-template-columns:78px minmax(0,1fr);gap:6px}.hm .q .a{margin:0;width:100%}.hm .q summary{min-height:44px;display:flex;align-items:center}
+.hm .q .big{flex:1;height:44px;border:1px solid var(--z700);border-radius:6px;background:none;color:var(--z100);font:500 14px Inter,system-ui,sans-serif}
+.mn{position:absolute;inset:0;z-index:9;display:flex;flex-direction:column;justify-content:flex-end}.mn[hidden]{display:none}.scr0{position:absolute;inset:0;background:var(--scrim)}.sht0{position:relative;background:var(--z950);border-top:1px solid var(--z700);border-radius:12px 12px 0 0;padding-bottom:env(safe-area-inset-bottom);overflow:auto}.sht0 .h{display:flex;align-items:center;justify-content:space-between;padding:4px 4px 4px 16px;border-bottom:1px solid var(--z800);font-size:14px}
+.mr1{display:block;width:100%;height:52px;border:0;border-bottom:1px solid var(--row);background:none;color:var(--z200);font:14px Inter,system-ui,sans-serif;text-align:left;padding:0 16px}.lgs{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:14px 16px;font-size:12px;color:var(--z400)}.lg0{display:flex;align-items:center;gap:8px;--s:20px}.lg0 .hx{width:20px;height:20px;background:repeating-linear-gradient(135deg,transparent 0 3px,var(--hatch) 3px 4px)}
+/* on its side: the bars stand beside the grid, because height is what is short */
+.hm.land{display:grid;grid-template-columns:minmax(0,1fr) 216px;grid-template-rows:auto minmax(0,1fr)}.hm.land:not(.full){width:667px;height:375px}.land .ms{grid-column:1;grid-row:1/3}.land .tp{grid-column:2;grid-row:1;border-left:1px solid var(--z700)}.land .tp select{flex:1 1 110px}.land .bt{grid-column:2;grid-row:2;border-left:1px solid var(--z700);border-top:0;display:flex;flex-direction:column;overflow:auto}.land .hl{flex:1;justify-content:flex-start}.land .ln2{flex-wrap:wrap;align-content:flex-start}.land .tx{flex-basis:100%}.land .act0{flex-wrap:wrap}.land .ln2 .hbn{flex:1}.land .ar{width:180px;justify-content:space-between}.land .zc{width:180px;justify-content:space-between}
+.only-s{display:none}@media(max-width:767px){.only-s{display:block}}
+.hm button:focus-visible,.hm select:focus-visible,.hm input:focus-visible{outline:2px solid var(--a500);outline-offset:-2px}
+@media(max-width:700px){.mbar .in{flex:1 1 100%}}
+.ml .btn.gh,.q .btn.gh{display:inline-flex;align-items:center}.ml .two{display:flex;flex-wrap:wrap;gap:4px 18px}.ml .stp:first-of-type{margin-left:6px}
+.cn{flex:none;font:10px ui-monospace,Menlo,monospace;color:var(--z400)}
+.q .r{display:grid;grid-template-columns:84px minmax(0,1fr);gap:8px}.q .r>span{font-weight:500}.q .rd{color:var(--r400)}.q .am{color:var(--a300)}.q details>div{color:var(--z300)}
+.yes{color:var(--ink);font-weight:500}.tbl .sm td{padding-block:6px}
+.land.asks .bt{overflow:hidden}.land .hl{min-height:0}.land:not(.asks) .hl{flex:1 0 auto}.hm.land .q{flex:1 1 auto;min-height:0}.hm.land .q>div:first-child{flex:1 1 0;min-height:0;max-height:none}.hm.land .q .r{grid-template-columns:minmax(0,1fr);gap:0}.hm.land .q .a{flex:none}
+/* a mark larger than its line must not lengthen the table */
+.mr0,.mh0{overflow:clip}
+/* ADDITIONS FOR CHANGE admin-console */
+/* tokens: the two the inherited block lacks (design/tokens.bmd §5: red-500 is destructive; §3 alert tint for an inline error) */
+:root{--r500:#ef4444;--r800:#991b1b;--r300:#fca5a5;--r950:#450a0a80;--scrim80:#09090bcc;--z950_40:#09090b66;--z950_95:#09090bf2}
+/* the desktop shell: patterns.bmd §6. Sidebar w-60 px-3 py-5, header h-14 px-8, main px-8 py-6 */
+.dk{overflow-x:auto;margin:0 0 14px;border-radius:12px}
+.shell{position:relative;display:flex;min-width:1040px;color-scheme:dark;background:var(--z950);border:1px solid var(--z800);border-radius:12px;overflow:hidden;color:var(--z100);font:14px/1.5 Inter,system-ui,sans-serif}
+.sb{flex:none;width:240px;border-right:1px solid var(--z800);padding:20px 12px}
+.brand{display:flex;align-items:center;gap:12px;padding:0 12px;margin-bottom:32px}
+.bm{display:grid;place-items:center;border-radius:6px;background:#f59e0b26;color:var(--a400);padding:8px}
+.brand b{display:block;font-size:14px;font-weight:600}.brand span{display:block;font-size:12px;color:var(--z500)}
+.nv{display:flex;flex-direction:column;gap:4px}
+.nv a{display:flex;align-items:center;gap:12px;border-left:2px solid transparent;padding:8px 12px;font-size:14px;color:var(--z400);text-decoration:none}
+.nv a.on{border-color:var(--a500);background:var(--z850);color:var(--a400)}
+.ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ic.l{width:20px;height:20px}.ic.s{width:14px;height:14px}
+.cnt{flex:1;display:flex;flex-direction:column;min-width:0}
+.hdr{flex:none;display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 32px;border-bottom:1px solid var(--z800);background:var(--z950_95)}
+.hdr h3{margin:0;font-size:16px;font-weight:600}
+.who{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--z300)}
+.av{width:32px;height:32px;border-radius:999px;display:grid;place-items:center;background:var(--z700);color:var(--z100);font-size:12px;font-weight:600}
+.so{display:flex;align-items:center;gap:6px;border:1px solid var(--z700);border-radius:6px;padding:6px 12px;font-size:12px;color:var(--z400)}
+.pgc{padding:24px 32px;display:flex;flex-direction:column;gap:16px}
+/* ui/Tabs: no trough; active is the amber fill (patterns.bmd §6) */
+.utl{display:inline-flex;flex-wrap:wrap;gap:4px}
+.utl button{border:0;border-radius:6px;padding:4px 12px;background:none;color:var(--z400);font:14px/1.5 Inter,system-ui,sans-serif;cursor:pointer}
+.utl button:hover{background:var(--z800);color:var(--z100)}
+.utl button.on{background:var(--a500);color:var(--z950);font-weight:600}
+/* the panel: ui/PatchPanel, rounded-xl border-zinc-700 on zinc-950/40 */
+.pn{border:1px solid var(--z700);border-radius:12px;background:var(--z950_40);overflow:hidden;font-size:12px;color:var(--z200)}
+.pb{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-bottom:1px solid var(--z800);padding:10px 12px}
+.pb .t{font-size:14px;font-weight:600;color:var(--z100);margin-right:4px}.pb .g{flex:1}
+.pb .in{height:28px}.pb .sg button{height:22px}.pb .sg button.on{background:var(--z700);color:var(--z100)}
+.btn.xs{height:28px;padding:0 10px;font-size:12px}
+.btn.ol{background:var(--z900);border-color:var(--z700)}
+.btn.rd{border-color:transparent;background:none;color:var(--r400)}.btn.rd:hover{background:var(--z800)}
+.btn.dz{background:var(--r500);border-color:var(--r500);color:#fff}.btn.dz:hover{background:var(--r400)}
+.btn.bmd{height:40px;padding:0 16px;font-size:14px}
+/* sheet cells this console adds: a faint zero, a quiet row, a day heading (the Sheet's section heading) */
+.st .z{color:var(--z600)}.st .q0 td{color:var(--z500)}.st .q0 td.nmx{color:var(--z400)}
+.st .day td{padding-top:12px;border-bottom-color:var(--z800)}.st .day:hover td{background:none}
+.st td.nmx{color:var(--z100)}.st td .you{color:var(--z500);margin-left:6px}
+.st .chip{margin-left:6px}
+.st .ac td{color:var(--z100);font-weight:500}.st .si td{color:var(--z400)}.st .si td.w3,.st .ac td.w3{font-weight:400}
+.st .rf td.kd{color:var(--z300)}
+.st .gone{color:var(--z500)}
+.st a.em{color:inherit;text-decoration:none;border-bottom:1px dotted var(--z600);cursor:pointer}.st a.em:hover{color:var(--z100)}
+.st .xc{width:36px;text-align:right}
+.st tr.lk{cursor:pointer}.st tr.lk:hover td{background:var(--z800)}
+/* the open row: patterns.bmd §2's editor construction, with no field to edit */
+.orow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;border-left:2px solid var(--a500);border-radius:0 6px 6px 0;background:var(--edit);padding:8px 12px}
+.orow .gsp{flex-basis:100%}.orow .sp{flex:1}.orow .say{max-width:72ch}
+.orow .kp{width:16px}
+.done{flex-basis:100%;font-size:11px;color:var(--z300)}
+/* the sign-up state: a note box (tokens.bmd §6, rounded-[5px], inset ground) */
+.su{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:10px 12px;border:1px solid var(--z800);border-radius:5px;background:var(--inset);padding:10px 12px;font-size:12px;line-height:1.45;color:var(--z400)}
+.su b{color:var(--z100);font-weight:600}.su p{margin:0;flex:1 1 360px;color:inherit;max-width:none}
+.su .lab2{flex-basis:100%}
+.adr{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px;margin:0 12px 10px;border-left:2px solid var(--a500);border-radius:0 6px 6px 0;background:var(--edit);padding:8px 12px}
+.adr .fs{flex:1 1 320px}.adr .in{width:100%}
+.adr .er{flex-basis:100%;border:1px solid var(--r800);background:var(--r950);color:var(--r300);border-radius:6px;padding:6px 10px;font-size:12px}
+/* the strip: PatchStatusRail's type, with its one control at h-6 */
+.status .sbt{height:24px;padding:0 8px;border:1px solid var(--z700);border-radius:6px;background:var(--z900);color:var(--z300);font:11px Inter,system-ui,sans-serif;cursor:pointer}
+.status .sbt.on{border-color:var(--a500);color:var(--a300)}
+.status .sp{flex:1}
+/* ui/Dialog and ui/ConfirmDialog: rounded-xl, zinc-900, header px-5 py-4 text-lg, max-w-md for a confirm */
+.ov{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:var(--scrim80);padding:16px}
+.dg{width:100%;max-width:448px;display:flex;flex-direction:column;background:var(--z900);border:1px solid var(--z700);border-radius:12px;box-shadow:0 25px 50px -12px #000c;color:var(--z100)}
+.dg.w2{max-width:520px}
+.dgh{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--z800);padding:16px 20px}
+.dgh b{font-size:18px;font-weight:600;overflow-wrap:anywhere}
+.dgx{flex:none;width:32px;height:32px;margin-right:-8px;display:grid;place-items:center;border:0;border-radius:6px;background:none;color:var(--z400);cursor:pointer}
+.dgb{padding:16px 20px;display:flex;flex-direction:column;gap:16px}
+.dgb p{margin:0;font-size:14px;line-height:1.5;color:var(--z400);max-width:none}.dgb p b{color:var(--z100);font-weight:500}
+.dga{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.dgf{display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--z800);padding:12px 20px}
+/* the login page: Login.tsx, max-w-sm, centred */
+.lg3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px;margin:0 0 14px}
+.lg3 figure{margin:0}.lg3 figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px}.lg3 figcaption b{color:var(--ink)}
+.lgn{color-scheme:dark;background:var(--z950);border:1px solid var(--z800);border-radius:12px;min-height:400px;display:flex;align-items:center;justify-content:center;padding:28px 24px;color:var(--z100);text-align:center}
+.lgn>div{width:100%;max-width:384px;display:flex;flex-direction:column;gap:24px}
+.lgn .bm{padding:12px;margin:0 auto}.lgn h4{margin:12px 0 0;font-size:24px;font-weight:600}.lgn .tg2{margin:4px 0 0;font-size:14px;color:var(--z400)}
+.lgn .err{border:1px solid var(--r800);background:var(--r950);color:var(--r300);border-radius:6px;padding:12px 16px;font-size:14px;line-height:1.45;text-align:center}
+.lgn .err b{font-weight:500;color:var(--z100);overflow-wrap:anywhere}
+.lgn .go{display:flex;align-items:center;justify-content:center;height:40px;border-radius:6px;background:var(--a500);color:var(--z950);font-size:14px;font-weight:500}
+.lgn .old{text-decoration:line-through;text-decoration-color:var(--z600)}
+/* the phone: patterns.bmd §7a shell, §7b panel, §7c row, §7d sheet; tokens.bmd §7 */
+.phs2{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,375px),1fr));gap:26px 22px;align-items:start;margin:0 0 14px}
+.phs2 figure{margin:0;min-width:0}.phs2 figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:62ch}.phs2 figcaption b{color:var(--ink)}
+.ph{position:relative;width:375px;max-width:100%;height:700px;display:flex;flex-direction:column;overflow:hidden;color-scheme:dark;background:var(--z950);border:1px solid var(--z700);border-radius:18px;color:var(--z100);font:14px/1.5 Inter,system-ui,sans-serif}
+.ph.sh{height:560px}
+.phh{flex:none;display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 16px;border-bottom:1px solid var(--z800);background:var(--z950_95)}
+.phh>span{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}.phh .bm{padding:6px}.phh .av{width:28px;height:28px;font-size:11px}
+.phb{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;padding:16px}
+.phb .utl{flex:none}
+.mpn{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--z700);border-radius:12px;background:var(--z950_40)}
+.mpb{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-bottom:1px solid var(--z800);padding:8px 12px}
+.mpb .t{font-size:14px;font-weight:600;flex:1}
+.tg44{width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:6px;background:none;color:var(--z300);cursor:pointer;flex:none}
+.tg44.pr{background:var(--a500);color:var(--z950)}
+.mpb .in{flex-basis:100%;height:40px;font-size:14px;padding:0 12px}
+.mseg{display:inline-flex;border:1px solid var(--z700);border-radius:6px;background:var(--z900);padding:2px;gap:2px}
+.mseg button{height:38px;padding:0 9px;border:0;border-radius:4px;background:none;color:var(--z400);font:13px Inter,system-ui,sans-serif;cursor:pointer}
+.mseg button.on{background:var(--a500);color:var(--z950);font-weight:600}
+.mrs{flex:1;min-height:0;overflow-y:auto}
+.prow{display:flex;align-items:stretch;width:100%;min-height:44px;border:0;border-bottom:1px solid var(--row);background:none;padding:0;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.prow .ptx{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;padding:6px 12px;line-height:1.25}
+.prow .pt1{font-size:14px;font-weight:500;color:var(--z100);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.prow .pt2{font-size:12px;color:var(--z400);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.prow.q0 .pt1{color:var(--z400)}.prow .pt1 .you{color:var(--z500);font-weight:400}
+.prow .tr{flex:none;display:flex;align-items:center;gap:6px;padding-right:12px}
+.prow .pt1 i{font-style:normal;font-weight:400;color:var(--z400)}
+.mdh{display:flex;align-items:center;gap:8px;padding:12px 12px 4px;border-bottom:1px solid var(--z800)}
+.mst{flex:none;display:flex;align-items:center;gap:8px;width:100%;min-height:44px;border:0;border-top:1px solid var(--z800);background:var(--inset);padding:0 12px;color:var(--z400);font:12px Inter,system-ui,sans-serif;text-align:left}
+button.mst{cursor:pointer}.mst .sp{flex:1}.mst b{font-weight:500;color:var(--z200)}
+.mnv{flex:none;display:flex;height:56px;border-top:1px solid var(--z800);background:var(--z950)}
+.mnv span{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;color:var(--z400)}
+.mnv span.on{color:var(--a400)}
+.ph .su{margin:10px;flex-direction:column;align-items:stretch;font-size:13px}.ph .su p{flex:none}
+.ph .su .btn{height:40px;font-size:14px}
+.ph .adr{margin:0 10px 10px;flex-direction:column;align-items:stretch}.ph .adr .in{height:40px;font-size:14px;flex:none}.ph .adr .btn{height:40px;font-size:14px}.ph .adr .fs{flex:none}
+.ph .x{width:44px;height:44px}
+/* the phone's sheet and its dialog, inside the phone */
+.pov{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;justify-content:flex-end;background:var(--scrim80)}
+.pov.c{justify-content:center;padding:16px}
+.psh{max-height:85%;display:flex;flex-direction:column;background:var(--z900);border-top:1px solid var(--z700);border-radius:12px 12px 0 0;box-shadow:0 -10px 40px #0008}
+.psh .hd2{flex:none;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--z800);padding:14px 16px}
+.psh .hd2 div{min-width:0;flex:1}.psh .hd2 b{display:block;font-size:18px;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.psh .hd2 span{display:block;font-size:12px;color:var(--z500);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.psh .hd2 button{margin-right:-8px}
+.psh .bd2{flex:1;min-height:0;overflow-y:auto;padding:14px 16px 20px;display:flex;flex-direction:column;gap:14px}
+.psh.fl .bd2{padding:0;gap:0}
+.kv{display:flex;flex-direction:column}.kv .lab2{border-bottom:1px solid var(--z800);padding-bottom:4px;margin-bottom:2px}
+.kv div{display:flex;justify-content:space-between;gap:12px;min-height:32px;align-items:center;border-bottom:1px solid var(--row);font-size:14px;color:var(--z400)}
+.kv div span:last-child{color:var(--z100);text-align:right;font-variant-numeric:tabular-nums}
+.par{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;border:0;border-bottom:1px solid var(--row);background:none;padding:0 12px;color:var(--z100);font:14px Inter,system-ui,sans-serif;text-align:left;cursor:pointer}
+.par .ic{color:var(--z400)}.par .sp{flex:1}.par .h{font-size:12px;color:var(--z500)}
+.psh .btn.bmd{width:100%}
+.psh .rdf{align-self:flex-start;height:40px;padding:0 12px;font-size:14px}
+.psh .say{font-size:13px}
+.ph .dg .dgx{width:44px;height:44px}.ph .dg .btn.bmd{height:40px}
+.ph .dg .dga{flex-direction:column-reverse;align-items:stretch}
+/* where the reach is a hand: one sheet listing destinations, 52 px rows (MobileNav's More) */
+.msh{position:absolute;left:0;right:0;bottom:56px}
+/* arrangements */
+.dkst{pointer-events:none}
+.cap2{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:72ch}.cap2 b{color:var(--ink)}
+.pair3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,760px),1fr));gap:18px 22px;margin:0 0 14px}
+.pair3>figure{margin:0}.pair3 figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:62ch}.pair3 figcaption b{color:var(--ink)}
+.box2{position:relative;color-scheme:dark;background:var(--z950);border:1px solid var(--z800);border-radius:12px;padding:20px;min-height:280px;color:var(--z100);font:14px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+.box2.pnl{padding:16px}
+.sbx{display:flex;gap:18px;flex-wrap:wrap}
+.sbx .sb{border:1px solid var(--z800);border-radius:12px;background:var(--z950);color-scheme:dark;color:var(--z100);font:14px/1.5 Inter,system-ui,sans-serif}
+.dec{counter-reset:d;padding-left:0;list-style:none}.dec li{counter-increment:d;position:relative;padding-left:34px}
+.dec li::before{content:counter(d);position:absolute;left:0;top:1px;font:500 13px ui-monospace,Menlo,monospace;color:var(--soft)}
+@media(max-width:700px){.pgc{padding:16px}}
+.st .dl{text-align:left}
+.psh .bd2>*{flex:none}.mpb .t{white-space:nowrap}
+/* ADDITIONS FOR CHANGE account-legal */
+/* tokens the inherited block lacks: amber-500/15 (the brand mark's own tint, Badge's amber), red-300 hover */
+:root{--a15:#f59e0b26;--a40:#f59e0b66}
+/* ui/Card: rounded-xl border-zinc-700 bg-zinc-850; header and content px-5 py-4; title text-lg (Card.tsx) */
+.ac-cd{border:1px solid var(--z700);border-radius:12px;background:var(--z850);color:var(--z100);font:14px/1.5 Inter,system-ui,sans-serif}
+.ac-cdh{display:flex;flex-direction:column;gap:4px;border-bottom:1px solid var(--z800);padding:16px 20px}
+.ac-cdh h3{margin:0;font-size:18px;line-height:28px;font-weight:600;color:var(--z100)}
+.ac-cdh p,.ac-cdc p{margin:0;max-width:none;font-size:14px;line-height:20px;color:var(--z400)}
+.ac-cdc p b,.ac-cdh p b{color:var(--z100);font-weight:500}
+.ac-cdc{display:flex;flex-direction:column;gap:12px;padding:16px 20px}
+.ac-cdf{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:12px;border-top:1px solid var(--z800);padding:16px 20px}
+.ac-cdf .sp{flex:1}
+.ac-cd .btn{display:inline-flex;align-items:center;gap:8px}
+.btn.rd:hover{color:var(--r300)}
+/* a link in running text: the ink it sits in, raised one step, with a quiet rule under it. Not amber */
+.ac-a{color:var(--z100);text-decoration:underline;text-decoration-color:var(--z600);text-underline-offset:3px;cursor:pointer}
+.ac-a:hover{text-decoration-color:var(--z300)}
+.ac-a.rd{color:var(--r400);text-decoration-color:var(--r800)}
+button.ac-a{border:0;background:none;padding:0;font:inherit}
+/* ui/Badge, navigation tier: px-2.5 py-0.5 text-xs; amber because it says "look here", and the word carries it (P4) */
+.ac-bdg{display:inline-flex;align-items:center;border-radius:999px;padding:2px 10px;font-size:12px;line-height:16px;font-weight:500;background:var(--a15);color:var(--a300)}
+.ac-bdg.n{background:var(--z800);color:var(--z300)}
+
+/* the reader: /terms and /privacy, outside the app shell */
+.ac-rd{display:flex;flex-direction:column;height:680px;overflow:hidden;color-scheme:dark;background:var(--z950);border:1px solid var(--z800);border-radius:12px;color:var(--z100);font:14px/1.5 Inter,system-ui,sans-serif;margin:0 0 14px}
+.ac-rdh{flex:none;display:flex;align-items:center;gap:24px;height:56px;padding:0 32px;border-bottom:1px solid var(--z800);background:var(--z950_95)}
+.ac-rdh .sp{flex:1}
+.ac-br{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;color:var(--z100);white-space:nowrap}
+.ac-br .bm{padding:6px}
+.ac-rdh .btn{display:inline-flex;align-items:center;gap:6px}
+.ac-rdb{flex:1;min-height:0;overflow-y:auto;scroll-behavior:smooth}
+.ac-rdg{display:grid;grid-template-columns:188px minmax(0,65ch);gap:48px;justify-content:center;padding:40px 32px 72px}
+.ac-toc{position:sticky;top:24px;align-self:start;display:flex;flex-direction:column}
+.ac-toc .lbl{font-size:12px;color:var(--z300);margin:0 0 8px 12px}
+.ac-toc a{display:block;border-left:2px solid var(--z800);padding:4px 10px;font-size:12px;line-height:16px;color:var(--z400);text-decoration:none;cursor:pointer}
+.ac-toc a:hover{color:var(--z100)}.ac-toc a.on{border-color:var(--a500);color:var(--z100)}
+/* the text: 14 px, the app's own base, on a 24 px line, at most 65ch */
+.ac-doc{font-size:14px;line-height:24px;color:var(--z300)}
+.ac-doc h1{margin:0;font-size:24px;line-height:32px;font-weight:600;color:var(--z100)}
+.ac-doc .ver{margin:4px 0 28px;font-size:14px;line-height:20px;color:var(--z400)}
+.ac-doc h2{margin:32px 0 8px;font-size:16px;line-height:24px;font-weight:600;color:var(--z100);scroll-margin-top:24px}
+.ac-doc p{margin:0 0 12px;max-width:none;color:inherit}
+.ac-doc ul{margin:0 0 12px;padding-left:20px}
+.ac-doc li{margin:0 0 6px;max-width:none;color:inherit}
+.ac-doc strong{font-weight:600;color:var(--z100)}
+.ac-doc .tw{overflow-x:auto;margin:4px 0 16px}
+.ac-doc table{width:100%;border-collapse:collapse;font-size:14px;line-height:20px}
+.ac-doc th{background:var(--inset);font:500 10px ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--z500);padding:8px 12px;border-bottom:1px solid var(--z800);text-align:left;white-space:nowrap}
+.ac-doc td{padding:12px;border-bottom:1px solid var(--row);vertical-align:top;color:var(--z300)}
+.ac-doc td:first-child{color:var(--z100);min-width:150px}
+.ac-dend{margin-top:40px;border-top:1px solid var(--z800);padding-top:16px;font-size:14px;line-height:20px;color:var(--z400);display:flex;flex-wrap:wrap;gap:8px 24px}
+
+/* the accept step: Login's ground, with a Card in place of the button */
+.ac-gate{color-scheme:dark;background:var(--z950);border:1px solid var(--z800);border-radius:12px;min-height:560px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:32px 20px;color:var(--z100);font:14px/1.5 Inter,system-ui,sans-serif}
+.ac-gate>.ac-cd{width:100%;max-width:448px}
+.ac-gmk{display:flex;flex-direction:column;align-items:center;gap:12px}.ac-gmk .bm{padding:12px}
+.ac-gmk b{font-size:24px;line-height:32px;font-weight:600}
+.ac-drs{display:flex;flex-direction:column;border-top:1px solid var(--z800)}
+.ac-dr{display:flex;align-items:center;gap:12px;min-height:56px;border-bottom:1px solid var(--row);padding:6px 0}
+.ac-dr .t{flex:1;min-width:0;display:flex;flex-direction:column;line-height:20px}
+.ac-dr .t b{font-size:14px;font-weight:500;color:var(--z100)}
+.ac-dr .t span{font-size:12px;line-height:16px;color:var(--z500)}
+.ac-dr .ac-a{font-size:14px;white-space:nowrap}
+.ac-chg{border:1px solid var(--a40);border-radius:5px;background:var(--edit);padding:10px 12px;font-size:14px;line-height:20px;color:var(--z300)}
+.ac-chg>b{display:block;font-weight:500;color:var(--z100);margin-bottom:4px}
+.ac-chg ul{margin:0;padding-left:18px}.ac-chg li{margin:0 0 4px;max-width:none;color:inherit}
+.ac-chg li:last-child{margin:0}
+.ac-out{border-top:1px solid var(--z800);padding-top:12px;font-size:14px;line-height:20px;color:var(--z400)}
+.ac-out .ln{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:8px}
+.ac-done{font-size:14px;line-height:20px;color:var(--z300);border:1px solid var(--z800);border-radius:5px;background:var(--inset);padding:12px 16px;max-width:448px;width:100%}
+.ac-done b{color:var(--z100);font-weight:500}
+
+/* the login page's two additions: a quiet note box, and the legal links under the button */
+.lgn .ac-note{border:1px solid var(--z800);border-radius:5px;background:var(--inset);padding:12px 16px;font-size:14px;line-height:20px;color:var(--z300);text-align:center}
+.lgn .ac-note b{color:var(--z100);font-weight:500}
+.ac-ll{display:flex;justify-content:center;flex-wrap:wrap;gap:0 16px;font-size:12px;line-height:16px}
+.ac-ll a{color:var(--z500);text-decoration:none;cursor:pointer;padding:4px 0}.ac-ll a:hover{color:var(--z300)}
+
+/* the desk shell, with the two changes: the name is a link, and the sidebar ends in the legal links */
+.shell.ac-sh{min-height:640px}
+.sb.ac-col{display:flex;flex-direction:column}
+.ac-sbf{margin-top:auto;display:flex;flex-wrap:wrap;gap:4px 16px;padding:0 12px;font-size:12px;line-height:16px}
+.ac-sbf a{color:var(--z500);text-decoration:none;cursor:pointer}.ac-sbf a:hover{color:var(--z300)}
+.ac-me{display:flex;align-items:center;gap:12px;border-radius:6px;padding:4px 10px 4px 4px;color:var(--z300);font-size:14px;cursor:pointer;text-decoration:none}
+.ac-me:hover{background:var(--z850);color:var(--z100)}.ac-me.on{background:var(--z850);color:var(--z100)}
+.ac-hr{display:flex;align-items:center;gap:12px}
+/* the account page: navigation tier, one column of cards, max-w-2xl */
+.ac-acc{width:100%;max-width:672px;display:flex;flex-direction:column;gap:16px}
+.ac-id{display:flex;align-items:center;gap:12px}
+.ac-id .av{width:40px;height:40px;font-size:14px}
+.ac-id div{display:flex;flex-direction:column;line-height:20px}.ac-id b{font-size:14px;font-weight:500}.ac-id span{font-size:14px;color:var(--z400)}
+.ac-kv{display:flex;flex-direction:column;border-top:1px solid var(--z800)}
+.ac-kv>div{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:40px;border-bottom:1px solid var(--row);font-size:14px;color:var(--z400)}
+.ac-kv>div>span:last-child{color:var(--z100);text-align:right}
+.ac-fine{font-size:12px;line-height:16px;color:var(--z500)}
+.ac-dl{font-size:12px;line-height:16px;color:var(--z400);margin-right:auto}
+/* the delete confirm: ConfirmDialog with a list, so its answers pin under a body that scrolls */
+.dg.ac-tall{max-height:calc(100% - 8px);min-height:0}
+.ac-tall .dgb{flex:1;min-height:0;overflow-y:auto}
+.ac-sl{border:1px solid var(--z800);border-radius:5px;background:var(--inset)}
+.ac-sl>div{display:flex;flex-direction:column;gap:2px;padding:8px 12px;border-bottom:1px solid var(--row)}
+.ac-sl>div:last-child{border-bottom:0}
+.ac-sl .e{display:flex;justify-content:space-between;gap:12px;font-size:14px;line-height:20px;font-weight:500;color:var(--z100)}
+.ac-sl .e span{flex:none;font-size:12px;font-weight:400;color:var(--z500)}
+.ac-sl .m{font-size:14px;line-height:20px;color:var(--z300)}
+.ac-sl .m i{font-style:normal;color:var(--z500)}
+
+/* the phone forms */
+.ph.nn .phb{padding:0;gap:0}
+.ac-pb{flex:1;min-height:0;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:16px}
+.ac-pb.r{padding:16px 16px 32px;gap:0}
+.ac-pb .utl{margin-bottom:20px}
+.ph .ac-cdf{flex-direction:column-reverse;align-items:stretch}
+.ph .ac-cdf .btn{justify-content:center;height:40px;font-size:14px}
+.ph .ac-cdf .btn.rd{height:44px}
+.ph .ac-cdf .ac-dl{margin:0;text-align:center}
+.ph .ac-gate{border:0;border-radius:0;min-height:0;flex:1;justify-content:flex-start;padding:24px 16px;overflow-y:auto}
+.ph .ac-gmk b{font-size:20px;line-height:28px}
+.ph .ac-out .ln a,.ph .ac-out .ln button{min-height:44px;display:inline-flex;align-items:center}
+.ph .ac-dr .ac-a{min-height:44px;display:inline-flex;align-items:center}
+.ph .lgn{border:0;border-radius:0;flex:1;min-height:0}
+.ph .ac-ll a{padding:14px 4px}
+.ph .dgf{flex-direction:column-reverse;align-items:stretch}.ph .dgf .btn{height:40px}
+.phh .bk{display:flex;align-items:center;gap:4px;margin-left:-12px}
+.phh .bk b{font-size:14px;font-weight:600}
+.ac-mf{display:flex;gap:0 16px;padding:0 16px;font-size:12px}
+.ac-mf a{display:flex;align-items:center;min-height:44px;color:var(--z500)}
+/* the export file, drawn */
+.ac-zip{font:12px/20px ui-monospace,Menlo,Consolas,monospace;color:var(--z300);white-space:pre;overflow-x:auto;margin:0}
+.ac-zip i{font-style:normal;color:var(--z500)}
+.ac-zip b{font-weight:500;color:var(--z100)}
+.ac-twopane{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px 22px;margin:0 0 14px}
+.ac-twopane figure{margin:0}.ac-twopane figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:62ch}.ac-twopane figcaption b{color:var(--ink)}
+.ac-out .ac-a.rd{color:var(--r400)}
+@media(max-width:900px){.ac-rdg{grid-template-columns:minmax(0,65ch)}.ac-toc{display:none}.ac-rdh{padding:0 16px;gap:12px}.ac-rdh .utl{display:none}}
+.btn.ac-sm{height:32px;padding:0 12px;font-size:14px}
+.lgn .ac-note{margin:0}.lgn.ac-full{min-height:640px;border:0;border-radius:0}
+.ac-rdb,.ac-pb{position:relative}
+.dgf .btn{display:inline-flex;align-items:center;justify-content:center}
+.ac-cdc>.ac-drs:first-child{border-top:0}
+.lgn .bm{width:fit-content}
+.ac-sbx{display:flex;height:430px;width:fit-content;max-width:100%;overflow:hidden;color-scheme:dark;background:var(--z950);color:var(--z100);border:1px solid var(--z800);border-radius:12px;font:14px/1.5 Inter,system-ui,sans-serif}
+/* a table in a hand: each row stacks, the first cell its title, the rest under their column's label */
+.ph .ac-doc thead{display:none}
+.ph .ac-doc table,.ph .ac-doc tbody,.ph .ac-doc tr,.ph .ac-doc td{display:block}
+.ph .ac-doc tr{border-bottom:1px solid var(--row);padding:10px 0}
+.ph .ac-doc td{border:0;padding:2px 0;min-width:0}
+.ph .ac-doc td:first-child{font-weight:500;padding-bottom:4px}
+.ph .ac-doc td+td::before{content:attr(data-l);display:block;font:500 10px/16px ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--z500)}
+.ph .ac-doc .tw{border-top:1px solid var(--z800)}
+.ac-doc td{white-space:normal;text-align:left;font-variant-numeric:normal}.ac-doc th{text-align:left}
+</style></head><body><main>
+<h1>Terms, privacy and your account: what you agree to, and how you leave</h1>
+<p>Slice 61 puts the terms and the privacy policy on two pages anyone can read, makes every account accept the current version before the app opens, and gives each person one page where they download their data or delete their account. The texts below are <code>legal/terms-of-service.md</code> and <code>legal/privacy-policy.md</code> as they stand today, rendered by the page.</p>
+<p>The sample: <b>Jonas Berg</b> owns 14 events, 3 of them shared with 7 other people, and is a member of 2 events others own. <b>Nora Aalto</b> owns 3 events and shares none. <b>Maja Lindqvist</b> is an admin. Event names and the version 2 change note are sample content.</p>
+
+<h2><i>§01</i>The terms are a page anyone can read, at a reading measure, outside the app</h2>
+<p>Switch documents with the tabs, jump with the contents, and switch between a signed-in and a signed-out reader. Only the control at the right of the bar changes.</p>
+<div class="try"><button class="pg" type="button" id="rdIn">Read signed in</button><button class="pg" type="button" id="rdOut">Read signed out</button></div>
+<div id="rd"></div>
+<p><b>One page for both readers, with no sidebar.</b> <code>/terms</code> and <code>/privacy</code> must work for someone with no account, and Google's reviewer opens the privacy URL signed out. Putting the page inside the app shell for one reader and outside it for the other would be two layouts for one text. So it sits on Login's ground, with the brand mark at the left of a bar that takes the app header's values (<code>h-14</code>, patterns.md §6).</p>
+<p><b>The way back says where it goes.</b> Signed out it is <b>Sign in</b>, an outline button. Signed in it is <b>Back to PatchPlanner</b>, a ghost button that returns to the page you came from, or the dashboard if you arrived by a link. A signed-in reader who has not yet accepted goes back to the accept step (§04).</p>
+<p><b>The tabs are <code>ui/Tabs</code></b>, because they choose what you look at (patterns.md §6). Each document also ends with a link to the other, so a reader who scrolled to the end does not have to scroll back up.</p>
+<p><b>The measure is 65ch at 14 px on a 24 px line.</b> 14 px is the app's own navigation-tier base, so the text is the same size as everything else a user reads here (tokens.md §3). What changes is the line: <code>text-sm</code> sets 20 px, which is right for a label and tight for eight hundred words. 65ch at 14 px Inter measures about 490 px and sets roughly 75 characters a line. Headings are <code>text-base font-semibold</code>, one step above the text, and the title is Login's <code>text-2xl</code>.</p>
+<p><b>The version line is the file's own</b>: <i>Version 1, effective 21 Dec 2026</i>, under the title. The server reads the number from that same line, so the version the page shows and the version an acceptance stores cannot disagree.</p>
+<p><b>Links in the text are the ink they sit in, underlined.</b> Not amber: amber is focus and action (P4), and in a legal text it would read as emphasis. The contents rail marks the section you are in with the sidebar's 2 px left edge, in <code>zinc-100</code> rather than amber for the same reason. Below 900 px the rail and the bar's tabs go, and the text takes the width.</p>
+
+<h2><i>§02</i>On a phone the text is the page, and the way back is one thumb away</h2>
+<div class="phs2">
+<figure><figcaption><b>Signed out, the top.</b> The back arrow is a 44 px target and goes to sign-in. The tabs sit at the head of the text, since the bar has no room for them.</figcaption><div id="pr1"></div></figure>
+<figure><figcaption><b>The privacy policy's tables.</b> Three columns do not fit 343 px, so each row stacks: the first cell is its title, and each other cell sits under its column's micro-label. The desk keeps the table.</figcaption><div id="pr2"></div></figure>
+</div>
+<p>The type does not change for the phone (tokens.md §7 re-decides geometry, never type). There is no bottom bar, signed in or out: this page is outside the app on every width.</p>
+
+<h2><i>§03</i>The terms are one click from every door: sign-in, the sidebar, More, and the start page</h2>
+<div class="ac-twopane" id="links"></div>
+<p><b>Sign-in shows both links under its button</b>, in <code>text-xs text-zinc-500</code>. Signing in no longer accepts anything by itself, so the page does not say "by signing in you agree". The accept step does that, explicitly (§04).</p>
+<p><b>The desk sidebar ends with them</b>, pushed to its foot. It is chrome, so it recedes (P8): no icons, no rule, the quietest ink the sidebar has. There is no app footer today, and a footer under a work surface would be the one place a sheet's last rows could hide.</p>
+<p><b>On a phone they close the More sheet</b>, under its rows, as two 44 px text targets. <b>The start page</b> (outside the language, audit.md Part 2b) adds them to the footer it already has.</p>
+
+<h2><i>§04</i>Nobody reaches the app without having accepted the current version</h2>
+<div class="ac-twopane">
+<figure><figcaption><b>First sign-in. Live.</b> Accept, or decline. Both documents are listed with their version, and each opens in the reader.</figcaption><div id="g1"></div><div class="try" style="margin-top:8px"><button class="pg" type="button" data-reset="g1">Put it back</button></div></figure>
+<figure><figcaption><b>On a phone.</b> The same card, full width. The answers stack, primary on top, where the thumb is.</figcaption><div id="g1p"></div></figure>
+</div>
+<p><b>A step after Google, before the app.</b> The callback signs the person in as it does today. Until they accept, every app route renders this step instead, and every API call except the step's own, sign-out, the legal texts, export and delete answers 403 with a reason the client turns into this screen. It is a <code>Card</code> on Login's ground, centred, at <code>max-w-md</code>.</p>
+<p><b>It names the account.</b> <i>Signed in as marcus.holm@gmail.com</i>, for the reason Slice 60 gave the refusals: the commonest mistake is the wrong Google account, and this is the last moment before that account is bound to the terms.</p>
+<p><b>One answer covers both documents.</b> The terms are a contract and are accepted. The privacy policy is information, not consent (its legal basis is contract, section 2), but recording which version a person was shown is what lets a change be announced to them. So one button, and one stored row: terms version, privacy version, time. A change to either stops the next visit. See question 2.</p>
+<p><b>No checkbox.</b> The button says what it does, <b>Accept and continue</b>. A ticked box before a button that only works when ticked is a second click that proves nothing the first does not.</p>
+<p><b>Everyone who signed up before this slice meets this screen once</b>, the same one a new account sees. They have accepted no version, and the screen does not pretend there was an earlier one.</p>
+
+<h2><i>§05</i>A changed version says what changed, and leaves the way out open</h2>
+<div class="ac-twopane">
+<figure><figcaption><b>Returning, after a change. Live.</b> The changed document carries a <b>changed</b> badge, the change note says what is different, and the way out is under it.</figcaption><div id="g2"></div><div class="try" style="margin-top:8px"><button class="pg" type="button" data-reset="g2">Put it back</button></div></figure>
+<figure><figcaption><b>On a phone.</b></figcaption><div id="g2p"></div></figure>
+</div>
+<p><b>It says what changed, in a note written with the version.</b> Each new version of a document carries a short change note, two or three lines, kept beside its text in <code>legal/</code>. The step shows it in a note box with the gaps tint: amber is "look here", the same tint the app uses for a fact you should read before you go on (tokens.md §3, alert tints). It also says which version you accepted and when, so the difference has two ends. The full text is a click away and is the version that binds; the note says so.</p>
+<p><b>A person who will not accept can still leave with their data.</b> Under the change note: <b>Download my data</b> and <b>Delete account…</b>, the same acts as on the account page, with the same confirm. The right to a copy and to erasure does not depend on accepting new terms, and without this a person who declines would be signed out with no way to get their plans back except by writing to us.</p>
+<p><b>When does it ask?</b> The terms say "the next time you sign in". Sessions last up to 30 days (Slice 59), so a person could work under the old version for a month. Drawn: the step appears at the next page load after the new version's effective date, whether or not they signed in again. That needs one word changed in section 11 of the terms. See question 3.</p>
+
+<h2><i>§06</i>Declining signs you out, and says so</h2>
+<div class="lg3" id="dec"></div>
+<p><b>Declining is sign-out, on the server.</b> The session ends and the person lands on <code>/login</code> with a note, not an error: declining is a choice, so it gets the note box's neutral ground, not the red refusal box (patterns.md §5).</p>
+<p><b>A first-time decline deletes the account it just made.</b> It owns nothing yet, and keeping it would mean an account in the admin's list for a person who never agreed to anything, with an email the privacy policy does not cover. The audit log keeps its sign-up line without the email, as for any deleted account. See question 1.</p>
+<p><b>A returning decline keeps the account</b>, unchanged. Its events stay, and so does everyone else's access to the shared ones. They can come back and accept.</p>
+
+<h2><i>§07</i>Your account has one page, and your own name is the way to it</h2>
+<p>Pick an account. Try <b>Download my data</b>, then <b>Delete account…</b> and its confirm. Maja is an admin.</p>
+<div class="try"><button class="pg" type="button" data-who="jonas">Jonas: 3 shared events</button><button class="pg" type="button" data-who="nora">Nora: none shared</button><button class="pg" type="button" data-who="maja">Maja: admin</button></div>
+<div class="dk" id="acc"></div>
+<p><b>A page, not a drawer.</b> A drawer accompanies a surface you are working on (components.md §ui/Dialog). Nothing here accompanies anything: you go to your account, act, and leave. It is <code>/account</code>, so the privacy policy's "use <i>Export my data</i> in your account settings" can point at an address.</p>
+<p><b>Reached from your name in the header</b>, which becomes a link. That is where the account already is on the screen, and the header is where a person looks for it. It takes the sidebar's hover (<code>bg-zinc-850</code>) and keeps it while you are on the page. It is not a sidebar item: the sidebar's items are the places you plan in, and an account page visited twice a year would sit among them as an equal.</p>
+<p><b>Navigation tier throughout</b>, because nobody scans rows here (P2): <code>Card</code>s in one column at <code>max-w-2xl</code>, <code>text-sm</code>, <code>md</code> buttons, titles at <code>text-lg</code>. Four cards in the order a person reads them: who you are, what you agreed to, your data, deleting.</p>
+<p><b>The identity card is read-only.</b> Name, email and picture come from Google and update at the next sign-in; the card says so rather than offering fields that would be overwritten.</p>
+<p><b>Download is the page's one primary.</b> It is the only act here that makes something, and the privacy policy names it.</p>
+<p><b>The delete card counts before you click.</b> It states what goes: events, how many of them are shared and with how many people, inventories, and the events you leave. The names come in the confirm, which is where the question is.</p>
+
+<h2><i>§08</i>Export is one ZIP of JSON: everything you own, and only your part of what you do not</h2>
+<div class="ac-twopane">
+<figure><figcaption><b>What Jonas gets.</b> One file per event and per inventory, so a person who wants one event can find it without a parser.</figcaption><div class="box2" id="zip"></div></figure>
+<figure><figcaption><b>account.json, the start of it.</b></figcaption><div class="box2" id="acj"></div></figure>
+</div>
+<p><b>A ZIP of JSON, built on request and streamed.</b> JSON because it is the whole record, every field, in a form any tool reads; the app's spreadsheets and PDFs are views of an event and lose what they do not show. One ZIP because the brief asked for one download, and a single JSON file of fourteen events is one a person cannot open. See question 4.</p>
+<p><b>What is in it.</b> The account (profile, sign-up time, every acceptance with its versions), your own sign-in records with time and IP (the privacy policy calls them security records and promises a copy), every event you own in full with its members' names and roles, every inventory you own with its items and prices, and the events you are a member of, by name, role and owner only.</p>
+<p><b>What is not.</b> The content of events other people own. It is theirs; the terms tell a member to export what they need from the event itself, and the event's own exports do that. Admin actions taken on your account are not in it either: they are the operator's records.</p>
+<p><b>It is a copy, not a backup the app can restore.</b> There is no import. The README says so in its first line, so nobody keeps it for a day it cannot serve. See question 5.</p>
+<p><b>While it builds</b>, the button reads <b>Preparing…</b> and is disabled; then the browser saves <code>patchplanner-export-2026-12-21.zip</code>, and the line beside the button says it did. Nothing is emailed: there is no mail provider.</p>
+
+<h2><i>§09</i>Delete names every shared event and every person in it, because it takes their access too</h2>
+<div class="pair3">
+<figure><figcaption><b>Jonas: three shared events, seven people.</b> Every shared event by name and date, and under it everyone who loses it. The answers stay pinned under the list.</figcaption><div id="d1"></div></figure>
+<figure><figcaption><b>Nora: nothing shared.</b> The list is gone, and so is the sentence about it. What is left is Slice 60's sentence, in the second person.</figcaption><div id="d2"></div></figure>
+</div>
+<p><b><code>ConfirmDialog</code>, as every destructive act in the app</b> (destructive-confirmation): the subject, then what goes with it, then two answers. A drawer would be wrong here: nothing continues until this is answered, which is the definition of a dialog (components.md §ui/Dialog).</p>
+<p><b>The sentences are Slice 60's</b>, turned to the person reading them: <i>This deletes your account and everything it owns: 14 events and 2 inventories.</i> The button is the same: <b>Delete account and 14 events</b>. A person who has seen the admin's confirm and their own reads one vocabulary.</p>
+<p><b>The shared events are a list, not a count.</b> The admin's confirm counts and never names, because the admin sees account data only. Here the reader owns those events and already sees every name, so the user's ruling applies in full: each shared event with its date, and every member by name, in a note box on the inset ground. A member with no name shows their email. The events nobody else is in are counted, not listed: their loss is yours alone, and the card already counted them.</p>
+<p><b>Nobody is told.</b> There is no mail provider, so the confirm says so: <i>They are not told. If they need anything from these events, tell them first.</i> The terms already tell members to export what they need from an event they do not own.</p>
+<p><b>A way to a copy, inside the question.</b> <b>Download your data first</b> is a link in the text, not a third button: the dialog still has two answers, and the download starts without closing it.</p>
+<p><b>The answers pin.</b> With many shared events the list grows past the screen, so the body scrolls inside the dialog and the answers stay under it in <code>Dialog</code>'s pinned footer (components.md §ui/Dialog, Slice 47). <code>ConfirmDialog</code> has not used that footer before; this is its first caller.</p>
+<p><b>No typed confirmation.</b> The account card and the dialog are already two steps, the dialog names everything, and typing an email you can read on the screen above proves only that you can copy it. See question 6.</p>
+
+<h2><i>§10</i>An admin cannot delete their own account here, as no admin can act on an admin</h2>
+<div class="pair3">
+<figure><figcaption><b>Maja's delete card.</b> No button, and one sentence saying why and what to do.</figcaption><div id="ad"></div></figure>
+<figure><figcaption><b>Maja's export card.</b> Unchanged. An admin's data is as much theirs as anyone's.</figcaption><div id="ae"></div></figure>
+</div>
+<p>Slice 60's rule is that no admin acts on an admin, self included, and that admin is revoked by hand in the database. Deleting yourself would also not hold: the next sign-in with an email still in <code>PATCHPLANNER_ADMIN_EMAILS</code> makes a fresh admin account. So the card states the order: revoke admin on the server first, then the account is an ordinary one and this card has its button. The button is absent, not disabled (P7).</p>
+
+<h2><i>§11</i>After the delete you are signed out, and the sign-in page says what went</h2>
+<div class="lg3" id="gone"></div>
+<p><b>The confirm is the last screen of the app.</b> Deleting ends every session the account had, then lands on <code>/login?deleted=…</code> with a note in the neutral box that repeats the count, so the person sees the act finished. Nothing about it is an error.</p>
+<p><b>The audit log</b> gains one line, <b>Deleted own account</b>, whose actor and subject both read <i>deleted account #3</i> from that moment, as Slice 60 drew for an admin's delete.</p>
+
+<h2 id="phone"><i>§12</i>On a phone the account is a row in More, and every act is the desk's, at 44 px</h2>
+<div class="phs2">
+<figure><figcaption><b>More.</b> Account joins as a 52 px row, first, because it is about you rather than a place you plan. The legal links close the sheet.</figcaption><div id="p1"></div></figure>
+<figure><figcaption><b>The account page.</b> The same four cards, full width. The page scrolls, because there is no panel on it to do so.</figcaption><div id="p2"></div></figure>
+<figure><figcaption><b>The foot of it.</b> Download is full width, primary. Delete is a red ghost at the bottom, a 44 px target the thumb at rest does not reach.</figcaption><div id="p3"></div></figure>
+<figure><figcaption><b>The question in a hand.</b> Centred at every width (components.md §ui/Dialog). The list scrolls; the answers stack under it, full width.</figcaption><div id="p4"></div></figure>
+</div>
+<p>Nothing here is a desk job (patterns.md §7g). The phone's header avatar is not the way in, because at <code>h-7</code> it is a 28 px target; More is.</p>
+
+<h2><i>§13</i>What design/ has to say before this ships</h2>
+<p>Two things are new to the language, and three lines change.</p>
+<ul>
+<li><b>patterns.md, a new section: the reading page.</b> A long text a person reads once, outside the app shell: Login's ground, the header's <code>h-14</code> bar with the brand mark, <code>ui/Tabs</code> between sibling texts, a column at <code>max-w-[65ch]</code>, <code>text-sm</code> on <code>leading-6</code>, headings at <code>text-base font-semibold</code>, a title at <code>text-2xl</code>, tables as <code>SheetTable</code> at the navigation tier, a contents rail from 900 px with the sidebar's left-edge marker in <code>zinc-100</code>. The legal pages are its instances.</li>
+<li><b>tokens.md §4: the reading line.</b> <code>leading-6</code> (24 px) for running text, at the reading page only. No other line height changes.</li>
+<li><b>tokens.md §2: a link in running text.</b> The surrounding ink raised to <code>zinc-100</code>, underlined in <code>zinc-600</code> at a 3 px offset. Never amber.</li>
+<li><b>patterns.md §6 and §7a</b>: the header's name and avatar are a link to <code>/account</code>; the sidebar ends with the two legal links; More gains Account as its first row and ends with the legal links.</li>
+<li><b>patterns.md §5</b>: an accept step, as a state of the whole app between sign-in and the first page; and a note at sign-in, in the neutral note box, for an act the person chose (declined, deleted), beside the red refusal box.</li>
+<li><b>components.md §ui/ConfirmDialog</b>: a confirm whose consequence is a list uses <code>Dialog</code>'s pinned footer, so its answers stay on screen.</li>
+</ul>
+
+<h2><i>§14</i>For you to settle</h2>
+<ol>
+<li><b>A first-time decline: delete the new account, or keep it?</b> Drawn: deleted at once. It holds nothing, and keeping it lists a person who agreed to nothing. The alternative keeps it, so the next sign-in returns to the step with no new "Signed up" line.</li>
+<li><b>Does a privacy-only change stop the next visit?</b> Drawn: yes, one step for either document, since the policy promises to tell you "in the Service". The alternative is a dismissible note in the app for a privacy change, and the stop only for the terms.</li>
+<li><b>At the next visit, or the next sign-in?</b> Drawn: the next page load after the effective date. With 30-day sessions, "the next time you sign in" can be a month late. If you agree, section 11 of the terms reads "the next time you use the Service" instead.</li>
+<li><b>The export's form.</b> Drawn: a ZIP of JSON, one file per event and inventory, plus <code>account.json</code>, <code>sign-ins.json</code> and a README. The alternative is a single JSON file.</li>
+<li><b>No import.</b> Drawn: the export cannot be loaded back. Is that acceptable for now, given the terms' advice to keep your own exports "especially before a show"?</li>
+<li><b>No typed confirmation on delete.</b> Drawn: none; the card and the named list are the friction. The alternative asks you to type your email before the button arms.</li>
+<li><b>Where the change note lives.</b> Drawn: a short list kept with each version in <code>legal/</code>, written by you when you publish a new version. Nothing writes it for you.</li>
+</ol>
+
+<h2><i>§15</i>Left out on purpose</h2>
+<ul>
+<li><b>Handing an event to someone else before you leave.</b> Transfer of ownership is Slice 62's. Until it exists, the confirm's only advice to members is "tell them first", and the shared events go.</li>
+<li><b>A grace period or undo.</b> Delete is immediate. Backups keep the data up to 30 days, as the privacy policy says, but there is no way to restore one account from them, and this slice does not offer one.</li>
+<li><b>Editing your name, email or picture.</b> Google owns them.</li>
+<li><b>Re-authenticating before delete.</b> The session is the proof; asking Google again adds a redirect, not safety, on a device that is already signed in.</li>
+<li><b>Emailing anyone.</b> No receipt of acceptance, no export by mail, no notice to members of a deleted event.</li>
+<li><b>A version history page.</b> The reader shows the current text only. Old versions stay in git.</li>
+<li><b>Logging acceptance or export in the audit log.</b> Acceptance has its own record, which the export includes. Only the delete writes a line.</li>
+<li><b>A cookie banner.</b> The privacy policy says why: only cookies the service needs.</li>
+</ul>
+</main>
+<script type="text/plain" id="md-terms">
+
+# Terms of Service
+
+**Version 1 · Effective 2026-12-21**
+
+These terms are an agreement between you and Gustav Råkeberg ("we", "us"), the
+operator of PatchPlanner at patchplanner.net (the "Service"). PatchPlanner is a planning
+tool for audio, video and lighting at events.
+
+When you sign in, you accept these terms. If you do not accept them, do not use
+the Service.
+
+## 1. Your account
+
+- You sign in with a Google account. We get your name, email address, profile
+  picture and a Google account identifier. We do not get your Google password.
+- You are responsible for everything done through your account. If you think
+  someone else has access to it, tell us at info@patchplanner.net.
+- One person per account. Do not create accounts by automated means.
+
+## 2. Who can use the Service
+
+You must be at least 16 years old. If you use the Service for an organisation, you
+confirm that you are allowed to accept these terms for it.
+
+## 3. Your content
+
+"Your content" is everything you put into the Service: events, inventories,
+prices, patch lists, stage plots, files you import, and so on.
+
+- **You own your content.** We claim no ownership of it.
+- You give us permission to store, copy, process and display your content, only as
+  needed to run the Service for you and the people you share it with. That
+  includes backups and generating the documents you export.
+- You confirm that you have the right to upload what you upload, such as a
+  supplier's price list.
+- You can export your content and delete your account at any time from your
+  account settings.
+
+## 4. Sharing and collaboration
+
+- You decide who can see an event. When you invite someone as a contributor or
+  viewer, they see the whole event, plus your name, email address and profile
+  picture.
+- A contributor can change the event and invite others. Only invite people you
+  trust with that.
+- Anyone who opens an invite link before it expires or is revoked can join with
+  the role it gives. Treat the link like a key.
+- What collaborators do with content you share with them is between you and them.
+- An event belongs to its owner. If the owner deletes their account, the event is
+  deleted, also for everyone it was shared with. Export what you need from an
+  event you do not own.
+
+## 5. What we can and cannot see
+
+- The administrator sees account information only: name, email address, sign-up
+  and sign-in times, account status, and how many events and inventories an
+  account has. The administrator does not view your events or inventories through
+  the Service.
+- **If you want help with an event, invite us to it**, the same way you invite any
+  collaborator. We cannot give ourselves access to it.
+- Your content is stored on a server we operate, so we have technical access to
+  the database. We do not look at your content except where it is needed to keep
+  the Service running (for example, restoring a backup or investigating a fault
+  that corrupts data), to investigate a breach of these terms reported to us, or
+  where the law requires it.
+
+## 6. Acceptable use
+
+Do not:
+
+- break the law, or use the Service to infringe anyone's rights;
+- upload malware, or content you are not allowed to share;
+- try to get into accounts, events or data that are not yours, or test the
+  Service's security without our written permission;
+- overload the Service, get around its limits, or scrape it by automated means;
+- resell or rebrand the Service.
+
+The Service has usage limits, such as how many events an account can hold, and
+rate limits. We may change them to keep the Service working for everyone.
+
+## 7. Price
+
+The Service is free at the moment.
+
+**We may at any time introduce paid plans, and may require payment for some or
+all of the Service.** If we do:
+
+- we tell you at least **30 days** before any payment is required, by email and in
+  the Service;
+- nothing is charged unless you actively choose a paid plan;
+- if you do not want to pay, you can export your content and delete your account
+  before the change takes effect.
+
+## 8. Availability and changes
+
+- We may add, change or remove features.
+- We aim to keep the Service available and backed up, but we do not guarantee it
+  will be uninterrupted or free of errors, or that data can never be lost. **Keep
+  your own exports of anything you cannot afford to lose**, especially before a
+  show.
+- Generated documents (patch lists, plots, rental orders, console files) are
+  planning aids. Check them before you rely on them at an event.
+
+## 9. Suspension and termination
+
+- You can stop using the Service and delete your account at any time.
+- We may suspend or close an account that breaks these terms, or that puts the
+  Service or other users at risk. Where reasonable, we tell you first and give you
+  a chance to export your content.
+
+## 10. Liability
+
+- The Service is provided "as is", without any warranties beyond those the law
+  requires.
+- To the extent the law allows, we are not liable for indirect or consequential
+  loss, such as lost income, a failed event, or lost data.
+- Nothing in these terms limits rights you have as a consumer that cannot be
+  limited by agreement, or liability for intent or gross negligence.
+
+## 11. Changes to these terms
+
+- We may change these terms. If a change matters to you, we tell you in the
+  Service before it takes effect. The next time you sign in, you are asked to
+  accept the new version.
+- If we stop running the Service entirely, we tell you at least 30 days before, so
+  you can export your content.
+
+## 12. Law and contact
+
+These terms are governed by the law of Sweden. Disputes go to the courts of
+Sweden, unless consumer law where you live gives you the right to go to your
+own courts.
+
+Questions: info@patchplanner.net.
+
+How we handle personal data is described in the [Privacy Policy](/privacy).
+</script>
+<script type="text/plain" id="md-privacy">
+
+# Privacy Policy
+
+**Version 1 · Effective 2026-12-21**
+
+This policy explains what personal data PatchPlanner (patchplanner.net) collects, why, and
+what you can do about it.
+
+The data controller is Gustav Råkeberg, reachable at info@patchplanner.net.
+
+## In short
+
+- We collect what we need to sign you in and to store the plans you make.
+- No advertising, no analytics, no tracking cookies, and we never sell data.
+- The people you share an event with see your name, email address and picture.
+  Nobody else does.
+- You can export your data and delete your account yourself, at any time.
+
+## 1. What we collect
+
+**From Google, when you sign in:**
+
+- your Google account identifier, email address, name, and the address of your
+  profile picture.
+
+We do not get your Google password, contacts or any other Google data.
+
+**When you use the Service:**
+
+- **Your content:** events, inventories, prices, patch lists, stage plots, files
+  you import, and everything else you enter.
+- **Collaboration:** which events you belong to, with which role, and who invited
+  whom.
+- **Account records:** when you signed up and last signed in, your account status,
+  and which version of the Terms of Service you accepted and when.
+- **Security records:** sign-ins and administrator actions, with time and IP
+  address.
+- **Sessions:** a record of each signed-in session. We store only a scrambled
+  (hashed) form of the session key, never the key itself.
+- **Server logs:** the web server records IP address, browser type, the address
+  requested and the time, for each request.
+
+## 2. Why we use it, and the legal basis
+
+| Purpose | Data | Legal basis (GDPR) |
+|---|---|---|
+| Signing you in and providing the Service | account data, sessions, your content, collaboration | contract (Art. 6(1)(b)) |
+| Showing collaborators who is on an event | name, email address, picture | contract (Art. 6(1)(b)) |
+| Recording that you accepted the terms | acceptance record | contract (Art. 6(1)(b)) |
+| Keeping the Service secure and preventing abuse | security records, server logs | legitimate interest (Art. 6(1)(f)) |
+| Telling you about important changes, such as new terms or a paid plan | email address | contract (Art. 6(1)(b)) |
+| Meeting legal obligations | any of the above, as required | legal obligation (Art. 6(1)(c)) |
+
+We do not use your data for advertising or profiling, and we do not make automated
+decisions about you.
+
+## 3. Who can see your data
+
+- **People you share an event with** see that event, and your name, email address
+  and profile picture.
+- **Other users** do not see your name or email address unless you share an event
+  with them.
+- **The administrator** sees account information: name, email address, sign-up
+  and sign-in times, status, and how many events and inventories you have. The
+  administrator does not view your events or inventories unless you invite the
+  administrator to one. The administrator has technical access to the database and
+  uses it only as described in section 5 of the Terms of Service.
+- **Yelles AB** runs the server the Service and its backups are stored on.
+  It processes data on our behalf.
+- **Google** provides the sign-in, under Google's own privacy policy. Your profile
+  picture is loaded from Google's servers, so Google sees your IP address when the
+  picture is shown.
+
+We do not sell or rent personal data to anyone. We hand it to authorities only
+when the law requires it.
+
+## 4. Where your data is stored
+
+Your data is stored on a server in Sweden, operated by
+Yelles AB. Sign-in goes through Google, which may process data outside the
+EU/EEA under its own safeguards.
+
+## 5. How long we keep it
+
+| Data | Kept for |
+|---|---|
+| Account and your content | until you delete it or your account |
+| Sessions | until you sign out or the session expires |
+| Server logs | 14 days |
+| Security records | 12 months; after an account is deleted they are kept without the email address |
+| Backups | 30 days. Data deleted from the Service disappears from the backups within 30 days |
+
+**When you delete your account,** we delete your account data and the content you
+own. That includes every event you own, even one other people are members of:
+it is deleted for them too. Changes you made to events owned by other people stay in those
+events, because they are part of someone else's plan.
+
+## 6. Cookies and local storage
+
+We use only what the Service needs to work, so we do not ask for cookie consent:
+
+- **Session cookie:** keeps you signed in. Not readable by scripts on the page.
+- **Sign-in state cookie:** protects the Google sign-in against forgery. Lasts a
+  few minutes.
+- **Your browser's local storage:** remembers view settings on this device, such as
+  the zoom of a stage plot and notes you have dismissed. It never leaves your
+  device.
+
+No analytics or advertising cookies, and no third-party scripts.
+
+## 7. Your rights
+
+You have the right to:
+
+- **see** the data we hold about you, and **get a copy** of it. Use *Export my
+  data* in your account settings, or write to us;
+- have incorrect data **corrected**. Your name and picture come from Google and
+  update when you next sign in;
+- have your data **deleted**. Use *Delete account* in your account settings;
+- **object to** or **restrict** some processing;
+- **complain** to a supervisory authority, such as Integritetsskyddsmyndigheten (IMY), Sweden.
+
+Write to info@patchplanner.net for anything the settings do not cover. We answer within
+one month.
+
+## 8. Security
+
+Connections are encrypted (HTTPS). Session keys are stored only in hashed form.
+Every request is checked against your access to the event or inventory it
+concerns, and access is rate-limited. Backups are kept on separate storage. If a
+breach puts your data at risk, we tell you and the supervisory authority as the
+law requires.
+
+## 9. Children
+
+The Service is not intended for anyone under 16, and we do not knowingly collect
+their data.
+
+## 10. Changes
+
+If we change this policy in a way that matters to you, we tell you in the Service
+before it takes effect.
+</script>
+<script>{
+/* words */
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MO=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const fd=d=>`${+d.slice(8,10)} ${MO[+d.slice(5,7)-1]} ${d.slice(0,4)}`;
+const pl=(n,w,ws)=>`${n} ${n===1?w:(ws||w+'s')}`;
+const ICONS={
+cable:'<path d="M17 21v-2a1 1 0 0 1-1-1v-1a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1"/><path d="M19 15V6.5a3.5 3.5 0 0 0-7 0v11a3.5 3.5 0 0 1-7 0V9"/><path d="M21 21v-2h-4"/><path d="M3 5h4V3"/><path d="M7 5a1 1 0 0 1 1 1v1a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1V3"/>',
+dash:'<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
+cal:'<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M3 10h18M8 2v4M17 14h-6M13 18H7"/>',
+pkg:'<path d="M3 9h18v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9Z"/><path d="m3 9 2.45-4.9A2 2 0 0 1 7.24 3h9.52a2 2 0 0 1 1.8 1.1L21 9"/><path d="M12 3v6"/>',
+gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+shield:'<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+out:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+x:'<path d="M18 6 6 18M6 6l12 12"/>',
+back:'<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+dl:'<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
+user:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/>'};
+const I=(n,c='')=>`<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+
+/* the two texts, from legal/*.md, rendered as the page would */
+function md(src,pre){
+  const L=src.replace(/<\!--[\s\S]*?--\>/g,'').split('\n'),out=[],toc=[];
+  const il=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/\*(.+?)\*/g,'<em>$1</em>').replace(/\[(.+?)\]\((.+?)\)/g,'<a class="ac-a">$1</a>');
+  let para=[],list=null,tab=null;
+  const flush=()=>{if(para.length){out.push(`<p>${il(para.join(' '))}</p>`);para=[]}
+    if(list){out.push(`<ul>${list.map(x=>`<li>${il(x)}</li>`).join('')}</ul>`);list=null}
+    if(tab){const [h,...rs]=tab;out.push(`<div class="tw"><table><thead><tr>${h.map(c=>`<th>${il(c)}</th>`).join('')}</tr></thead><tbody>${rs.map(r=>`<tr>${r.map((c,i)=>`<td data-l="${esc(h[i]||'')}">${il(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);tab=null}};
+  for(const raw of L){const l=raw.trimEnd();
+    if(!l.trim()){flush();continue}
+    if(l.startsWith('# ')){flush();out.push(`<h1>${il(l.slice(2))}</h1>`);continue}
+    if(l.startsWith('## ')){flush();const id=`${pre}-${toc.length}`;toc.push({id,t:l.slice(3)});out.push(`<h2 id="${id}">${il(l.slice(3))}</h2>`);continue}
+    const v=l.match(/^\*\*Version (\d+) · Effective (\d{4}-\d\d-\d\d)\*\*$/);
+    if(v){flush();out.push(`<p class="ver">Version ${v[1]}, effective ${fd(v[2])}</p>`);continue}
+    if(l.startsWith('|')){if(para.length||list)flush();if(/^\|[-| ]+\|$/.test(l))continue;(tab=tab||[]).push(l.split('|').slice(1,-1).map(c=>c.trim()));continue}
+    if(l.startsWith('- ')){if(para.length||tab)flush();(list=list||[]).push(l.slice(2));continue}
+    if(list&&/^\s{2}/.test(raw)){list[list.length-1]+=' '+l.trim();continue}
+    if(list||tab)flush();para.push(l.trim());
+  }
+  flush();return {html:out.join(''),toc};
+}
+const DOCS={terms:{t:'Terms of Service',short:'Terms',...md(document.getElementById('md-terms').textContent,'t')},
+            privacy:{t:'Privacy Policy',short:'Privacy',...md(document.getElementById('md-privacy').textContent,'p')}};
+const other=d=>d==='terms'?'privacy':'terms';
+const docTabs=d=>`<div class="utl" role="tablist">${['terms','privacy'].map(k=>`<button type="button" class="${k===d?'on':''}" data-a="doc" data-v="${k}">${DOCS[k].t}</button>`).join('')}</div>`;
+const docEnd=d=>`<div class="ac-dend"><span>Next: <a class="ac-a" data-a="doc" data-v="${other(d)}">${DOCS[other(d)].t}</a></span><span>Questions: info@patchplanner.net</span></div>`;
+function reader(d,signed,on){
+  const D=DOCS[d];
+  const back=signed?`<button class="btn ac-sm gh" data-a="noop">${I('back','s')}Back to PatchPlanner</button>`:`<button class="btn ac-sm ol" data-a="noop">Sign in</button>`;
+  return `<div class="ac-rd"><div class="ac-rdh"><span class="ac-br"><span class="bm">${I('cable')}</span>PatchPlanner</span>${docTabs(d)}<span class="sp"></span>${back}</div><div class="ac-rdb"><div class="ac-rdg"><nav class="ac-toc" aria-label="Contents"><span class="lbl">Contents</span>${D.toc.map((x,i)=>`<a data-a="jump" data-v="${x.id}" class="${i===(on||0)?'on':''}">${esc(x.t)}</a>`).join('')}</nav><article class="ac-doc">${D.html}${docEnd(d)}</article></div></div></div>`;
+}
+function pReader(d,signed){
+  return `<div class="ph nn"><div class="phh"><span class="bk"><button class="tg44" aria-label="${signed?'Back to PatchPlanner':'Back to sign in'}">${I('back','l')}</button><b>${DOCS[d].t}</b></span></div><div class="ac-pb r">${docTabs(d)}<article class="ac-doc">${DOCS[d].html}${docEnd(d)}</article></div></div>`;
+}
+
+/* the sample */
+const JONAS_SHARED=[
+ {n:'Folkets Hus, nyårsgala',d:'2026-12-31',m:['Sofia Ek','Maja Lindqvist','Lina Hassan']},
+ {n:'Kulturnatten',d:'2027-04-24',m:['Erik Sandberg','Nora Aalto']},
+ {n:'Sommarscen Slottsparken',d:'2027-06-13',m:['Sofia Ek','Tomas Nyberg','ida.p@stagecrew.se']}];
+const U={
+ jonas:{n:'Jonas Berg',e:'jonas.berg@ljudbolaget.se',ini:'JB',up:'2026-08-02',ev:14,inv:2,shared:JONAS_SHARED,pp:7,mem:2},
+ nora:{n:'Nora Aalto',e:'nora.aalto@gmail.com',ini:'NA',up:'2026-11-19',ev:3,inv:1,shared:[],pp:0,mem:1},
+ maja:{n:'Maja Lindqvist',e:'maja.lindqvist@gmail.com',ini:'ML',up:'2026-07-14',ev:38,inv:3,shared:[1,2,3,4,5,6],pp:11,mem:1,adm:1}};
+const owns=u=>`<b>${pl(u.ev,'event')}</b> you own and your <b>${pl(u.inv,'inventory','inventories')}</b>`;
+
+/* the chrome: patterns.md §6, with the name a link and the legal links at the sidebar's foot */
+const NAV=[['dash','Dashboard'],['cal','Events'],['pkg','Inventories'],['gear','My Defaults']];
+const legal2=cls=>`<div class="${cls}"><a>Terms of Service</a><a>Privacy Policy</a></div>`;
+const sidebar=(admin,active)=>`<aside class="sb ac-col"><div class="brand"><span class="bm">${I('cable','l')}</span><div><b>PatchPlanner</b><span>AVL event planning</span></div></div><nav class="nv">${[...NAV,...(admin?[['shield','Admin']]:[])].map(([i,l])=>`<a class="${l===active?'on':''}">${I(i)}${l}</a>`).join('')}</nav>${legal2('ac-sbf')}</aside>`;
+const desk=(u,title,body,over='',onAcct=true)=>`<div class="shell ac-sh">${sidebar(u.adm,onAcct?'':'Dashboard')}<div class="cnt"><div class="hdr"><h3>${title}</h3><div class="ac-hr"><a class="ac-me ${onAcct?'on':''}" data-a="noop"><span class="av">${u.ini}</span>${esc(u.n)}</a><span class="so">${I('out','s')}Sign out</span></div></div><div class="pgc">${body}</div></div>${over}</div>`;
+
+/* the account page */
+const card=(h,c,f='',sub='')=>`<section class="ac-cd"><div class="ac-cdh"><h3>${h}</h3>${sub}</div>${c?`<div class="ac-cdc">${c}</div>`:''}${f?`<div class="ac-cdf">${f}</div>`:''}</section>`;
+const docRow=(name,meta,badge='')=>`<div class="ac-dr"><span class="t"><b>${name}</b><span>${meta}</span></span>${badge}<a class="ac-a" data-a="noop">Read</a></div>`;
+function dlLine(st){return st==='busy'?'<span class="ac-dl">Building the file…</span>':st==='done'?'<span class="ac-dl">Saved patchplanner-export-2026-12-21.zip</span>':''}
+function cards(u,st={}){
+  const id=card('Your account',`<div class="ac-id"><span class="av">${u.ini}</span><div><b>${esc(u.n)}</b><span>${esc(u.e)}</span></div></div><div class="ac-kv"><div><span>Signed up</span><span>${fd(u.up)}</span></div><div><span>Signs in with</span><span>Google</span></div></div><p class="ac-fine">Your name, email address and picture come from your Google account. They update the next time you sign in.</p>`);
+  const terms=card('Terms',`<div class="ac-drs">${docRow('Terms of Service','Version 1, accepted 21 Dec 2026')}${docRow('Privacy Policy','Version 1, accepted 21 Dec 2026')}</div>`);
+  const data=card('Your data',`<p>Download everything you have put into PatchPlanner as one ZIP file of JSON: your account, the ${owns(u)}.</p><p>${u.mem===1?'For the event another person owns':`For the ${u.mem} events other people own`} that you are a member of, only your membership is included. Export what you need from ${u.mem===1?'that event itself':'those events themselves'}.</p>`,
+    `${dlLine(st.dl)}<button class="btn bmd pri" data-a="dl" ${st.dl==='busy'?'disabled':''}>${I('dl')}${st.dl==='busy'?'Preparing…':'Download my data'}</button>`);
+  let del;
+  if(u.adm)del=card('Delete account',`<p>You are an admin, and an admin account cannot be deleted, not even by its owner. Revoke admin in the database first, and take your email out of <code>PATCHPLANNER_ADMIN_EMAILS</code>, or your next sign-in makes you an admin again.</p>`);
+  else del=card('Delete account',`<p>This deletes your account, the ${owns(u)}. ${u.shared.length?`<b>${u.shared.length}</b> of those events ${u.shared.length===1?'is':'are'} shared with <b>${pl(u.pp,'other person','other people')}</b>, who lose them too.`:`None of your events is shared.`} You leave the <b>${pl(u.mem,'event')}</b> other people own.</p>`,
+    `<button class="btn bmd rd" data-a="del">Delete account…</button>`);
+  return id+terms+data+del;
+}
+const accountPage=(u,st)=>`<div class="ac-acc">${cards(u,st)}</div>`;
+
+/* the confirm: ConfirmDialog, Slice 60's sentences in the second person, the shared events by name */
+const delLabel=u=>u.ev?`Delete account and ${pl(u.ev,'event')}`:'Delete account';
+function delDialog(u,phone){
+  const ps=[`<p>This deletes your account, <b>${esc(u.e)}</b>, and everything it owns: <b>${pl(u.ev,'event')}</b> and <b>${pl(u.inv,'inventory','inventories')}</b>.</p>`];
+  if(u.shared.length){
+    ps.push(`<p><b>${u.shared.length}</b> of those events ${u.shared.length===1?'is':'are'} shared, so <b>${pl(u.pp,'other person','other people')}</b> lose${u.pp===1?'s':''} ${u.shared.length===1?'it':'them'} too:</p>`);
+    ps.push(`<div class="ac-sl">${u.shared.map(s=>`<div><span class="e">${esc(s.n)}<span>${fd(s.d)}</span></span><span class="m">${s.m.map(esc).join(', ')}</span></div>`).join('')}</div>`);
+    ps.push(`<p>They are not told. If they need anything from these events, tell them first.</p>`);
+  }
+  if(u.mem)ps.push(`<p>You also leave ${u.mem===1?'<b>1 event</b> another person owns':`<b>${u.mem} events</b> other people own`}. What you changed in ${u.mem===1?'it':'them'} stays.</p>`);
+  ps.push(`<p>You are signed out everywhere, and this cannot be undone. <button class="ac-a" data-a="dl">Download your data first</button> if you want a copy.</p>`);
+  return `<div class="${phone?'pov c':'ov'}"><div class="dg ac-tall" role="dialog" aria-modal="true"><div class="dgh"><b>Delete your account?</b><button class="dgx" data-a="cancel" aria-label="Close">${I('x',phone?'l':'')}</button></div><div class="dgb">${ps.join('')}</div><div class="dgf"><button class="btn bmd gh" data-a="cancel">Cancel</button><button class="btn bmd dz" data-a="delok">${delLabel(u)}</button></div></div></div>`;
+}
+
+/* sign-in, with its two additions */
+const login=(note,cls='')=>`<div class="lgn ${cls}"><div><div><span class="bm">${I('cable','l')}</span><h4>PatchPlanner</h4><p class="tg2">AVL event planning</p></div>${note?`<p class="ac-note">${note}</p>`:''}<span class="go">Sign in with Google</span>${legal2('ac-ll')}</div></div>`;
+const goneNote=u=>`Your account is deleted, with ${pl(u.ev,'event')} and ${pl(u.inv,'inventory','inventories')}. You are signed out.`;
+
+/* the accept step */
+const CHG=['<b>Section 6:</b> an account holds at most 200 events, and an event at most 50 members.','<b>Section 7:</b> the notice before payment is required for a paid plan rises from 30 to 60 days.'];
+function gate(kind,st){
+  if(st==='dec')return login(kind==='new'?'You declined the terms, so you are signed out, and no account was kept.':'You declined version 2 of the terms, so you are signed out. <b>Your account and your events are kept.</b> Sign in again to accept.');
+  if(st==='acc')return `<div class="ac-gate"><div class="ac-gmk"><span class="bm">${I('cable','l')}</span><b>PatchPlanner</b></div><p class="ac-done"><b>Accepted.</b> Terms of Service version ${kind==='new'?1:2} and Privacy Policy version 1, at 09:14 on 21 Dec 2026. The page you asked for opens.</p></div>`;
+  const foot=`<button class="btn bmd gh" data-a="dec">Decline and sign out</button><button class="btn bmd pri" data-a="acc">Accept and continue</button>`;
+  const c=kind==='new'
+    ?card('Before you start',`<p>PatchPlanner has terms of service and a privacy policy. Read them, then accept them to continue.</p><div class="ac-drs">${docRow('Terms of Service','Version 1, effective 21 Dec 2026')}${docRow('Privacy Policy','Version 1, effective 21 Dec 2026')}</div>`,foot,`<p>Signed in as <b>marcus.holm@gmail.com</b></p>`)
+    :card('The terms have changed',`<div class="ac-chg"><b>What changes in version 2, from 1 Feb 2027</b><ul>${CHG.map(x=>`<li>${x}</li>`).join('')}</ul></div><p class="ac-fine">This is a summary. The full text is what you accept.</p><div class="ac-drs">${docRow('Terms of Service','Version 2, effective 1 Feb 2027','<span class="ac-bdg">changed</span>')}${docRow('Privacy Policy','Version 1, unchanged','')}</div><div class="ac-out">If you decline, you are signed out and your account is kept. You can take your data or delete your account first.<div class="ln"><button class="ac-a" data-a="noop">Download my data</button><button class="ac-a rd" data-a="noop">Delete account…</button></div></div>`,foot,`<p>Signed in as <b>jonas.berg@ljudbolaget.se</b>. You accepted version 1 on 21 Dec 2026.</p>`);
+  return `<div class="ac-gate"><div class="ac-gmk"><span class="bm">${I('cable','l')}</span><b>PatchPlanner</b></div>${c}</div>`;
+}
+
+/* the phone */
+const NAVP=[['dash','Dashboard'],['cal','Events'],['pkg','Inventories'],['more','More']];
+const phone=(u,title,body,over='',navOn='More')=>`<div class="ph"><div class="phh"><span><span class="bm">${I('cable')}</span>${title}</span><span class="av">${u.ini}</span></div><div class="phb" style="padding:0;gap:0">${body}</div><div class="mnv">${NAVP.map(([i,l])=>`<span class="${l===navOn?'on':''}">${I(i,'l')}${l}</span>`).join('')}</div>${over}</div>`;
+const bare=body=>`<div class="ph nn">${body}</div>`;
+const more=admin=>`<div class="pov"><div class="psh fl"><div class="hd2"><div><b>More</b></div><button class="tg44" aria-label="Close">${I('x','l')}</button></div><div class="bd2">${[['user','Account'],...(admin?[['shield','Admin']]:[]),['gear','My Defaults'],['out','Sign out']].map(([i,l])=>`<span class="par">${I(i)}<span class="sp">${l}</span></span>`).join('')}${legal2('ac-mf')}</div></div></div>`;
+
+/* live: the reader */
+const put=(id,h)=>{const el=document.getElementById(id);if(el)el.innerHTML=h;return el};
+const R={d:'terms',signed:false};
+const rd=document.getElementById('rd');
+function drawRd(){const b=rd.querySelector('.ac-rdb'),y=b?b.scrollTop:0,same=rd.dataset.d===R.d;rd.innerHTML=reader(R.d,R.signed);rd.dataset.d=R.d;const nb=rd.querySelector('.ac-rdb');nb.style.scrollBehavior='auto';nb.scrollTop=same?y:0;nb.style.scrollBehavior='';nb.addEventListener('scroll',spy);spy()}
+function spy(){const b=rd.querySelector('.ac-rdb'),hs=[...b.querySelectorAll('.ac-doc h2')];let k=0;hs.forEach((h,i)=>{if(h.offsetTop-b.scrollTop<120)k=i});rd.querySelectorAll('.ac-toc a').forEach((a,i)=>a.classList.toggle('on',i===k))}
+rd.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t)return;
+  if(t.dataset.a==='doc'){R.d=t.dataset.v;drawRd()}
+  if(t.dataset.a==='jump'){const b=rd.querySelector('.ac-rdb'),h=rd.querySelector('#'+t.dataset.v);b.scrollTop=h.offsetTop-24}});
+document.getElementById('rdIn').onclick=()=>{R.signed=true;drawRd()};
+document.getElementById('rdOut').onclick=()=>{R.signed=false;drawRd()};
+drawRd();
+
+/* live: the accept step */
+const G={g1:'ask',g2:'ask'};
+const drawG=k=>put(k,gate(k==='g1'?'new':'changed',G[k]));
+['g1','g2'].forEach(k=>{drawG(k);document.getElementById(k).addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t)return;
+  if(t.dataset.a==='acc')G[k]='acc';if(t.dataset.a==='dec')G[k]='dec';drawG(k)})});
+document.querySelectorAll('[data-reset]').forEach(b=>b.onclick=()=>{G[b.dataset.reset]='ask';drawG(b.dataset.reset)});
+
+/* live: the account page */
+const A={who:'jonas',dlg:false,dl:'idle',gone:false};let tm;
+const acc=document.getElementById('acc');
+function drawA(){const u=U[A.who];
+  acc.innerHTML=A.gone?`<div class="shell ac-sh" style="display:block">${login(goneNote(u),'ac-full')}</div>`:desk(u,'Account',accountPage(u,A),A.dlg?delDialog(u):'');
+  const b=acc.querySelector('.dgb');if(b)b.scrollTop=0}
+acc.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t)return;
+  switch(t.dataset.a){
+  case 'dl':A.dl='busy';clearTimeout(tm);tm=setTimeout(()=>{A.dl='done';drawA()},900);break;
+  case 'del':A.dlg=true;break;
+  case 'cancel':A.dlg=false;break;
+  case 'delok':A.dlg=false;A.gone=true;break;
+  default:return}
+  drawA()});
+acc.addEventListener('keydown',e=>{if(e.key==='Escape'&&A.dlg){A.dlg=false;drawA()}});
+document.querySelectorAll('[data-who]').forEach(b=>b.onclick=()=>{clearTimeout(tm);Object.assign(A,{who:b.dataset.who,dlg:false,dl:'idle',gone:false});drawA()});
+drawA();
+
+/* stills: the same functions, held */
+put('pr1',pReader('terms',false));
+const pr2=put('pr2',pReader('privacy',false));
+const sc=(el,sel,off=0)=>{const b=el.querySelector('.ac-pb'),t=sel?el.querySelector(sel):null;if(b)b.scrollTop=t?t.offsetTop-off:1e5};
+sc(pr2,'#p-2',8);
+put('links',[
+ ['<b>Sign-in.</b> The two links under the button.',login('')],
+ ['<b>The desk sidebar.</b> At its foot, below the last item.',`<div class="dkst ac-sbx">${sidebar(false,'Events')}</div>`]
+].map(([c,h])=>`<figure><figcaption>${c}</figcaption>${h}</figure>`).join(''));
+put('g1p',`<div class="dkst">${bare(gate('new','ask'))}</div>`);
+put('g2p',`<div class="dkst">${bare(gate('changed','ask'))}</div>`);
+put('dec',[
+ ['<b>Declined on first sign-in.</b> The account it made is gone.',login('You declined the terms, so you are signed out, and no account was kept.')],
+ ['<b>Declined a new version.</b> Nothing of theirs is touched.',login('You declined version 2 of the terms, so you are signed out. <b>Your account and your events are kept.</b> Sign in again to accept.')]
+].map(([c,h])=>`<figure><figcaption>${c}</figcaption>${h}</figure>`).join(''));
+put('zip',`<pre class="ac-zip"><b>patchplanner-export-2026-12-21.zip</b>
+├─ README.txt              <i>what each file is; no import</i>
+├─ account.json            <i>profile, acceptances, memberships</i>
+├─ sign-ins.json           <i>your sign-ins, time and IP</i>
+├─ events/
+│  ├─ 0398-folkets-hus-nyarsgala.json
+│  ├─ 0377-kulturnatten.json
+│  ├─ 0412-sommarscen-slottsparken.json
+│  └─ <i>11 more, one file each</i>
+└─ inventories/
+   ├─ 0031-ljudbolaget-huvudlager.json
+   └─ 0044-ljudbolaget-hyrlager.json</pre>`);
+put('acj',`<pre class="ac-zip">{
+  "format": "patchplanner-export/1",
+  "exported_at": "2026-12-21T09:14:02Z",
+  "account": {
+    "email": "jonas.berg@ljudbolaget.se",
+    "name": "Jonas Berg",
+    "picture_url": "https://lh3.googleusercontent.com/…",
+    "signed_up_at": "2026-08-02T18:40:11Z"
+  },
+  "acceptances": [
+    { "terms_version": 1, "privacy_version": 1,
+      "accepted_at": "2026-12-21T09:02:47Z" }
+  ],
+  "member_of": [
+    { "event": "Vårkonsert, Malmö Live",
+      "owner": "Tomas Nyberg", "role": "contributor" },
+    { "event": "Julfest", "owner": "Ida Persson",
+      "role": "viewer" }
+  ]
+}</pre>`);
+put('d1',`<div class="dk dkst">${desk(U.jonas,'Account',accountPage(U.jonas,{}),delDialog(U.jonas))}</div>`);
+put('d2',`<div class="dk dkst">${desk(U.nora,'Account',accountPage(U.nora,{}),delDialog(U.nora))}</div>`);
+const one=(u,i)=>`<div class="box2 pnl dkst" style="min-height:0"><div class="ac-acc">${cards(u).split('</section>')[i]}</section></div></div>`;
+put('ad',one(U.maja,3));
+put('ae',one(U.maja,2));
+put('gone',[
+ ['<b>Jonas, after the delete.</b>',login(goneNote(U.jonas))],
+ ['<b>Nora, after the delete.</b>',login(goneNote(U.nora))]
+].map(([c,h])=>`<figure><figcaption>${c}</figcaption>${h}</figure>`).join(''));
+put('p1',`<div class="dkst">${phone(U.jonas,'Dashboard','<div class="ac-pb"><p class="ac-fine" style="max-width:none">The dashboard, behind the sheet.</p></div>',more(false),'More')}</div>`);
+put('p2',`<div class="dkst">${phone(U.jonas,'Account',`<div class="ac-pb">${cards(U.jonas)}</div>`)}</div>`);
+const p3=put('p3',`<div class="dkst">${phone(U.jonas,'Account',`<div class="ac-pb">${cards(U.jonas)}</div>`)}</div>`);sc(p3);
+put('p4',`<div class="dkst">${phone(U.jonas,'Account',`<div class="ac-pb">${cards(U.jonas)}</div>`,delDialog(U.jonas,true))}</div>`);
+}</script></body></html>
