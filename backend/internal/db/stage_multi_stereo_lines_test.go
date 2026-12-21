@@ -34,6 +34,27 @@ func TestStageMultiStereoLinesMigration(t *testing.T) {
 	if _, err := CreateOutputCableGroup(database, "stereo", out); err != nil {
 		t.Fatalf("two rows from one multi port: %v", err)
 	}
+	// A plain row and a Y beside them survive both ways untouched.
+	if _, err := CreateOutputCable(database, domain.OutputCable{EventID: eventID, FromKind: "stage_multi", FromID: sm.ID, FromPort: 0, ToKind: "device", ToID: device.ID, ToPort: 3}); err != nil {
+		t.Fatalf("plain row: %v", err)
+	}
+	y := []domain.OutputCable{
+		{EventID: eventID, FromKind: "device", FromID: device.ID, FromPort: 2, ToKind: "stage_multi", ToID: sm.ID, ToPort: 0},
+		{EventID: eventID, FromKind: "device", FromID: device.ID, FromPort: 3, ToKind: "stage_multi", ToID: sm.ID, ToPort: 1},
+	}
+	if _, err := CreateOutputCableGroup(database, "y", y); err != nil {
+		t.Fatalf("Y onto two lines: %v", err)
+	}
+	// The input table takes the same: a stereo source's two rows onto one channel line.
+	for _, port := range []int{0, 1} {
+		if _, err := database.Exec(`INSERT INTO input_cables (id, event_id, from_kind, from_id, from_port, to_kind, to_id, to_port, pair_id, shape) VALUES (?, ?, 'source', 99, ?, 'stage_multi', ?, 5, 900, 'stereo')`, 900+port, eventID, port, sm.ID); err != nil {
+			t.Fatalf("input row %d onto one channel line: %v", port, err)
+		}
+	}
+	if _, err := database.Exec(`INSERT INTO input_cables (event_id, from_kind, from_id, from_port, to_kind, to_id, to_port) VALUES (?, 'source', 98, 0, 'channel', 1, 0), (?, 'source', 97, 0, 'channel', 1, 0)`, eventID, eventID); err == nil {
+		t.Error("two input rows into one channel port were accepted")
+	}
+
 	// Any other kind still takes one row per port, at both ends.
 	if _, err := database.Exec(`INSERT INTO output_cables (event_id, from_kind, from_id, from_port, to_kind, to_id, to_port) VALUES (?, 'stage_multi', ?, 3, 'device', ?, 0)`, eventID, sm.ID, device.ID); err == nil {
 		t.Error("a second row into a device port was accepted")
@@ -47,14 +68,24 @@ func TestStageMultiStereoLinesMigration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list after down: %v", err)
 	}
-	if len(cables) != 2 {
-		t.Fatalf("rows after down = %+v, want the two L rows", cables)
+	if len(cables) != 5 {
+		t.Fatalf("rows after down = %+v, want the two L rows, the plain row and both Y legs", cables)
 	}
 	for _, c := range cables {
-		if c.PairID == nil || *c.PairID != c.ID {
-			t.Errorf("row %d kept pair %v, want its own id (an L row)", c.ID, c.PairID)
+		if c.ToKind == "stage_multi" && c.ToPort == 2 || c.FromKind == "stage_multi" && c.FromPort == 2 {
+			if c.PairID == nil || *c.PairID != c.ID {
+				t.Errorf("row %d kept pair %v, want its own id (an L row)", c.ID, c.PairID)
+			}
 		}
 	}
+	var inputs, inputL int
+	if err := database.QueryRow(`SELECT COUNT(*), COALESCE(SUM(id = pair_id), 0) FROM input_cables WHERE event_id = ?`, eventID).Scan(&inputs, &inputL); err != nil {
+		t.Fatal(err)
+	}
+	if inputs != 1 || inputL != 1 {
+		t.Errorf("input rows after down = %d (%d L), want the one L row", inputs, inputL)
+	}
+	cables = cables[:2]
 	execMigrationFile(t, database, "062_stage_multi_stereo_lines.up.sql")
 	// Up again, the dropped R side lands back on the shared port.
 	if _, err := AddOutputCableLeg(database, cables[0].ID, legs[1]); err != nil {

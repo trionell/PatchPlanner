@@ -144,7 +144,7 @@ export function useCableGesture<P extends GesturePort>({
     } else {
       const labels: [string, string] =
         from.mode === 'yPendingR'
-          ? [from.stereo.label, `${from.left.label} and ${end.label}`]
+          ? [from.stereo.label, from.left.label === end.label ? end.label : `${from.left.label} and ${end.label}`]
           : from.mode === 'pending'
             ? [from.from.label, end.label]
             : [end.label, end.label]

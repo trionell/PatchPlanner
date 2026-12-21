@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Console, InputCable, InputChannel, InputDevice, InputSource, Stagebox } from '../types'
-import { applyPlan, cableChanges, hasEffects, makePatch, missedAlong, newGroups, nextFit, patchPoints, pickItem, planMove, pointColor, readPatch, samePatch, sideEffects, tableOf, unpatchPoints, writePatch, type Patch } from './matrix'
+import { applyPlan, cableChanges, hasEffects, makePatch, originOf, missedAlong, newGroups, nextFit, patchPoints, pickItem, planMove, pointColor, readPatch, samePatch, sideEffects, tableOf, unpatchPoints, writePatch, type Patch } from './matrix'
 import { boxAtTap, buildAxis, fitCell, hiddenLines, linesOf, nameScroll, scrollTo, stepCell, stillShift } from './matrixAxis'
 import { buildInputMatrix, buildOutputMatrix, isEmptyMatrix, type PatchCable } from './matrixModel'
 import { accept, blockWords, boxOver, carryBlock, dropBlock, hold, IDLE_SESSION, leaveHalf, patchRun, planOf, pressSquare, stepBlock, unpatchBlock } from './matrixSession'
@@ -485,6 +485,29 @@ describe('a stage multi line carrying L+R (stage-multi-stereo-lines)', () => {
         ],
       },
     ])
+  })
+
+  it('walks R back to R through the line, when L and R come from different outputs', () => {
+    const stereoOut = { kind: 'device' as const, inputs: [{ count: 2, connector: 'xlr', width: 'mono' as const, name: 'In' }], outputs: [{ count: 1, connector: 'xlr', width: 'stereo' as const, name: 'Out' }], links: [], routes: [{ from: 0, to: 'out', port: 0 }, { from: 1, to: 'out', port: 1 }] }
+    const wedge = { kind: 'device' as const, inputs: [{ count: 1, connector: 'xlr', width: 'mono' as const, name: 'In' }], outputs: [], links: [], routes: [] }
+    const amp = { id: 20, event_id: 1, name: 'Amp', profile: stereoOut, input_port_count: 2, output_port_count: 2, link_port_count: 0 }
+    const wedges = [21, 22].map((id) => ({ id, event_id: 1, name: `Wedge ${id}`, profile: wedge, input_port_count: 1, output_port_count: 0, link_port_count: 0 }))
+    const mix = (id: number, n: number) => ({ id, event_id: 1, output_number: n, output_name: `Mix ${n}`, output_type: 'monitor', width: 'mono' as const, console_id: 1 })
+    const ret = (n: number) => `stage_multi:3>${n - 1}`
+    const cables = [
+      cable('mixer', 31, 0, 'device', 20, 0, { id: 90 }),
+      cable('mixer', 32, 0, 'device', 20, 1, { id: 91 }),
+      cable('device', 20, 0, 'stage_multi', 3, 2, { id: 92, pair_id: 92, shape: 'stereo' }),
+      cable('device', 20, 1, 'stage_multi', 3, 2, { id: 93, pair_id: 92, shape: 'stereo' }),
+      cable('stage_multi', 3, 2, 'device', 21, 0, { id: 94, pair_id: 94, shape: 'y' }),
+      cable('stage_multi', 3, 2, 'device', 22, 0, { id: 95, pair_id: 94, shape: 'y' }),
+    ]
+    const model = buildOutputMatrix({ outputs: [mix(31, 1), mix(32, 2)], devices: [amp, ...wedges] as never, stageboxes: [], stageMultis: [{ ...loom, returns: 4 }], consoles: [desk], cables: cables as never, hiddenPorts: [] })
+    const patch = readPatch(model, cables)
+    expect(model.lines.get(ret(3))).toMatchObject({ shape: 'jack', ports: [2, 2] })
+    expect(patch.points.filter((point) => point.from === ret(3)).map((point) => point.role)).toEqual(['L', 'R'])
+    expect(originOf(patch, model.lines.get('device:21<0')!)?.name).toBe('Mix 1')
+    expect(originOf(patch, model.lines.get('device:22<0')!)?.name).toBe('Mix 2')
   })
 
   it('reads a stereo line as one stereo jack and sends it on as a Y', () => {

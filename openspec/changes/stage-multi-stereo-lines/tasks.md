@@ -52,5 +52,5 @@
 - [x] 6.1 Add the D9 sentence to the "Stereo meets stereo" rule in `design/patterns.md`.
 - [x] 6.2 Run the gates: backend gofmt, vet, test and golangci-lint; frontend tsc -b, eslint, vitest and vite build.
 - [x] 6.3 Browser walk on a DB copy: the amp's stereo out to Ret 3 to an IEM stereo in, on the output Flow, the Matrix, the Sheet and the PDF, plus one refusal.
-- [ ] 6.4 Run the reviewer agent and fix what it finds.
-- [ ] 6.5 Add the slice row to `ROADMAP.md`.
+- [x] 6.4 Run the reviewer agent and fix what it finds.
+- [x] 6.5 Add the slice row to `ROADMAP.md`.

@@ -103,3 +103,17 @@ func TestStereoLineDrawsAsAJackAndCountsOnce(t *testing.T) {
 		t.Errorf("returns used = %d, want 1", got)
 	}
 }
+
+// Arriving on R, a group row of the other side is never taken.
+func TestSameSideEndsAMissingSide(t *testing.T) {
+	pair := int64(4)
+	ids := func(c domain.OutputCable) (int64, *int64) { return c.ID, c.PairID }
+	left := domain.OutputCable{ID: 4, PairID: &pair, Shape: "y"}
+	plain := domain.OutputCable{ID: 7}
+	if got := sameSide([]domain.OutputCable{left}, "R", ids); len(got) != 0 {
+		t.Errorf("R arriving where only L's row lands: %v, want none", got)
+	}
+	if got := sameSide([]domain.OutputCable{plain}, "R", ids); len(got) != 1 {
+		t.Errorf("a plain row: %v, want it kept", got)
+	}
+}
