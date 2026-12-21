@@ -539,21 +539,19 @@ func legRole(id int64, pair *int64) string {
 
 // sameSide narrows the rows on one port to the side the walk arrived on.
 // Only a stage multi line carrying a stereo cable holds both sides of one
-// group on a port; anywhere else, or arriving on a plain cable, every row
-// stays.
+// group on a port. Arriving on a side, a row of the other side is never
+// taken, even when the side's own row is missing (a Y leaving the line with
+// R not landed): that side ends there. Plain rows always stay.
 func sameSide[C any](rows []C, role string, ids func(C) (int64, *int64)) []C {
-	if role == "" || len(rows) < 2 {
+	if role == "" {
 		return rows
 	}
 	var kept []C
 	for _, row := range rows {
 		id, pair := ids(row)
-		if legRole(id, pair) == role {
+		if r := legRole(id, pair); r == "" || r == role {
 			kept = append(kept, row)
 		}
-	}
-	if len(kept) == 0 {
-		return rows
 	}
 	return kept
 }

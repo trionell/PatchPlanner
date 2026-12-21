@@ -46,11 +46,15 @@ export function legRole(cable: { id: number; pair_id?: number | null }): 'L' | '
 
 /**
  * The rows on one port that carry the side a walk arrived on. Only a stage
- * multi line carrying a stereo cable holds both sides of one group on a port;
- * anywhere else, or arriving on a plain cable, every row stays.
+ * multi line carrying a stereo cable holds both sides of one group on a port.
+ * Arriving on a side, a row of the other side is never taken, even when the
+ * side's own row is missing (a Y leaving the line with R not landed): that
+ * side ends there. Plain rows always stay.
  */
 export function sameSide<C extends { id: number; pair_id?: number | null }>(rows: C[], role: 'L' | 'R' | undefined): C[] {
-  if (!role || rows.length < 2) return rows
-  const kept = rows.filter((row) => legRole(row) === role)
-  return kept.length > 0 ? kept : rows
+  if (!role) return rows
+  return rows.filter((row) => {
+    const side = legRole(row)
+    return side === undefined || side === role
+  })
 }

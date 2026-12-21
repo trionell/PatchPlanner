@@ -43,6 +43,14 @@ describe('sameSide', () => {
     expect(sameSide([l, r], 'R')).toEqual([r])
     expect(sameSide([l, r], undefined)).toEqual([l, r])
   })
+
+  it('ends a side whose own row is missing, rather than taking the other side', () => {
+    // A Y leaves the line with R not landed: R reaches nothing, never L's wedge.
+    const l = row(4, ['stage_multi', 9, 2], ['device', 5, 0], 'y', 4)
+    const plain = row(7, ['stage_multi', 9, 2], ['device', 6, 0])
+    expect(sameSide([l], 'R')).toEqual([])
+    expect(sameSide([plain], 'R')).toEqual([plain])
+  })
 })
 
 describe('the gesture on a multi line', () => {

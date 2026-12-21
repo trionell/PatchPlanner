@@ -961,7 +961,9 @@ func (h AudioPatchHandler) createInputCable(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "invalid json body")
 		return
 	}
-	payload.EventID = eventID
+	// A plain cable is never part of a group: a sent id, pair_id or shape
+	// would let it share a stage multi port it may not (stage-multi-stereo-lines).
+	payload.EventID, payload.ID, payload.PairID, payload.Shape = eventID, 0, nil, ""
 	if !h.validInputCable(w, eventID, payload) {
 		return
 	}
@@ -1643,7 +1645,9 @@ func (h AudioPatchHandler) createOutputCable(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusBadRequest, "invalid json body")
 		return
 	}
-	payload.EventID = eventID
+	// A plain cable is never part of a group: a sent id, pair_id or shape
+	// would let it share a stage multi port it may not (stage-multi-stereo-lines).
+	payload.EventID, payload.ID, payload.PairID, payload.Shape = eventID, 0, nil, ""
 	if !h.validOutputCable(w, eventID, payload) {
 		return
 	}

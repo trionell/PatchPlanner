@@ -191,3 +191,20 @@ func TestStereoSourceRidesOneChannelLine(t *testing.T) {
 		t.Errorf("plain cable from a stereo channel line: %d %s, want 409", status, raw)
 	}
 }
+
+// A plain cable that claims a group's pair_id cannot share a multi port.
+func TestPlainCableCannotClaimAGroup(t *testing.T) {
+	rig := seedJackRig(t)
+	multi := seedMultiOnJackRig(t, rig)
+	status, raw := doJSON(t, http.MethodPost, rig.cablesURL+"/group", map[string]any{"shape": "y",
+		"legs": []map[string]any{leg("device", rig.amp.ID, 0, "stage_multi", multi.ID, 0), leg("device", rig.amp.ID, 1, "stage_multi", multi.ID, 1)}})
+	if status != http.StatusCreated {
+		t.Fatalf("Y onto two lines: %d %s", status, raw)
+	}
+	y := decodeJSON[[]domain.OutputCable](t, raw)
+	forged := leg("stagebox", rig.stageGrid.ID, 0, "stage_multi", multi.ID, 0)
+	forged["pair_id"], forged["shape"] = *y[0].PairID, "stereo"
+	if status, raw = doJSON(t, http.MethodPost, rig.cablesURL, forged); status != http.StatusConflict {
+		t.Errorf("plain cable claiming the Y's pair onto Ret 1: %d %s, want 409", status, raw)
+	}
+}

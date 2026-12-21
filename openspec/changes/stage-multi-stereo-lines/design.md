@@ -52,7 +52,9 @@ every column, index and foreign key. The constraint comes back as a partial uniq
 index, `WHERE to_kind != 'stage_multi'`. The from-port partial indexes gain
 `stage_multi` in their excluded kinds. The down migration restores the old shape. It
 first deletes the R rows of any group that shares a multi port, because the old
-constraint cannot hold them; the Y "R not landed" state already allows this.
+constraint cannot hold them. For a Y that is the "R not landed" state the app already
+has. A stereo cable is left with one row, a state the app never makes itself. That is
+accepted for a rollback, which only runs to undo this change.
 
 ### D3: Width is inferred in one shared rule
 
@@ -105,10 +107,17 @@ the new partial index still enforces it in the database.
 
 ### D6: Tracing picks the leg by role
 
-The L row is the row whose `id == pair_id`, or a row with no group. Passing through a
-multi line, the walk leaves on the outgoing row with the same role as the row it
-arrived on. When only one row leaves, it takes that row, because a plain cable out of
-a mono line has no role to match.
+The L row is the row whose `id == pair_id`. A row with no group has no role. Passing
+through a multi line, the walk leaves on the outgoing row with the same role as the row
+it arrived on. A plain row always matches, because a plain cable out of a mono line
+has no role. A group row of the other side never matches: when the side's own row is
+missing (a Y leaving the line with R not landed), that side ends at the line rather
+than borrowing L's path.
+
+In the Matrix, a line carrying both sides is one port twice, so a leg's side comes
+from its row's pair, not from which of the line's ports it sits on. The walk back
+(`originOf`, `heard`) keeps the side it arrived on across the line, as the other
+walks do.
 
 Every walk that does a `.find()` on a port is replaced with this rule:
 
@@ -169,5 +178,10 @@ changes.
   colour. A walk that picks L for R produces a visibly wrong R path.
 - **[L and R arrive from different channels]** → The colour falls back to neutral,
   which is the existing `agreedColor` behaviour.
+- **[A Sheet label changed beside this one]** → A stereo output over two consecutive
+  returns read `Multi A : 3–4`, the multi's channel wording. It now reads
+  `Multi A Ret 3–4`, matching the single-return label `Multi A Ret 3`. This was fixed
+  here because the stereo-line label is built in the same place. The input side's
+  `Loom : 5–6` is unchanged.
 - **[Width depends on the order of edits]** → This is intended. If the near end is
   removed, the far end's cable still holds the width, so nothing is stranded.
