@@ -11,7 +11,7 @@ Today: sharing is `EventMembersDrawer.tsx` with an always-open picker over
 `GET /users` (every account). `RequireEventAccess` refuses every write by a
 viewer. The OAuth callback always lands on `/`. An event's catalog is
 `events.inventory_id`, and every event row that names a catalog item does so by
-`inventory_items.id` across 13 columns in 12 tables.
+`inventory_items.id` across 12 columns in 11 tables.
 
 ## Goals / Non-Goals
 
@@ -127,7 +127,7 @@ the second `UPDATE` matches no row.
 3. Remap: load the map into a temp table, then for every table in the event's
    closure (the Slice 61 export walk) with a foreign key into `inventory_items`,
    `UPDATE t SET col = (map) WHERE col IN (map) AND <export where for the event>`.
-   Schema-driven, so a table added later is covered; a test pins the 13 columns
+   Schema-driven, so a table added later is covered; a test pins the 12 columns
    so a silent drop is caught.
 4. `events.inventory_id` → copy; `owner_user_id` → `toID`; delete `toID`'s
    membership; insert `fromID` as contributor, invited by `toID`.

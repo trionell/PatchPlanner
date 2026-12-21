@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -45,6 +46,10 @@ type AuthHandler struct {
 
 const oauthStateCookieName = "pp_oauth_state"
 
+// inviteCookieName carries an invite link's token through Google's round
+// trip, beside the state cookie and for as long (Slice 62).
+const inviteCookieName = "pp_invite"
+
 // Register wires the unauthenticated auth routes: signing in, completing
 // the OAuth round trip, and signing out are all reachable without an
 // existing session.
@@ -78,6 +83,22 @@ func (h AuthHandler) login(w http.ResponseWriter, r *http.Request) {
 		Secure:   middleware.RequestIsSecure(r),
 		MaxAge:   600,
 	})
+	// A sign-in from a link's landing carries the link, so the callback can
+	// bring the person back to it. Only a token of the right shape is kept:
+	// it is written into a redirect on the way back.
+	if token := r.URL.Query().Get("invite"); db.ValidInviteToken(token) {
+		http.SetCookie(w, &http.Cookie{
+			Name:     inviteCookieName,
+			Value:    token,
+			Path:     "/",
+			HttpOnly: true,
+			SameSite: http.SameSiteLaxMode,
+			Secure:   middleware.RequestIsSecure(r),
+			MaxAge:   600,
+		})
+	} else {
+		http.SetCookie(w, &http.Cookie{Name: inviteCookieName, Value: "", Path: "/", MaxAge: -1})
+	}
 	target := h.Config.Provider.AuthCodeURL(state)
 	// After a refusal the login page asks for Google's account chooser, or
 	// Google would silently reuse the account that was just refused.
@@ -91,6 +112,11 @@ func (h AuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 	// The state cookie is single-use; clear it on the way out regardless
 	// of outcome.
 	http.SetCookie(w, &http.Cookie{Name: oauthStateCookieName, Value: "", Path: "/", MaxAge: -1})
+	invite := ""
+	if c, err := r.Cookie(inviteCookieName); err == nil && db.ValidInviteToken(c.Value) {
+		invite = c.Value
+		http.SetCookie(w, &http.Cookie{Name: inviteCookieName, Value: "", Path: "/", MaxAge: -1})
+	}
 
 	stateCookie, err := r.Cookie(oauthStateCookieName)
 	if err != nil || stateCookie.Value == "" || r.URL.Query().Get("state") != stateCookie.Value {
@@ -125,6 +151,21 @@ func (h AuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 	// The list gates new accounts only: an existing account signs in
 	// whatever the switch says (Slice 60 ruling), and suspension is how
 	// someone is kept out.
+	// A link locked to one email never makes an account for another, whatever
+	// the switch says (Slice 62). Recorded as the not-on-the-list refusal it
+	// amounts to.
+	if isNew && invite != "" {
+		mismatch, err := db.InviteLockMismatch(h.DB, invite, profile.Email, h.now())
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "check invite")
+			return
+		}
+		if mismatch {
+			h.audit(db.AuditRecord{ActorEmail: profile.Email, Kind: domain.AuditRefusedNotListed, IP: ip})
+			h.redirectToInvite(w, r, invite, "wrong_account", profile.Email)
+			return
+		}
+	}
 	if isNew && !isAdminEmail {
 		allowed, err := h.mayCreateAccount(profile.Email, !profile.EmailUnverified)
 		if err != nil {
@@ -133,6 +174,12 @@ func (h AuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 		}
 		if !allowed {
 			h.audit(db.AuditRecord{ActorEmail: profile.Email, Kind: domain.AuditRefusedNotListed, IP: ip})
+			// With a link, the refusal lands on the link's page, so the
+			// link is not lost: it works once sign-up opens.
+			if invite != "" {
+				h.redirectToInvite(w, r, invite, "not_allowed", profile.Email)
+				return
+			}
 			h.redirectToLogin(w, r, "not_allowed", profile.Email)
 			return
 		}
@@ -214,7 +261,54 @@ func (h AuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 		Secure:   middleware.RequestIsSecure(r),
 		MaxAge:   int(h.Config.SessionTTL.Seconds()),
 	})
+	if invite != "" {
+		http.Redirect(w, r, h.Config.FrontendURL+h.afterInviteSignIn(user, invite), http.StatusFound)
+		return
+	}
 	http.Redirect(w, r, h.Config.FrontendURL+"/", http.StatusFound)
+}
+
+// afterInviteSignIn joins through the carried link when it can, so the
+// person presses nothing after Google, and returns where to land: the event
+// when they joined or were already on it, otherwise the link's page, which
+// shows the accept step or what stopped the join. The join happens here
+// rather than on a "just signed in" flag in the page's address, which would
+// be a URL that joins on load.
+func (h AuthHandler) afterInviteSignIn(user domain.User, invite string) string {
+	landing := "/invite/" + invite
+	acceptance, err := db.LatestAcceptance(h.DB, user.ID)
+	if err != nil {
+		slog.Warn("could not read acceptance after an invite sign-in", slog.Any("error", err))
+		return landing
+	}
+	terms, privacy := h.Terms.InForce()
+	if db.NeedsAcceptance(acceptance, terms, privacy) {
+		return landing
+	}
+	result, err := db.JoinInvite(h.DB, invite, user, h.now())
+	if err != nil {
+		slog.Warn("could not join after an invite sign-in", slog.Any("error", err))
+		return landing
+	}
+	if result.State == domain.InviteStateLive || result.State == domain.InviteStateMember {
+		return fmt.Sprintf("/events/%d", result.EventID)
+	}
+	return landing
+}
+
+func (h AuthHandler) now() time.Time {
+	if h.Config.Now != nil {
+		return h.Config.Now()
+	}
+	return time.Now()
+}
+
+func (h AuthHandler) redirectToInvite(w http.ResponseWriter, r *http.Request, invite, errCode, email string) {
+	target := h.Config.FrontendURL + "/invite/" + invite + "?error=" + url.QueryEscape(errCode)
+	if email != "" {
+		target += "&email=" + url.QueryEscape(email)
+	}
+	http.Redirect(w, r, target, http.StatusFound)
 }
 
 // meResponse is the user plus where they stand with the terms, which is

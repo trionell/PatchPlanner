@@ -3,6 +3,7 @@ package api
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -22,6 +23,74 @@ func (h EventMembersHandler) Register(r chi.Router) {
 	r.Post("/members", h.invite)
 	r.Patch("/members/{userID}", h.updateRole)
 	r.Delete("/members/{userID}", h.remove)
+	r.Post("/transfer", h.transfer)
+}
+
+// RegisterLeave wires POST /events/{eventID}/leave outside
+// RequireEventAccess, which refuses every write by a viewer: leaving is the
+// one write a viewer has. The handler does its own lookup.
+func (h EventMembersHandler) RegisterLeave(r chi.Router) {
+	r.Post("/events/{eventID}/leave", h.leave)
+}
+
+func (h EventMembersHandler) leave(w http.ResponseWriter, r *http.Request) {
+	eventID, ok := parseID(w, chi.URLParam(r, "eventID"))
+	if !ok {
+		return
+	}
+	user, _ := middleware.UserFromContext(r.Context())
+	role, found, err := dbstore.GetEventRole(h.DB, eventID, user.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if !found {
+		writeError(w, http.StatusNotFound, "event not found")
+		return
+	}
+	if role == "owner" {
+		writeError(w, http.StatusBadRequest, "the owner cannot leave; make someone else the owner first")
+		return
+	}
+	if err := dbstore.LeaveEvent(h.DB, eventID, user.ID); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// transfer hands the event to a member (Slice 62). Only the owner may: a
+// contributor can otherwise do every write an owner can, and this is the
+// one thing that decides who nobody can remove.
+func (h EventMembersHandler) transfer(w http.ResponseWriter, r *http.Request) {
+	eventID, ok := parseID(w, chi.URLParam(r, "eventID"))
+	if !ok {
+		return
+	}
+	if role, _ := middleware.EventRoleFromContext(r.Context()); role != "owner" {
+		writeError(w, http.StatusForbidden, "only the owner can hand the event on")
+		return
+	}
+	var req struct {
+		UserID int64 `json:"userId"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json body")
+		return
+	}
+	owner, _ := middleware.UserFromContext(r.Context())
+	err := dbstore.TransferEventOwnership(h.DB, eventID, owner.ID, req.UserID)
+	var capErr dbstore.CapError
+	switch {
+	case errors.Is(err, dbstore.ErrNotAMember):
+		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.As(err, &capErr):
+		writeError(w, http.StatusForbidden, capErr.Message)
+	case err != nil:
+		writeError(w, http.StatusInternalServerError, err.Error())
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 func (h EventMembersHandler) list(w http.ResponseWriter, r *http.Request) {
@@ -56,16 +125,23 @@ func (h EventMembersHandler) invite(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "role must be contributor or viewer")
 		return
 	}
-	// FR-007: only someone who has signed in before can be invited.
-	if _, err := dbstore.GetUserByID(h.DB, req.UserID); err != nil {
-		writeError(w, http.StatusBadRequest, "userId is not a known user")
+	// Only someone the caller already shares an event with is added
+	// directly; everyone else gets a link (Slice 62). Unknown and stranger
+	// answer the same, so the route does not tell which ids exist.
+	invitedBy, _ := middleware.UserFromContext(r.Context())
+	shares, err := dbstore.SharesAnEvent(h.DB, invitedBy.ID, req.UserID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if !shares {
+		writeError(w, http.StatusBadRequest, "you can add only people you already share an event with; make a link for anyone else")
 		return
 	}
 	if h.targetIsOwner(w, eventID, req.UserID) {
 		return
 	}
 
-	invitedBy, _ := middleware.UserFromContext(r.Context())
 	if err := dbstore.UpsertEventMembership(h.DB, eventID, req.UserID, req.Role, invitedBy.ID); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

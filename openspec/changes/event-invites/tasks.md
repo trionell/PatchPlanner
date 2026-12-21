@@ -6,7 +6,7 @@
 - [ ] 1.4 `db/users.go`: `ListCoMembers`
 - [ ] 1.5 `db/inventories.go`: extract `copyInventory(tx, …, withPricing) (newID, itemMap)`; `DuplicateInventory` unchanged in behaviour
 - [ ] 1.6 `db/transfer.go`: `TransferEventOwnership` per design (caps, copy, schema-driven remap, owner swap); `LeaveEvent`
-- [ ] 1.7 DB tests: once link admits one; until-expiry counts; revoked/expired/used/unknown told apart; co-members both directions and not strangers; transfer remaps every item column (pin the 13), keeps prices, leaves the old catalog untouched, and the event survives the old owner's `DeleteAccount`; caps refuse and change nothing
+- [ ] 1.7 DB tests: once link admits one; until-expiry counts; revoked/expired/used/unknown told apart; co-members both directions and not strangers; transfer remaps every item column (pin the 12), keeps prices, leaves the old catalog untouched, and the event survives the old owner's `DeleteAccount`; caps refuse and change nothing
 
 ## 2. API
 

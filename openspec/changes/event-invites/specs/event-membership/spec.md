@@ -34,6 +34,16 @@ someone new, make a link." with **Make a link**, which opens the link form.
 
 A viewer SHALL see neither control.
 
+The server SHALL refuse with 400 a direct add of anyone the caller shares no
+event with, and SHALL answer an unknown account the same way, so a guessed id
+cannot put a stranger on an event and read their name and email off the list.
+
+#### Scenario: A guessed id
+
+- **WHEN** a contributor sends a direct add for an account they share no event
+  with
+- **THEN** the server answers 400 and nobody is added
+
 #### Scenario: Nobody left
 
 - **WHEN** every co-member is already on the event and a contributor presses **+
