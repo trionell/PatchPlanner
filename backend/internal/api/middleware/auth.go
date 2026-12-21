@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/trionell/patchplanner/internal/db"
 	"github.com/trionell/patchplanner/internal/domain"
@@ -34,7 +36,7 @@ const userContextKey contextKey = iota
 //
 // So a database that cannot answer is a 500 the client shows as an error, and
 // the session is only ever revoked because it genuinely is not there.
-func RequireAuth(database *sql.DB) func(http.Handler) http.Handler {
+func RequireAuth(database *sql.DB, idle time.Duration) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			cookie, err := r.Cookie(SessionCookieName)
@@ -42,7 +44,7 @@ func RequireAuth(database *sql.DB) func(http.Handler) http.Handler {
 				writeUnauthorized(w)
 				return
 			}
-			user, err := db.GetSessionUser(database, cookie.Value)
+			user, err := db.GetSessionUser(database, cookie.Value, idle)
 			if errors.Is(err, sql.ErrNoRows) {
 				writeUnauthorized(w)
 				return
@@ -50,6 +52,12 @@ func RequireAuth(database *sql.DB) func(http.Handler) http.Handler {
 			if err != nil {
 				writeSessionLookupFailed(w)
 				return
+			}
+			// A failed touch is logged and the request goes on: by the rule
+			// above, a busy database must not interrupt the user, and the
+			// worst a missed touch does is shorten the idle window by an hour.
+			if err := db.TouchSession(database, cookie.Value); err != nil {
+				slog.Warn("could not record session use", slog.Any("error", err))
 			}
 			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userContextKey, user)))
 		})

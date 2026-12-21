@@ -53,7 +53,7 @@ func TestRequireAuth(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(user.Email))
 	})
-	handler := RequireAuth(database)(inner)
+	handler := RequireAuth(database, 336*time.Hour)(inner)
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 
@@ -111,7 +111,7 @@ func TestRequireAuthDatabaseFailureIsNotALogout(t *testing.T) {
 		t.Fatalf("close database: %v", err)
 	}
 
-	handler := RequireAuth(database)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := RequireAuth(database, 336*time.Hour)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		t.Error("handler ran with an unreadable session")
 		w.WriteHeader(http.StatusOK)
 	}))

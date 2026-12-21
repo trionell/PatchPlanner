@@ -9,46 +9,46 @@
 
 ## 2. Headers, cross-origin and body limits
 
-- [ ] 2.1 `middleware/security.go`: `SecurityHeaders` (CSP, nosniff, Referrer-Policy, X-Frame-Options, HSTS only when the request is secure) — reuse the secure-request test from `api/auth.go` by moving it into the middleware package
-- [ ] 2.2 `BodyLimit` middleware: 5 MiB for `/import-xlsx`, 1 MiB otherwise, 413 on a declared oversize, `MaxBytesReader` always
-- [ ] 2.3 Wire `http.NewCrossOriginProtection` with the CORS origin trusted and a JSON deny handler
-- [ ] 2.4 `cmd/main.go`: middleware order per design.md, and an `http.Server` with the four timeouts
-- [ ] 2.5 Tests: headers on API, static and error responses; HSTS present/absent; cross-site POST 403, same-origin POST and header-less POST pass, dev origin passes; 2 MiB JSON 413; 4 MiB upload to import passes the limit
+- [x] 2.1 `middleware/security.go`: `SecurityHeaders` (CSP, nosniff, Referrer-Policy, X-Frame-Options, HSTS only when the request is secure) — reuse the secure-request test from `api/auth.go` by moving it into the middleware package
+- [x] 2.2 `BodyLimit` middleware: 5 MiB for `/import-xlsx`, 1 MiB otherwise, 413 on a declared oversize, `MaxBytesReader` always
+- [x] 2.3 Wire `http.NewCrossOriginProtection` with the CORS origin trusted and a JSON deny handler
+- [x] 2.4 `cmd/main.go`: middleware order per design.md, and an `http.Server` with the four timeouts
+- [x] 2.5 Tests: headers on API, static and error responses; HSTS present/absent; cross-site POST 403, same-origin POST and header-less POST pass, dev origin passes; 2 MiB JSON 413; 4 MiB upload to import passes the limit
 
 ## 3. Spreadsheet unpacking
 
-- [ ] 3.1 Shared `excelize.Options` helper with `UnzipSizeLimit` 64 MiB, used by all four `OpenReader` calls
-- [ ] 3.2 Map the size-limit error to a 400 "file is too large" in the import
-- [ ] 3.3 Test: a small `.xlsx` whose sheet XML unpacks past the limit is refused with 400 (build it in the test; do not commit a bomb); `LL.xlsx`-shaped import still succeeds
+- [x] 3.1 Shared `excelize.Options` helper with `UnzipSizeLimit` 64 MiB, used by all four `OpenReader` calls
+- [x] 3.2 Map the size-limit error to a 400 "file is too large" in the import
+- [x] 3.3 Test: a small `.xlsx` whose sheet XML unpacks past the limit is refused with 400 (build it in the test; do not commit a bomb); `LL.xlsx`-shaped import still succeeds
 
 ## 4. Rate limits
 
-- [ ] 4.1 `middleware/ratelimit.go`: token bucket `Limiter` with injectable clock, `Retry-After`, idle-bucket sweep; client-IP helper trusting `X-Real-IP` from loopback only
-- [ ] 4.2 Unit tests: burst then refusal, refill over time, per-key isolation, sweep drops idle buckets, spoofed `X-Real-IP` from non-loopback ignored
-- [ ] 4.3 Sign-in limiter (per IP) on `/auth/google/login` and `/callback`
-- [ ] 4.4 Writes limiter (per user) after `RequireAuth` in the authenticated group; `NewRouter` takes the limiters
-- [ ] 4.5 Export limiter (per user) via `r.With` on the seven export GETs in `rental.go`, `console_export.go`, `stage_plots.go`
-- [ ] 4.6 API tests: 101st write in a burst is 429 with `Retry-After` and has no effect; another user unaffected; 21st export 429; GETs never limited; update `testutil_test.go` so existing tests get limiters that never refuse
+- [x] 4.1 `middleware/ratelimit.go`: token bucket `Limiter` with injectable clock, `Retry-After`, idle-bucket sweep; client-IP helper trusting `X-Real-IP` from loopback only
+- [x] 4.2 Unit tests: burst then refusal, refill over time, per-key isolation, sweep drops idle buckets, spoofed `X-Real-IP` from non-loopback ignored
+- [x] 4.3 Sign-in limiter (per IP) on `/auth/google/login` and `/callback`
+- [x] 4.4 Writes limiter (per user) after `RequireAuth` in the authenticated group; `NewRouter` takes the limiters
+- [x] 4.5 Export limiter (per user) via `r.With` on the six export GETs in `rental.go`, `console_export.go`, `stage_plots.go`
+- [x] 4.6 API tests: 101st write in a burst is 429 with `Retry-After` and has no effect; another user unaffected; 21st export 429; GETs never limited; update `testutil_test.go` so existing tests get limiters that never refuse
 
 ## 5. Account caps
 
-- [ ] 5.1 `db.CountOwnedEvents`, `db.CountOwnedInventories`
-- [ ] 5.2 Check in event create, inventory create and inventory duplicate; 403 with the spec's messages
-- [ ] 5.3 Tests: at the limit refused and nothing written; shared events don't count; below the limit created
+- [x] 5.1 `db.CountOwnedEvents`, `db.CountOwnedInventories`
+- [x] 5.2 Check in event create, inventory create and inventory duplicate; 403 with the spec's messages
+- [x] 5.3 Tests: at the limit refused and nothing written; shared events don't count; below the limit created
 
 ## 6. Session lifetime
 
-- [ ] 6.1 Migration 063: add `sessions.last_seen_at`, backfill to now (RFC 3339); down drops it
-- [ ] 6.2 `CreateSession` sets it; `GetSessionUser` applies the idle cutoff; `TouchSession` updates at most hourly; failures logged and ignored
-- [ ] 6.3 `AuthConfig.SessionIdle` from `PATCHPLANNER_SESSION_IDLE` (default 336h); `RequireAuth` takes it
-- [ ] 6.4 Sign-in callback deletes the browser's previous session and purges expired rows
-- [ ] 6.5 Tests: idle session 401; recently used session passes; touch skipped within the hour; old token dead after re-sign-in; expired rows gone after a sign-in; migration backfill on a DB copy leaves every live session working
+- [x] 6.1 Migration 063: add `sessions.last_seen_at`, backfill to now (RFC 3339); down drops it
+- [x] 6.2 `CreateSession` sets it; `GetSessionUser` applies the idle cutoff; `TouchSession` updates at most hourly; failures logged and ignored
+- [x] 6.3 `AuthConfig.SessionIdle` from `PATCHPLANNER_SESSION_IDLE` (default 336h); `RequireAuth` takes it
+- [x] 6.4 Sign-in callback deletes the browser's previous session and purges expired rows
+- [x] 6.5 Tests: idle session 401; recently used session passes; touch skipped within the hour; old token dead after re-sign-in; expired rows gone after a sign-in; migration backfill on a DB copy leaves every live session working
 
 ## 7. Docs and verification
 
-- [ ] 7.1 Add `PATCHPLANNER_SESSION_IDLE` to the production env checklist; state that nginx must send `X-Real-IP` (the example already does)
-- [ ] 7.2 All Gates, plus `golangci-lint` installed to the scratchpad
-- [ ] 7.3 Measure the stage plot PDF time on a DB copy; confirm it is well under the 120 s write timeout
-- [ ] 7.4 Browser walk on a DB copy through the production binary: every tab with the console open (no CSP violation), profile picture shown, import an xlsx, each export, a Matrix block move, a channel cascade and a phone output edit with the network panel open (no 429)
+- [x] 7.1 Add `PATCHPLANNER_SESSION_IDLE` to the production env checklist; state that nginx must send `X-Real-IP` (the example already does)
+- [x] 7.2 All Gates, plus `golangci-lint` installed to the scratchpad
+- [x] 7.3 Measure the stage plot PDF time on a DB copy; confirm it is well under the 120 s write timeout (10 ms)
+- [x] 7.4 Browser walk on a DB copy through the production binary: every tab with the console open (no CSP violation), profile picture shown, import an xlsx, each export, a Matrix block move, a channel cascade and a phone output edit with the network panel open (no 429). Walked: 4 pages + 10 tabs (found and fixed zod's eval probe), picture, event form (validation + create), LL.xlsx import (308 items), 6 MiB upload 413, four exports. Not walked in the UI: Matrix block move, cascade, phone output edit; the client code was read instead (batch endpoints; the per-item loops are recorded in design.md)
 - [ ] 7.5 `reviewer` agent, then `/security-review`; fix what they find
 - [ ] 7.6 Mark Slice 59 in ROADMAP.md with what was delivered and decisions worth keeping

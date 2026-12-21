@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/cors"
 	"github.com/trionell/patchplanner/internal/api"
+	"github.com/trionell/patchplanner/internal/api/middleware"
 	"github.com/trionell/patchplanner/internal/db"
 	"github.com/trionell/patchplanner/internal/service"
 )
@@ -33,6 +34,12 @@ func main() {
 		os.Exit(1)
 	}
 
+	sessionIdle, err := time.ParseDuration(envOr("PATCHPLANNER_SESSION_IDLE", "336h"))
+	if err != nil {
+		logger.Error("invalid PATCHPLANNER_SESSION_IDLE", slog.Any("error", err))
+		os.Exit(1)
+	}
+
 	googleClientID := os.Getenv("PATCHPLANNER_GOOGLE_CLIENT_ID")
 	googleClientSecret := os.Getenv("PATCHPLANNER_GOOGLE_CLIENT_SECRET")
 	googleRedirectURL := os.Getenv("PATCHPLANNER_GOOGLE_REDIRECT_URL")
@@ -42,6 +49,7 @@ func main() {
 		AllowedEmails: service.ParseAllowedEmails(os.Getenv("PATCHPLANNER_ALLOWED_EMAILS")),
 		FrontendURL:   frontendURL,
 		SessionTTL:    sessionTTL,
+		SessionIdle:   sessionIdle,
 	}
 
 	database, err := db.Open(dbPath, migrationsPath, logger)
@@ -51,7 +59,19 @@ func main() {
 	}
 	defer func() { _ = database.Close() }()
 
+	crossOrigin, err := middleware.CrossOriginProtection(corsOrigin)
+	if err != nil {
+		logger.Error("invalid PATCHPLANNER_CORS_ORIGIN", slog.Any("error", err))
+		os.Exit(1)
+	}
+
 	r := chi.NewRouter()
+	// Outermost first: headers so every refusal carries them, then the
+	// cross-origin check so a forged request is refused before its body is
+	// looked at, then the body limit.
+	r.Use(middleware.SecurityHeaders)
+	r.Use(crossOrigin)
+	r.Use(middleware.BodyLimit)
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   []string{corsOrigin},
 		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
@@ -63,7 +83,7 @@ func main() {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
 	})
-	r.Mount("/api/v1", api.NewRouter(database, authConfig))
+	r.Mount("/api/v1", api.NewRouter(database, authConfig, api.DefaultLimits()))
 
 	staticFS, err := fs.Sub(frontendFS, "dist")
 	if err != nil {
@@ -73,7 +93,17 @@ func main() {
 	r.NotFound(api.NewStaticHandler(staticFS).ServeHTTP)
 
 	logger.Info("starting server", slog.String("addr", addr), slog.String("db", dbPath))
-	if err := http.ListenAndServe(addr, r); err != nil {
+	server := &http.Server{
+		Addr:    addr,
+		Handler: r,
+		// Against clients that hold a connection open by sending slowly.
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		// Room for the slowest generated PDF.
+		WriteTimeout: 120 * time.Second,
+		IdleTimeout:  120 * time.Second,
+	}
+	if err := server.ListenAndServe(); err != nil {
 		logger.Error("server stopped", slog.Any("error", err))
 		os.Exit(1)
 	}

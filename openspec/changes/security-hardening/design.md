@@ -94,7 +94,7 @@ There are three instances:
 - **Writes**: per user ID. This is a `Use` in the authenticated group, placed
   after `RequireAuth` because it needs the user. It passes GET, HEAD and OPTIONS
   through.
-- **Exports**: per user ID, attached with `r.With(exportLimit)` on the seven
+- **Exports**: per user ID, attached with `r.With(exportLimit)` on the six
   export GETs where each handler registers them.
 
 The writes limiter is passed into `NewRouter`. One process means one map. A
@@ -142,9 +142,10 @@ path. Sign-in is rare enough that the purge needs no scheduler.
 ### Server timeouts
 
 `http.Server{ReadHeaderTimeout: 10s, ReadTimeout: 60s, WriteTimeout: 120s,
-IdleTimeout: 120s}`. The WriteTimeout leaves room for the slowest PDF. The stage
-plot export of four sheets is the heaviest; its time should be measured on the
-DB copy during apply, and the timeout raised if it comes within a factor of 4.
+IdleTimeout: 120s}`. The WriteTimeout leaves room for the slowest PDF.
+Measured on the DB copy during apply, every document takes about 10 ms: the
+four-sheet stage plot PDF (90 KB) took 10 ms, and the audio PDF 7 ms. That
+leaves a margin of four orders of magnitude.
 
 ### CSP
 
@@ -158,8 +159,13 @@ base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 No `'unsafe-inline'` for styles. React sets `style={}` through the CSSOM, which
 CSP does not govern, and the bundle injects no `<style>` elements. The frontend
 has no style-in-JS library and no `insertRule`. The browser walk is what proves
-this. If it finds a violation, add `'unsafe-inline'` to `style-src` only, and
-record that here.
+this, and it did: no style violation on any page or tab.
+
+It found an **eval** violation on every page instead. Zod 4 probes
+`new Function("")` to decide whether to compile its validators. The probe is
+caught, but the browser still reports a policy violation. `z.config({ jitless:
+true })`, beside the one schema, skips the probe, and the walk is then clean.
+`script-src` stays without `'unsafe-eval'`.
 
 ### Dependencies: current, not merely patched
 
@@ -197,6 +203,13 @@ to bump what an advisory names. So:
   from 20 (end of life) in deploy and 22 in CI to 24 in both.
 
 ## Risks / Trade-offs
+
+- **[The equipment picker saves one PUT per picked item]** →
+  `MobileEquipmentEditSheet` and `EquipmentSheet` save a multi-select one item
+  at a time, so a batch of more than about 100 items hits the write limit
+  partway. Both sheets already keep the items that failed, and say so; pressing
+  confirm again retries exactly those. A real batch is a handful of items, so
+  this stays as it is. A batch endpoint is the fix if it ever matters.
 
 - **[A legitimate client flow sends more than 100 writes in a burst]** → None was
   found: the Matrix and Desk Routing use batch endpoints. The mobile output sheet

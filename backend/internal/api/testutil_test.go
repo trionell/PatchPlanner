@@ -50,6 +50,7 @@ func testAuthConfig() AuthConfig {
 		AllowedEmails: []string{"test@example.com"},
 		FrontendURL:   "http://localhost:5173",
 		SessionTTL:    time.Hour,
+		SessionIdle:   time.Hour,
 	}
 }
 
@@ -75,8 +76,14 @@ func openMigratedTestDB(t *testing.T) *sql.DB {
 // authenticated by default as a seeded test user.
 func newTestServer(t *testing.T) (*httptest.Server, *sql.DB) {
 	t.Helper()
+	return newTestServerWithLimits(t, unlimited())
+}
+
+// newTestServerWithLimits is newTestServer with the rate limits given.
+func newTestServerWithLimits(t *testing.T, limits Limits) (*httptest.Server, *sql.DB) {
+	t.Helper()
 	database := openMigratedTestDB(t)
-	server := httptest.NewServer(NewRouter(database, testAuthConfig()))
+	server := httptest.NewServer(NewRouter(database, testAuthConfig(), limits))
 	t.Cleanup(server.Close)
 
 	token := seedSession(t, database)
@@ -313,4 +320,14 @@ func feedChannel(t *testing.T, serverURL string, eventID int64, fromKind string,
 		t.Fatalf("POST stagebox->channel: %d %s", status, raw)
 	}
 	return cable
+}
+
+// unlimited is a Limits whose buckets never run dry in a test, so that no
+// existing test depends on how fast it sends requests.
+func unlimited() Limits {
+	return Limits{
+		SignIn:  middleware.NewLimiter(1<<30, 1<<30),
+		Writes:  middleware.NewLimiter(1<<30, 1<<30),
+		Exports: middleware.NewLimiter(1<<30, 1<<30),
+	}
 }

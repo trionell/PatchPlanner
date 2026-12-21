@@ -92,6 +92,9 @@ func (h EventsHandler) create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "inventoryId must be an inventory you own")
 		return
 	}
+	if count, err := dbstore.CountOwnedEvents(h.DB, user.ID); !underCap(w, count, err, maxOwnedEvents, "events") {
+		return
+	}
 	created, err := dbstore.CreateEvent(h.DB, event, user.ID, event.InventoryID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())

@@ -43,8 +43,9 @@ func newAuthTestServer(t *testing.T, provider service.IdentityProvider, allowedE
 		AllowedEmails: allowedEmails,
 		FrontendURL:   "http://localhost:5173",
 		SessionTTL:    time.Hour,
+		SessionIdle:   time.Hour,
 	}
-	server := httptest.NewServer(NewRouter(database, config))
+	server := httptest.NewServer(NewRouter(database, config, unlimited()))
 	t.Cleanup(server.Close)
 	return server, database
 }
@@ -224,8 +225,8 @@ func TestRequestIsSecure(t *testing.T) {
 			for k, v := range tt.headers {
 				req.Header.Set(k, v)
 			}
-			if got := requestIsSecure(req); got != tt.want {
-				t.Errorf("requestIsSecure() = %v, want %v", got, tt.want)
+			if got := middleware.RequestIsSecure(req); got != tt.want {
+				t.Errorf("RequestIsSecure() = %v, want %v", got, tt.want)
 			}
 		})
 	}
