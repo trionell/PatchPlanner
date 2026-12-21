@@ -61,5 +61,6 @@
 - [x] 7.2 `multiLineEnds`: out of an unfed line, a stereo cable or Y is refused; into a line, a cable of the other width than the cable out is refused, naming it.
 - [x] 7.3 Gesture and Matrix: an unfed line's out side no longer runs a stereo cable to a stereo jack; it is refused with the same sentence.
 - [x] 7.4 Tests for both rulings, backend and frontend.
+- [x] 7.6 A "Carry L+R on <line>" button beside "Leave R not landed" on both flow canvases and both Matrix bars: the second click on the same line was only a hint in the status text, and the user did not find it.
 - [ ] 7.5 Revise the `design/patterns.md` sentence, after the user approves the wording.
 

@@ -166,6 +166,18 @@ function pressOne(patch: Patch, table: MatrixTable, session: Session, from: stri
   return { session: { ...quiet, half: { from, to, stereo: left.id, left: mono.id, end } } }
 }
 
+/** Whether a Y waiting for R may instead run both sides into the empty multi line its L is on. */
+export function halfCarriesBoth(patch: Patch, half: NonNullable<Session['half']>): boolean {
+  return !!line(patch, half.left).line && line(patch, half.stereo).shape === 'jack'
+}
+
+/** "Carry L+R on <line>": both sides into the one empty multi line, a stereo cable. */
+export function bothOnLine(patch: Patch, table: MatrixTable, session: Session): Step {
+  const half = session.half
+  if (!half || !halfCarriesBoth(patch, half)) return { session }
+  return patchAs(patch, table, session, [[{ from: half.from, to: half.to, shape: 'stereo' }]])
+}
+
 export function leaveHalf(patch: Patch, table: MatrixTable, session: Session): Step {
   if (!session.half) return { session }
   return patchAs(patch, table, session, [[{ from: session.half.from, to: session.half.to, shape: 'y', role: 'L' }]])

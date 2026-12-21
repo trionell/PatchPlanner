@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gestureAccepts, gestureStatus, gestureStep, IDLE, type GestureEnd, type GestureState } from './cableGesture'
+import { carriesBoth, gestureAccepts, gestureStatus, gestureStep, IDLE, type GestureEnd, type GestureState } from './cableGesture'
 import { legRole, multiLineWidth, sameSide, unfedLine } from './multiLines'
 import type { InputCable, OutputCable } from '../types'
 
@@ -91,6 +91,18 @@ describe('the gesture on a multi line', () => {
         ],
       },
     ])
+  })
+
+  it('offers to carry L+R on the empty line, as a button, and only there', () => {
+    const first = run(amp, emptyIn)
+    expect(carriesBoth(first.state)).toBe(true)
+    const both = gestureStep(first.state, { type: 'oneLine' })
+    expect(both.state).toEqual(IDLE)
+    expect(both.effect).toMatchObject({ type: 'group', shape: 'stereo', legs: [{ from_port: 0, to_port: 2 }, { from_port: 1, to_port: 2 }] })
+    // L on a plain mono jack: a Y, nothing to carry both.
+    const plain = run(amp, mono(0))
+    expect(carriesBoth(plain.state)).toBe(false)
+    expect(gestureStep(plain.state, { type: 'oneLine' })).toEqual({ state: plain.state })
   })
 
   it('still makes a Y onto two lines', () => {

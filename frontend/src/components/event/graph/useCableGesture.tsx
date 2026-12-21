@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { jackPortsOf } from './cableEnds'
-import { gestureAccepts, gestureStatus, gestureStep, IDLE, type CableLegEnds, type GestureEnd, type GestureState } from '../../../lib/cableGesture'
+import { carriesBoth, gestureAccepts, gestureStatus, gestureStep, IDLE, type CableLegEnds, type GestureEnd, type GestureState } from '../../../lib/cableGesture'
 
 /** What both canvases' PortRefs have in common. */
 export interface GesturePort {
@@ -168,6 +168,15 @@ export function useCableGesture<P extends GesturePort>({
     if (next.effect?.type === 'group') onGroup(next.effect.shape, next.effect.legs, labels)
   }
 
+  /** "Carry L+R on <line>": both sides into the one empty multi line, a stereo cable. */
+  function bothOnLine() {
+    if (state.mode !== 'yPendingR') return
+    const labels: [string, string] = [state.stereo.label, state.left.label]
+    const next = gestureStep(state, { type: 'oneLine' })
+    setState(next.state)
+    if (next.effect?.type === 'group') onGroup(next.effect.shape, next.effect.legs, labels)
+  }
+
   /** Clicking the stereo jack of a Y with R not landed takes R up again; `left` is where L is. */
   function resume(firstLegId: number, port: P, left: P | undefined) {
     setState(IDLE)
@@ -203,6 +212,11 @@ export function useCableGesture<P extends GesturePort>({
     status = (
       <>
         {gestureStatus(state, routing?.(state.stereo, state.left))}{' '}
+        {carriesBoth(state) && (
+          <>
+            <button type="button" className={button} onClick={bothOnLine}>Carry L+R on {state.left.label}</button>{' '}
+          </>
+        )}
         <button type="button" className={button} onClick={leave}>Leave R not landed</button>{' '}
         <button type="button" className={button} onClick={cancel}>{routing?.(state.stereo, state.left) ? 'Cancel' : 'Cancel the Y'}</button>
       </>

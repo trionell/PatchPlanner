@@ -3,7 +3,7 @@ import type { Matrix } from '../../../hooks/useMatrix'
 import { hiddenLines, patchedCount, type Axis } from '../../../lib/matrixAxis'
 import { headOf, isMoved, missedAlong, nextFit, plural, refusal, type Plan } from '../../../lib/matrix'
 import type { Line, LineDir } from '../../../lib/matrixModel'
-import { accept, back, blockWords, directionWord, dropBlock, halfText, leaveHalf, patchRun, pressSquare, unpatchBlock, type BoxHit } from '../../../lib/matrixSession'
+import { accept, back, blockWords, directionWord, dropBlock, bothOnLine, halfCarriesBoth, halfText, leaveHalf, patchRun, pressSquare, unpatchBlock, type BoxHit } from '../../../lib/matrixSession'
 import { readSquare, squareText } from '../../../lib/matrixSquares'
 import { cn } from '../../../lib/utils'
 import { Button } from '../../ui/Button'
@@ -116,6 +116,11 @@ export function HandBar({ m, plan, aim, box, selecting, named, info, cols, rows,
         <Say lead={<>{text.lead} <b className="font-medium text-zinc-100">{text.stereo}</b>{text.rest}</>} more={note} />
         <Acts>
           <BarButton onClick={() => m.setSession(back(session))}>Cancel</BarButton>
+          {halfCarriesBoth(patch, half) && (
+            <BarButton disabled={m.saving} onClick={() => m.act((now, s, t) => bothOnLine(now, t, s))}>
+              Carry L+R on {patch.model.lines.get(half.left)?.name}
+            </BarButton>
+          )}
           <BarButton disabled={m.saving} onClick={() => m.act((now, s, t) => leaveHalf(now, t, s))}>Leave R not landed</BarButton>
           {ready && <BarButton kind="go" disabled={m.saving} onClick={() => m.act((now, s, t) => pressSquare(now, t, s, aim.from, aim.to))}>Patch R</BarButton>}
         </Acts>

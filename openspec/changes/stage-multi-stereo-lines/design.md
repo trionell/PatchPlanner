@@ -155,7 +155,10 @@ node footers.
 - a stereo line becomes `shape:'jack'` with `ports:[p,p]`;
 - a mono line becomes `shape:'mono'`;
 - an unset line becomes `shape:'mono'` marked `line`. Into it, a stereo jack lands a
-  Y's L leg, and a second click on the same line makes one stereo cable on it. Out of
+  Y's L leg. A second click on the same line, or the status bar's "Carry L+R on
+  <line>" button beside "Leave R not landed", makes one stereo cable on it. The button
+  was added after the user's second field test: as a hint in the status text, the
+  second click went unnoticed. Out of
   it, a receiving stereo jack is refused, saying to cable the source in first.
 
 `sameEnd` also compares the node and the side, because both ports are now the same

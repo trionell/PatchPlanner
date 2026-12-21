@@ -3,7 +3,7 @@ import type { Console, InputCable, InputChannel, InputDevice, InputSource, Stage
 import { applyPlan, cableChanges, hasEffects, makePatch, originOf, refusal, missedAlong, newGroups, nextFit, patchPoints, pickItem, planMove, pointColor, readPatch, samePatch, sideEffects, tableOf, unpatchPoints, writePatch, type Patch } from './matrix'
 import { boxAtTap, buildAxis, fitCell, hiddenLines, linesOf, nameScroll, scrollTo, stepCell, stillShift } from './matrixAxis'
 import { buildInputMatrix, buildOutputMatrix, isEmptyMatrix, type PatchCable } from './matrixModel'
-import { accept, blockWords, boxOver, carryBlock, dropBlock, hold, IDLE_SESSION, leaveHalf, patchRun, planOf, pressSquare, stepBlock, unpatchBlock } from './matrixSession'
+import { accept, blockWords, bothOnLine, boxOver, carryBlock, dropBlock, hold, IDLE_SESSION, leaveHalf, patchRun, planOf, pressSquare, stepBlock, unpatchBlock } from './matrixSession'
 import { GENERIC } from '../hooks/useDeskModels'
 
 const source = (id: number, name: string, over: Partial<InputSource> = {}): InputSource => ({ id, event_id: 1, name, kind: 'line', phantom_power: false, connector_type: 'xlr', width: 'mono', position_x: 0, position_y: 0, ...over })
@@ -474,6 +474,8 @@ describe('a stage multi line carrying L+R (stage-multi-stereo-lines)', () => {
     expect(first.save).toBeUndefined()
     expect(first.session.half).not.toBeNull()
     const second = pressSquare(patch, cab, first.session, src(9), line('<', 5))
+    // The bar's "Carry L+R on Loom 5" button does the same as the second press.
+    expect(bothOnLine(patch, cab, first.session).save?.next.points).toEqual(second.save!.next.points)
     const batch = cableChanges(seed(), writePatch(second.save!.next, patch, seed()))
     expect(batch.add).toEqual([
       {
