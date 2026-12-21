@@ -1,3 +1,4 @@
+import { legRole, sameSide } from './multiLines'
 import type { AudioPatchOutput, ConnectorProfile, Console, OutputCable, OutputDevice, StageMulti, Stagebox } from '../types'
 import { fedBy, jackForPort, portLabel, type JackSide } from './jacks'
 import { consoleLocalPorts, devicePorts, isPortConnected, mixerPorts, nodeName, outputDeviceProfile, stageboxPorts, stageboxProfile, stageMultiPorts, type PortRef } from './outputGraph'
@@ -80,7 +81,7 @@ export function misleadingJackLabel(profile: ConnectorProfile | undefined, side:
  * side's "no routing = direct to console, not a gap" precedent,
  * generalized to any source's output side.
  */
-function walkFromPort(port: PortRef, context: OutputFlowContext): FlowHop[][] {
+function walkFromPort(port: PortRef, context: OutputFlowContext, role?: 'L' | 'R'): FlowHop[][] {
   const nameContext = {
     outputs: [],
     stageboxes: context.stageboxes,
@@ -88,7 +89,13 @@ function walkFromPort(port: PortRef, context: OutputFlowContext): FlowHop[][] {
     devices: context.devices,
     consoles: context.consoles,
   }
-  const outgoing = context.cables.filter((c) => c.from_kind === port.kind && c.from_id === port.id && c.from_port === port.port)
+  // A stage multi line carrying a stereo cable sends both sides on from one
+  // port; `role` is the side the walk arrived on, and only it continues
+  // (stage-multi-stereo-lines).
+  const outgoing = sameSide(
+    context.cables.filter((c) => c.from_kind === port.kind && c.from_id === port.id && c.from_port === port.port),
+    role,
+  )
   if (outgoing.length === 0) return [[{ label: 'Direct to output', kind: 'direct', missing: false }]]
 
   return outgoing.flatMap((cable) => {
@@ -169,7 +176,8 @@ function walkFromPort(port: PortRef, context: OutputFlowContext): FlowHop[][] {
       outPorts = stageboxPorts(stagebox).outputs.filter(sameJack)
     }
     if (outPorts.length === 0) return [stepHops]
-    return outPorts.flatMap((outPort) => walkFromPort(outPort, context).map((branch) => [...stepHops, ...branch]))
+    const side = cable.to_kind === 'stage_multi' ? legRole(cable) : undefined
+    return outPorts.flatMap((outPort) => walkFromPort(outPort, context, side).map((branch) => [...stepHops, ...branch]))
   })
 }
 

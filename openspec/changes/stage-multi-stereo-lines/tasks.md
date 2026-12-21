@@ -7,7 +7,7 @@
 ## 2. Backend rules
 
 - [x] 2.1 Add a shared multi-line width rule (D3) with unit tests covering each row of the table.
-- [x] 2.2 Add a `stage_multi` case to `inputEnd` and `outputEnd`, resolved by width and leg index (D4), with a line marker. Refuse a stereo group from an `endPair` to a line, using the two-lines sentence.
+- [x] 2.2 Add a `stage_multi` case to `inputEnd` and `outputEnd`, resolved by width and leg index (D4), with a line marker. (No pair check is needed: the join rules keep a desk pair away from a multi.)
 - [x] 2.3 In `check*CableAmong`, let a multi port be shared within one group (D5). Cover batch legs that have no `pair_id` yet.
 - [x] 2.4 Make the Y R-leg landing (`land*CableLeg`) resolve a multi stereo end as role R.
 - [x] 2.5 API tests in input and output:
@@ -15,7 +15,7 @@
   - a stereo line into a Y is accepted;
   - a plain cable from a stereo line is refused;
   - a stereo cable onto a mono line is refused;
-  - a desk pair onto one line is refused;
+  - a two-jack source onto one line is refused;
   - setting the width far end first works;
   - a second cable on an occupied side is refused;
   - a Y from a jack onto two lines still works.
@@ -28,29 +28,29 @@
 
 ## 4. Frontend lib
 
-- [ ] 4.1 Add a `multiLineWidth` helper mirroring D3, with tests.
-- [ ] 4.2 `cableGesture`: a multi end by width (D7), and `sameEnd` by node and side. Tests: a stereo jack onto an unset line, a stereo line out to a stereo jack and to a Y, and refusals.
-- [ ] 4.3 Make the walks pick the leg by role (D6):
+- [x] 4.1 Add a `multiLineWidth` helper mirroring D3, with tests.
+- [x] 4.2 `cableGesture`: a multi end by width (D7), and `sameEnd` by node and side. Tests: a stereo jack onto an unset line, a stereo line out to a stereo jack and to a Y, and refusals.
+- [x] 4.3 Make the walks pick the leg by role (D6):
   - `inputSignalFlow` (backward), with a test;
   - `signalFlow` (forward), with a test;
   - `outputGraph.derivedOutputPortColor`, with a test.
-- [ ] 4.4 `patchSheet` chains: L and R through one multi line read `Ret 3` once and reach the right side. Test it.
-- [ ] 4.5 Matrix:
+- [x] 4.4 `patchSheet` chains: L and R through one multi line read `Ret 3` once and reach the right side. Test it.
+- [x] 4.5 Matrix:
   - `matrixModel` gives a stereo line `ports:[p,p]`;
   - `matrix.ts` `readPatch` and feeds treat the two rows as one stereo point;
   - batch building from a stereo line.
   - Tests.
-- [ ] 4.6 Make the "taken" checks in `inputGraph` and `outputGraph`, `InputGraphCanvas` and `AudioOutputsTab` treat a group as one cable. Check `mobileChannelList`'s `.find` on `to_port`.
+- [x] 4.6 Make the "taken" checks in `inputGraph` and `outputGraph`, `InputGraphCanvas` and `AudioOutputsTab` treat a group as one cable. Check `mobileChannelList`'s `.find` on `to_port`.
 
 ## 5. Frontend canvas
 
-- [ ] 5.1 Give a multi `PortRow` the stereo ring and a self-`mate` when the line carries stereo. Do it on both canvases.
-- [ ] 5.2 Make `cableGeometry` and `cableEnds` accept a jack with equal ports: a stereo cable is one curve, and a Y forks from the line's dot. Tests.
+- [x] 5.1 Give a multi `PortRow` the stereo ring and a self-`mate` when the line carries stereo. Do it on both canvases.
+- [x] 5.2 Make `cableGeometry` and `cableEnds` accept a jack with equal ports: a stereo cable is one curve, and a Y forks from the line's dot. Tests.
 
 ## 6. Design and close-out
 
-- [ ] 6.1 Add the D9 sentence to the "Stereo meets stereo" rule in `design/patterns.md`.
-- [ ] 6.2 Run the gates: backend gofmt, vet, test and golangci-lint; frontend tsc -b, eslint, vitest and vite build.
+- [x] 6.1 Add the D9 sentence to the "Stereo meets stereo" rule in `design/patterns.md`.
+- [x] 6.2 Run the gates: backend gofmt, vet, test and golangci-lint; frontend tsc -b, eslint, vitest and vite build.
 - [ ] 6.3 Browser walk on a DB copy: the amp's stereo out to Ret 3 to an IEM stereo in, on the output Flow, the Matrix, the Sheet and the PDF, plus one refusal.
 - [ ] 6.4 Run the reviewer agent and fix what it finds.
 - [ ] 6.5 Add the slice row to `ROADMAP.md`.

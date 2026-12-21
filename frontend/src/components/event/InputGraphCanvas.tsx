@@ -303,7 +303,7 @@ export function InputGraphCanvas({
     select: (mutation) => mutation.state.variables as SourceMove,
   })
   const sources = useMemo(() => pendingMoves.reduce(applyMove<InputSource>, savedSources), [savedSources, pendingMoves])
-  const portContext = { sources, channels, devices, stageboxes, stageMultis, consoles }
+  const portContext = { sources, channels, devices, stageboxes, stageMultis, consoles, cables }
   const colorContext = { channels, devices, stageboxes, stageMultis, cables }
   // A device with nothing wired is the canvas's gap; partial use is normal (D8).
   const unwired = new Set(unwiredDevices(devices, cables).map((device) => device.id))
@@ -1924,13 +1924,23 @@ function StageMultiNode({ x, y, stageMulti, cables, hidden, pendingPort, onPortC
   selected?: boolean
   onSelect?: () => void
 }) {
-  const { inputs, outputs } = stageMultiPorts(stageMulti, 'input')
+  const { inputs, outputs } = stageMultiPorts(stageMulti, 'input', cables)
   const group = portGroup({ graph: 'input', kind: 'stage_multi', id: stageMulti.id }, 'both', stageMulti.channels, cables, hidden)
   const wiring = wiringFor(cables, pendingPort, colorContext, onPortClick, onPortPointerDown, registerPort)
   return (
     <NodeShell x={x} y={y} title={stageMulti.name} badge="Multi" onDragStart={onDragStart} dimmed={dimmed} selected={selected} onSelect={onSelect} hidden={hiddenSummary([group])}>
       {drawnPorts(group).map(({ port, gap }) => (
-        <SplitPortRow key={port} inPort={inputs[port]} outPort={outputs[port]} label={String(port + 1)} gap={gap} wiring={wiring} />
+        // A line carrying L+R is a stereo jack on its one port: its dot wears the ring (stage-multi-stereo-lines).
+        <SplitPortRow
+          key={port}
+          inPort={inputs[port]}
+          outPort={outputs[port]}
+          inMate={inputs[port].jack?.shared ? inputs[port] : undefined}
+          outMate={outputs[port].jack?.shared ? outputs[port] : undefined}
+          label={String(port + 1)}
+          gap={gap}
+          wiring={wiring}
+        />
       ))}
     </NodeShell>
   )

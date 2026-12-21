@@ -74,6 +74,8 @@ export interface Line {
   /** Drawn red in its head: a mix past its pool. */
   warn?: boolean
   hidden: boolean
+  /** A stage multi line with nothing on it yet, which may carry either width (stage-multi-stereo-lines). */
+  line?: boolean
 }
 
 export type BoxKind = 'sources' | 'multi' | 'device' | 'stagebox' | 'local' | 'aux' | 'desk' | 'mixer' | 'strips' | 'mixes'
@@ -126,6 +128,7 @@ interface PortLike {
   port: number
   label: string
   jack?: PortJack
+  line?: boolean
 }
 
 /** Ports as lines: a stereo jack's two become one. */
@@ -146,8 +149,10 @@ function toLines(ports: PortLike[], dir: LineDir, box: string, describe: (port: 
       index,
       kind: port.kind,
       ref: port.id,
-      ports: [port.port],
+      /* A multi line carrying L+R is a stereo jack whose two sides are its one port. */
+      ports: port.jack?.shared ? [port.port, port.port] : [port.port],
       shape: port.jack?.width === 'stereo' ? 'jack' : 'mono',
+      ...(port.line ? { line: true } : {}),
       num: '',
       name: port.label,
       many: false,
@@ -254,8 +259,8 @@ function deviceBox(graph: FlowGraphName, marks: HiddenPort[], device: InputDevic
 
 const stageboxKey = (id: number) => `stagebox:${id}`
 
-function multiBox(graph: FlowGraphName, marks: HiddenPort[], multi: StageMulti): Box {
-  const { inputs, outputs } = stageMultiPorts(multi, graph)
+function multiBox(graph: FlowGraphName, marks: HiddenPort[], multi: StageMulti, cables: PatchCable[]): Box {
+  const { inputs, outputs } = stageMultiPorts(multi, graph, cables)
   /* On the output side its lines are the loom's returns, "Loom Ret 3", under the box's own name. */
   const lineName = graph === 'output' ? `${multi.name} Ret` : undefined
   return jackBox(graph, marks, { key: `stage_multi:${multi.id}`, name: multi.name, lineName, kind: 'multi', ins: inputs, outs: outputs, many: false, mark: { kind: 'stage_multi', id: multi.id, apart: false } })
@@ -310,7 +315,7 @@ export function buildInputMatrix(rig: InputRig): MatrixModel {
     smallIn: false,
     ...NO_WAY,
   }
-  const multis = rig.stageMultis.map((multi) => multiBox('input', marks, multi))
+  const multis = rig.stageMultis.map((multi) => multiBox('input', marks, multi, rig.cables))
   const devices = rig.devices.map((device) => deviceBox('input', marks, device))
   const stageboxes = rig.stageboxes.map((box) => {
     const { inputs, outputs } = stageboxPorts(box, box.input_count, 'in')
@@ -387,7 +392,7 @@ export interface OutputRig {
 
 export function buildOutputMatrix(rig: OutputRig): MatrixModel {
   const marks = rig.hiddenPorts
-  const multis = rig.stageMultis.filter((multi) => isStageMultiVisibleInOutputGraph(multi)).map((multi) => multiBox('output', marks, multi))
+  const multis = rig.stageMultis.filter((multi) => isStageMultiVisibleInOutputGraph(multi)).map((multi) => multiBox('output', marks, multi, rig.cables))
   const devices = rig.devices.map((device) => deviceBox('output', marks, device))
   const stageboxes = rig.stageboxes.map((box) => {
     const { inputs, outputs } = stageboxPorts(box)

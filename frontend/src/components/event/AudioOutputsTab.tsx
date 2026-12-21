@@ -810,7 +810,7 @@ function OutputGraphCanvas({
     onFitChange?.(fit)
   }, [fit, onFitChange])
 
-  const portContext = { outputs, stageboxes, stageMultis, devices, consoles }
+  const portContext = { outputs, stageboxes, stageMultis, devices, consoles, cables }
 
   const { hidden, changeHidden } = usePortHiding(eventId, hiddenPorts, { onChanged, onError: setError })
   // A jack hidden with a cable half made from it, here or by another planner, drops the cable.
@@ -2055,13 +2055,23 @@ function StageMultiNode({ x, y, stageMulti, cables, hidden, pendingPort, onPortC
   selected?: boolean
   onSelect?: () => void
 }) {
-  const { inputs, outputs } = stageMultiPorts(stageMulti, 'output')
+  const { inputs, outputs } = stageMultiPorts(stageMulti, 'output', cables)
   const group = portGroup({ graph: 'output', kind: 'stage_multi', id: stageMulti.id }, 'both', stageMulti.returns, cables, hidden)
   const wiring = wiringFor(cables, pendingPort, colorContext, onPortClick, onPortPointerDown, registerPort)
   return (
     <NodeShell x={x} y={y} title={stageMulti.name} badge="Multi" onDragStart={onDragStart} dimmed={dimmed} selected={selected} onSelect={onSelect} hidden={hiddenSummary([group])}>
       {drawnPorts(group).map(({ port, gap }) => (
-        <SplitPortRow key={port} inPort={inputs[port]} outPort={outputs[port]} label={String(port + 1)} gap={gap} wiring={wiring} />
+        // A line carrying L+R is a stereo jack on its one port: its dot wears the ring (stage-multi-stereo-lines).
+        <SplitPortRow
+          key={port}
+          inPort={inputs[port]}
+          outPort={outputs[port]}
+          inMate={inputs[port].jack?.shared ? inputs[port] : undefined}
+          outMate={outputs[port].jack?.shared ? outputs[port] : undefined}
+          label={String(port + 1)}
+          gap={gap}
+          wiring={wiring}
+        />
       ))}
     </NodeShell>
   )
