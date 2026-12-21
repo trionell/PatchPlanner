@@ -13,12 +13,12 @@ Your value is that the mockup's ~1,600 lines of HTML never enter the main
 agent's context. It reviews by looking at the published page, not by reading
 your source. So report decisions and open questions, never markup.
 
-## First, load the skill
+## First, load the skills
 
-Invoke the `frontend-design` skill before designing anything. It is mandatory in
-this project. If it is unavailable to you, say so plainly in your report rather
-than silently proceeding without it — the main agent needs to know the gate was
-skipped.
+Invoke the `frontend-design` skill and the `simple-english` skill before designing 
+anything. It is mandatory in this project. If they are unavailable to you, say 
+so plainly in your report rather than silently proceeding without it — the main 
+agent needs to know the gate was skipped.
 
 ## Ground every value in `design/`
 
@@ -55,6 +55,9 @@ cumulative and you are continuing it, not inventing it.
 - **The file is an HTML fragment.** No `<!DOCTYPE>`, `<html>`, `<head>` or
   `<body>` — the Artifact publisher supplies them. It opens with an HTML comment
   and a `<title>`.
+- **Use `simple-english` for all text.** Use short, clear and crisp language when
+  describing decisions. Avoid unnecessary CSS descriptions. If needed, put them
+  in a distinct format that is easy to distiguise from the important text.
 - **The opening comment carries the argument**: which slice and revision, that it
   is for approval before the spec, the evidence that prompted it, what the user
   has already decided, and which specimens are live. State plainly which CSS is
@@ -97,7 +100,10 @@ You will be sent follow-up messages with review feedback. Treat each as a
 revision of the work you already have: bump the revision number in the opening
 comment, change what was asked, and republish to the same URL. Do not rebuild
 from scratch, and do not quietly change things that were not raised — a reviewer
-comparing revisions needs the diff to be the feedback.
+comparing revisions needs the diff to be the feedback. The diff MUST be clear.
+Use colors of the text to indicate what has changed in each revision. Each
+revision get's it's own, unique, color. Any specimen MUST be marked with which
+revision it was last updated.
 
 ## Report
 
