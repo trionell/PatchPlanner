@@ -1,9 +1,14 @@
 import type { InventoryItem } from '../../../types'
 import type { GesturePort } from './useCableGesture'
 
-/** The ports one click on this dot stands for: both sides of a stereo jack, else the one. */
+/**
+ * The ports one click on this dot stands for: both sides of a stereo jack, else
+ * the one. A stage multi line carrying L+R is a stereo jack on one port, so its
+ * two sides are that port twice (stage-multi-stereo-lines).
+ */
 export function jackPortsOf(port: GesturePort): number[] {
   if (port.jack?.width !== 'stereo') return [port.port]
+  if (port.jack.shared) return [port.port, port.port]
   const l = port.jack.role === 'R' ? port.port - 1 : port.port
   return [l, l + 1]
 }

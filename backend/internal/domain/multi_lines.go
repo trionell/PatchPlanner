@@ -1,0 +1,40 @@
+package domain
+
+// A stage multi line is passive copper: one connector at each end and
+// nothing between, so it carries whatever its cables carry
+// (stage-multi-stereo-lines). A one-connector stereo jack's stereo cable
+// lands both its rows on the one line, and the line's far end sends a
+// stereo cable or a Y on from that one port.
+
+// Line widths. A line with no cable has none.
+const (
+	LineUnset  = ""
+	LineMono   = "mono"
+	LineStereo = "stereo"
+)
+
+// MultiLineWidth is the width of line port on stage multi id. The signal's
+// source decides it: the cable into the line, never the one out of it. A
+// stereo cable in makes it stereo; any other row in is mono, including a Y
+// leg that lands on the line. With nothing cabled in it is unset, and the
+// line sends on as mono until it is fed.
+func MultiLineWidth(cables []OutputCable, id int64, port int) string {
+	width := LineUnset
+	for _, c := range cables {
+		if c.ToKind != "stage_multi" || c.ToID != id || c.ToPort != port {
+			continue
+		}
+		if c.Shape == "stereo" {
+			return LineStereo
+		}
+		width = LineMono
+	}
+	return width
+}
+
+// SharesMultiLine reports whether the multi end of a group's leg may share
+// its port with the group's other leg: a stereo cable's either end, or the
+// Y's stereo end, which is the end it leaves from.
+func SharesMultiLine(shape string, from bool) bool {
+	return shape == "stereo" || (shape == "y" && from)
+}

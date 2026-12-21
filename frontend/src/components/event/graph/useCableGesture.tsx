@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { gestureAccepts, gestureStatus, gestureStep, IDLE, type CableLegEnds, type GestureEnd, type GestureState } from '../../../lib/cableGesture'
+import { jackPortsOf } from './cableEnds'
+import { carriesBoth, gestureAccepts, gestureStatus, gestureStep, IDLE, type CableLegEnds, type GestureEnd, type GestureState } from '../../../lib/cableGesture'
 
 /** What both canvases' PortRefs have in common. */
 export interface GesturePort {
@@ -8,7 +9,9 @@ export interface GesturePort {
   port: number
   direction: 'in' | 'out'
   label: string
-  jack?: { width: 'mono' | 'stereo'; role?: 'L' | 'R'; label: string }
+  jack?: { width: 'mono' | 'stereo'; role?: 'L' | 'R'; label: string; shared?: boolean }
+  /** A stage multi line with nothing on it yet (stage-multi-stereo-lines). */
+  line?: boolean
 }
 
 const bare = (label: string) => label.replace(/ [LR]$/, '')
@@ -23,11 +26,10 @@ export function gestureEnd(port: GesturePort, isPair: boolean, box?: string): Ge
   // "HP amp Out 1", not "Out 1": the status line and the picker name the box.
   const named = (label: string) => (box && !label.startsWith(box) ? `${box} ${label}` : label)
   if (port.jack?.width === 'stereo') {
-    const l = port.jack.role === 'R' ? port.port - 1 : port.port
-    return { ...base, ports: [l, l + 1], shape: 'jack', label: named(bare(port.label)) }
+    return { ...base, ports: jackPortsOf(port), shape: 'jack', label: named(bare(port.label)) }
   }
   if (isPair) return { ...base, ports: [0, 1], shape: 'pair', label: named(bare(port.label)) }
-  return { ...base, ports: [port.port], shape: 'mono', label: named(port.label) }
+  return { ...base, ports: [port.port], shape: 'mono', label: named(port.label), ...(port.line ? { line: true } : {}) }
 }
 
 /** A Y left with R not landed, being taken up again from its stereo jack. */
@@ -142,7 +144,7 @@ export function useCableGesture<P extends GesturePort>({
     } else {
       const labels: [string, string] =
         from.mode === 'yPendingR'
-          ? [from.stereo.label, `${from.left.label} and ${end.label}`]
+          ? [from.stereo.label, from.left.label === end.label ? end.label : `${from.left.label} and ${end.label}`]
           : from.mode === 'pending'
             ? [from.from.label, end.label]
             : [end.label, end.label]
@@ -162,6 +164,15 @@ export function useCableGesture<P extends GesturePort>({
     if (state.mode !== 'yPendingR') return
     const labels: [string, string] = [state.stereo.label, state.left.label]
     const next = gestureStep(state, { type: 'leave' })
+    setState(next.state)
+    if (next.effect?.type === 'group') onGroup(next.effect.shape, next.effect.legs, labels)
+  }
+
+  /** "Carry L+R on <line>": both sides into the one empty multi line, a stereo cable. */
+  function bothOnLine() {
+    if (state.mode !== 'yPendingR') return
+    const labels: [string, string] = [state.stereo.label, state.left.label]
+    const next = gestureStep(state, { type: 'oneLine' })
     setState(next.state)
     if (next.effect?.type === 'group') onGroup(next.effect.shape, next.effect.legs, labels)
   }
@@ -201,6 +212,11 @@ export function useCableGesture<P extends GesturePort>({
     status = (
       <>
         {gestureStatus(state, routing?.(state.stereo, state.left))}{' '}
+        {carriesBoth(state) && (
+          <>
+            <button type="button" className={button} onClick={bothOnLine}>Carry L+R on {state.left.label}</button>{' '}
+          </>
+        )}
         <button type="button" className={button} onClick={leave}>Leave R not landed</button>{' '}
         <button type="button" className={button} onClick={cancel}>{routing?.(state.stereo, state.left) ? 'Cancel' : 'Cancel the Y'}</button>
       </>

@@ -1,3 +1,4 @@
+import { legRole, multiLineWidth, sameSide } from './multiLines'
 import type { AudioPatchOutput, ConnectorProfile, Console, OutputCable, OutputDevice, StageMulti, Stagebox } from '../types'
 import { feeder, jacksOf, portLabel, synthesizeProfile, type JackSide } from './jacks'
 
@@ -14,6 +15,8 @@ export interface PortRef {
    * stereo jack's two ports share it and are drawn and clicked as one.
    */
   jack?: PortJack
+  /** A stage multi line with nothing on it yet, which may carry either width (stage-multi-stereo-lines). */
+  line?: boolean
 }
 
 /** A port's place in its box's jacks. */
@@ -26,6 +29,8 @@ export interface PortJack {
   label: string
   /** 'L' or 'R' on a stereo jack. */
   role?: 'L' | 'R'
+  /** Both sides on this one port: a stage multi line carrying L+R (stage-multi-stereo-lines). */
+  shared?: boolean
 }
 
 /** A side of a box laid out as ports, each knowing its jack. */
@@ -136,9 +141,22 @@ export function stageboxPorts(stagebox: Stagebox, count: number = stagebox.outpu
  * channels on the input graph, its returns on the output graph. A port index
  * is the channel's or the return's, so the two never share a number space.
  */
-export function stageMultiPorts(stageMulti: StageMulti, graph: 'input' | 'output'): { inputs: PortRef[]; outputs: PortRef[] } {
+export function stageMultiPorts(
+  stageMulti: StageMulti,
+  graph: 'input' | 'output',
+  /** The graph's cables, when the caller needs to know which lines carry L+R. */
+  cables?: Parameters<typeof multiLineWidth>[0],
+): { inputs: PortRef[]; outputs: PortRef[] } {
   const count = graph === 'input' ? stageMulti.channels : stageMulti.returns
-  const port = (i: number, direction: 'in' | 'out', label: string): PortRef => ({ kind: 'stage_multi', id: stageMulti.id, port: i, direction, label })
+  /* A line carrying L+R is a stereo jack on its one port; an empty one may become either (stage-multi-stereo-lines). */
+  const port = (i: number, direction: 'in' | 'out', label: string): PortRef => {
+    const ref: PortRef = { kind: 'stage_multi', id: stageMulti.id, port: i, direction, label }
+    const width = cables ? multiLineWidth(cables, stageMulti.id, i) : 'mono'
+    // The jack's label is its plain number, so the Matrix counts it as it counts the line's other ports.
+    if (width === 'stereo') ref.jack = { side: direction, index: i, width: 'stereo', label: `${direction === 'in' ? 'In' : 'Out'} ${i + 1}`, shared: true }
+    if (width === 'unset') ref.line = true
+    return ref
+  }
   const inputs = Array.from({ length: count }, (_, i) => port(i, 'in', graph === 'input' ? `In ${i + 1}` : `Ret ${i + 1}`))
   const outputs = Array.from({ length: count }, (_, i) => port(i, 'out', graph === 'input' ? `Out ${i + 1}` : `Ret ${i + 1}`))
   return { inputs, outputs }
@@ -231,7 +249,7 @@ export function resolvePortRef(
   id: number,
   port: number,
   direction: 'in' | 'out',
-  context: { outputs: AudioPatchOutput[]; stageboxes: Stagebox[]; stageMultis: StageMulti[]; devices: OutputDevice[]; consoles?: Console[] },
+  context: { outputs: AudioPatchOutput[]; stageboxes: Stagebox[]; stageMultis: StageMulti[]; devices: OutputDevice[]; consoles?: Console[]; cables?: OutputCable[] },
 ): PortRef | undefined {
   if (kind === 'mixer') {
     return mixerPorts(context.outputs).find((p) => p.id === id && p.port === port)
@@ -251,7 +269,7 @@ export function resolvePortRef(
   if (kind === 'stage_multi') {
     const stageMulti = context.stageMultis.find((sm) => sm.id === id)
     if (!stageMulti) return undefined
-    const { inputs, outputs } = stageMultiPorts(stageMulti, 'output')
+    const { inputs, outputs } = stageMultiPorts(stageMulti, 'output', context.cables)
     return (direction === 'in' ? inputs : outputs).find((p) => p.port === port)
   }
   const device = context.devices.find((d) => d.id === id)
@@ -396,7 +414,9 @@ export interface OutputColorContext {
  * There is deliberately no agree-or-neutral rule here, unlike the input graph's
  * `derivedPortColor`. That one exists because a source may fan out to several
  * channels which then have to agree; this walk goes *backward*, and a port has at
- * most one inbound cable, so there is exactly one origin. A mixer port fanning out
+ * most one inbound cable, so there is exactly one origin. The one exception is a stage
+ * multi line carrying a stereo cable's two sides: `role` names the side asked about, and
+ * the walk keeps to it (stage-multi-stereo-lines). A mixer port fanning out
  * to several destinations gives each of them the same one colour, which is
  * correct — they are all carrying that output.
  */
@@ -405,10 +425,12 @@ export function derivedOutputPortColor(
   fromId: number,
   fromPort: number,
   context: OutputColorContext,
+  role?: 'L' | 'R',
 ): string | undefined {
   let kind = fromKind
   let id = fromId
   let port = fromPort
+  let side = role
   const seen = new Set<string>()
 
   for (let depth = 0; depth < 32; depth++) {
@@ -420,8 +442,12 @@ export function derivedOutputPortColor(
     const inPort = feedingInputPort(kind, id, port, context.devices)
     if (inPort === undefined) return undefined
     const inKind = kind === 'device_link' ? 'device' : kind
-    const inbound = context.cables.find((candidate) => candidate.to_kind === inKind && candidate.to_id === id && candidate.to_port === inPort)
+    const inbound = sameSide(
+      context.cables.filter((candidate) => candidate.to_kind === inKind && candidate.to_id === id && candidate.to_port === inPort),
+      side,
+    )[0]
     if (!inbound) return undefined
+    side = legRole(inbound)
     kind = inbound.from_kind
     id = inbound.from_id
     port = inbound.from_port
@@ -431,7 +457,7 @@ export function derivedOutputPortColor(
 
 /** A cable's derived colour: the colour of the port it leaves from (Slice 23). */
 export function derivedCableColor(cable: OutputCable, context: OutputColorContext): string | undefined {
-  return derivedOutputPortColor(cable.from_kind, cable.from_id, cable.from_port, context)
+  return derivedOutputPortColor(cable.from_kind, cable.from_id, cable.from_port, context, cable.from_kind === 'stage_multi' ? legRole(cable) : undefined)
 }
 
 /** Whether a to_kind's input side is pure console/network routing rather than a real physical run (FR-013). */
