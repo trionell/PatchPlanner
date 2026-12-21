@@ -42,7 +42,7 @@
 - [x] 6.2 `CreateSession` sets it; `GetSessionUser` applies the idle cutoff; `TouchSession` updates at most hourly; failures logged and ignored
 - [x] 6.3 `AuthConfig.SessionIdle` from `PATCHPLANNER_SESSION_IDLE` (default 336h); `RequireAuth` takes it
 - [x] 6.4 Sign-in callback deletes the browser's previous session and purges expired rows
-- [x] 6.5 Tests: idle session 401; recently used session passes; touch skipped within the hour; old token dead after re-sign-in; expired rows gone after a sign-in; migration backfill on a DB copy leaves every live session working
+- [x] 6.5 Tests: idle session 401; recently used session passes; touch skipped within the hour; old token dead after re-sign-in; expired rows gone after a sign-in; migration backfill keeps a pre-063 session working (test, plus the live DB copy: 6 of 6 rows backfilled)
 
 ## 7. Docs and verification
 
@@ -50,5 +50,16 @@
 - [x] 7.2 All Gates, plus `golangci-lint` installed to the scratchpad
 - [x] 7.3 Measure the stage plot PDF time on a DB copy; confirm it is well under the 120 s write timeout (10 ms)
 - [x] 7.4 Browser walk on a DB copy through the production binary: every tab with the console open (no CSP violation), profile picture shown, import an xlsx, each export, a Matrix block move, a channel cascade and a phone output edit with the network panel open (no 429). Walked: 4 pages + 10 tabs (found and fixed zod's eval probe), picture, event form (validation + create), LL.xlsx import (308 items), 6 MiB upload 413, four exports. Not walked in the UI: Matrix block move, cascade, phone output edit; the client code was read instead (batch endpoints; the per-item loops are recorded in design.md)
-- [ ] 7.5 `reviewer` agent, then `/security-review`; fix what they find
-- [ ] 7.6 Mark Slice 59 in ROADMAP.md with what was delivered and decisions worth keeping
+- [x] 7.5 `reviewer` agent, then `/security-review`; fix what they find. The security review found nothing. The reviewer passed the change and raised two medium findings, both fixed:
+  - the rental report now shares the export limit;
+  - nginx gets `client_max_body_size 6m`, because its 1 MiB default would have hidden the 5 MiB upload limit.
+
+  Its low findings, also fixed:
+  - startup refuses an idle limit under twice the touch interval;
+  - logout is no longer under the sign-in limit;
+  - `Retry-After` is at least 1;
+  - an action major gets a Dependabot PR of its own;
+  - a failed session purge no longer refuses a sign-in;
+  - the zod config moved into `main.tsx`;
+  - tests added for the migration 063 backfill, the 21st sign-in and the shared report bucket.
+- [x] 7.6 Mark Slice 59 in ROADMAP.md with what was delivered and decisions worth keeping

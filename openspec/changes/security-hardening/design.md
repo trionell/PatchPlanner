@@ -90,12 +90,20 @@ sleeping.
 
 There are three instances:
 
-- **Sign-in**: per client IP, on `/auth/google/login` and `/auth/google/callback`.
+- **Sign-in**: per client IP, on `/auth/google/login` and `/auth/google/callback`
+  only. Logout is not a sign-in and is not limited.
 - **Writes**: per user ID. This is a `Use` in the authenticated group, placed
   after `RequireAuth` because it needs the user. It passes GET, HEAD and OPTIONS
   through.
 - **Exports**: per user ID, attached with `r.With(exportLimit)` on the six
-  export GETs where each handler registers them.
+  export GETs, where each handler registers them, and on
+  `/rental-export/report`. The review found that the report runs the whole
+  price-list export from the stored workbook and skips only the writing, so it
+  costs what an export costs. It runs on a button press. `/console-export/preview`
+  stays unlimited: it is a live query that refetches as export options change,
+  and it parses no workbook.
+- `Retry-After` is at least 1 second. Float drift can leave a bucket a hair
+  under one token, and "retry in 0 seconds" would invite a hot loop.
 
 The writes limiter is passed into `NewRouter`. One process means one map. A
 restart forgets the counts, which only ever errs towards letting a user through.
@@ -133,7 +141,12 @@ worst a missed touch can do is shorten the idle window by an hour.
 
 At the sign-in callback, an existing `pp_session` cookie's row is deleted before
 `CreateSession`. `DELETE FROM sessions WHERE expires_at <= now` runs on the same
-path. Sign-in is rare enough that the purge needs no scheduler.
+path. Sign-in is rare enough that the purge needs no scheduler. A failed purge
+is logged and does not refuse the sign-in. The next sign-in retries it.
+
+Use is recorded at most once an hour, so an idle limit of an hour or less would
+end every session however much it was used. `cmd/main.go` therefore refuses to
+start with a `PATCHPLANNER_SESSION_IDLE` under twice the touch interval.
 
 `RequireAuth` needs the idle duration, so its signature gains a config argument.
 `AuthConfig` gains `SessionIdle`, which `cmd/main.go` parses the same way as
@@ -163,8 +176,10 @@ this, and it did: no style violation on any page or tab.
 
 It found an **eval** violation on every page instead. Zod 4 probes
 `new Function("")` to decide whether to compile its validators. The probe is
-caught, but the browser still reports a policy violation. `z.config({ jitless:
-true })`, beside the one schema, skips the probe, and the walk is then clean.
+caught, but the browser still reports a policy violation.
+`frontend/src/lib/zodConfig.ts` sets `z.config({ jitless: true })`, which skips
+the probe. `main.tsx` imports it first, so no schema defined later can run the
+probe before it. The walk is then clean.
 `script-src` stays without `'unsafe-eval'`.
 
 ### Dependencies: current, not merely patched
@@ -195,8 +210,9 @@ to bump what an advisory names. So:
 
   Each is a migration rather than a bump, and none has an advisory.
   `npm audit` is clean with dev dependencies included.
-- Dependabot opens weekly PRs for gomod, npm and GitHub Actions. Minor and
-  patch bumps are grouped, and each major is a PR of its own.
+- Dependabot opens weekly PRs for gomod, npm and GitHub Actions. In all three
+  ecosystems, minor and patch bumps are grouped, and each major is a PR of its
+  own.
 - The CI steps are `go run golang.org/x/vuln/cmd/govulncheck@latest ./...` and
   `npm audit --omit=dev --audit-level=high`. Dev dependencies never ship, so they
   do not gate the build. The actions move to their current majors, and Node goes

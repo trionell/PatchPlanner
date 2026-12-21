@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"testing"
 	"time"
@@ -81,11 +82,51 @@ func TestIdleSessionIsSignedOut(t *testing.T) {
 	if status, _ := doJSON(t, http.MethodGet, server.URL+"/auth/me", nil); status != http.StatusOK {
 		t.Fatalf("fresh session: status %d", status)
 	}
-	// testAuthConfig's idle limit is an hour.
-	if _, err := database.Exec(`UPDATE sessions SET last_seen_at = ?`, time.Now().UTC().Add(-2*time.Hour).Format(time.RFC3339)); err != nil {
+	// testAuthConfig's idle limit is two hours.
+	if _, err := database.Exec(`UPDATE sessions SET last_seen_at = ?`, time.Now().UTC().Add(-3*time.Hour).Format(time.RFC3339)); err != nil {
 		t.Fatal(err)
 	}
 	if status, _ := doJSON(t, http.MethodGet, server.URL+"/auth/me", nil); status != http.StatusUnauthorized {
 		t.Errorf("idle session: status %d, want 401", status)
+	}
+}
+
+func TestSignInIsLimitedPerIPAndLogoutIsNot(t *testing.T) {
+	profile := service.Profile{Sub: "sub-l", Email: "person@example.com", Name: "Person"}
+	database := openMigratedTestDB(t)
+	config := testAuthConfig()
+	config.Provider = fakeIdentityProvider{profile: profile}
+	limits := unlimited()
+	limits.SignIn = DefaultLimits().SignIn
+	server := httptest.NewServer(NewRouter(database, config, limits))
+	t.Cleanup(server.Close)
+	client := noRedirectClient(t)
+
+	for i := range 20 {
+		response, err := client.Get(server.URL + "/auth/google/login")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = response.Body.Close()
+		if response.StatusCode != http.StatusFound {
+			t.Fatalf("sign-in %d: status %d, want 302", i+1, response.StatusCode)
+		}
+	}
+	response, err := client.Get(server.URL + "/auth/google/login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusTooManyRequests {
+		t.Errorf("sign-in 21: status %d, want 429", response.StatusCode)
+	}
+
+	response, err = client.Post(server.URL+"/auth/logout", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode == http.StatusTooManyRequests {
+		t.Error("logout shares the sign-in limit")
 	}
 }

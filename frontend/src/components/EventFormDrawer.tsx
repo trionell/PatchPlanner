@@ -31,11 +31,6 @@ import { Textarea } from './ui/Textarea'
  * right, it reads like the event. So the width follows the content rather than
  * the content being folded to fit the width.
  */
-// The CSP forbids eval, and zod 4 otherwise probes `new Function` to decide
-// whether to compile its validators; the probe is caught, but the browser still
-// reports it as a policy violation on every page.
-z.config({ jitless: true })
-
 const eventSchema = z.object({
   name: z.string().min(1, 'Name is required'),
   loadInDate: z.string(),

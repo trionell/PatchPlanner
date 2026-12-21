@@ -88,3 +88,22 @@ func TestExportsAreLimitedPerUser(t *testing.T) {
 		t.Errorf("export 21: status %d, want 429", status)
 	}
 }
+
+func TestRentalReportSharesTheExportLimit(t *testing.T) {
+	server, _ := newTestServerWithLimits(t, DefaultLimits())
+	eventID := seedEvent(t, server.URL)
+	report := server.URL + "/events/" + itoa(eventID) + "/rental-export/report"
+	pdf := server.URL + "/events/" + itoa(eventID) + "/rental-export/pdf"
+
+	for range 10 {
+		doJSON(t, http.MethodGet, report, nil)
+	}
+	for i := range 10 {
+		if status, _ := doJSON(t, http.MethodGet, pdf, nil); status == http.StatusTooManyRequests {
+			t.Fatalf("export %d after 10 reports was limited early", i+11)
+		}
+	}
+	if status, _ := doJSON(t, http.MethodGet, report, nil); status != http.StatusTooManyRequests {
+		t.Errorf("report 21 of the shared bucket: status %d, want 429", status)
+	}
+}

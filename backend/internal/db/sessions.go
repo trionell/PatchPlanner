@@ -46,17 +46,17 @@ func GetSessionUser(database *sql.DB, token string, idle time.Duration) (domain.
 	return scanUser(row)
 }
 
-// sessionTouchInterval is how stale last_seen_at may get before a request
+// SessionTouchInterval is how stale last_seen_at may get before a request
 // rewrites it. An hour of slack on a 14-day idle limit costs nothing, and it
 // keeps ordinary use from turning every read into a write.
-const sessionTouchInterval = time.Hour
+const SessionTouchInterval = time.Hour
 
 // TouchSession records that the session was used, at most once per
-// sessionTouchInterval.
+// SessionTouchInterval.
 func TouchSession(database *sql.DB, token string) error {
 	now := time.Now().UTC()
 	_, err := database.Exec(`UPDATE sessions SET last_seen_at = ? WHERE token_hash = ? AND last_seen_at < ?`,
-		now.Format(time.RFC3339), hashToken(token), now.Add(-sessionTouchInterval).Format(time.RFC3339))
+		now.Format(time.RFC3339), hashToken(token), now.Add(-SessionTouchInterval).Format(time.RFC3339))
 	if err != nil {
 		return fmt.Errorf("touch session: %w", err)
 	}

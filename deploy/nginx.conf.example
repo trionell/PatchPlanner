@@ -25,6 +25,12 @@ server {
     listen [::]:80;
     server_name patchplanner.example.com;
 
+    # nginx refuses bodies over 1 MiB by default, with an HTML page the app
+    # cannot read. The binary allows 5 MiB for the price-list upload and
+    # 1 MiB elsewhere, and answers in JSON; this leaves the limit to it, plus
+    # room for the multipart envelope.
+    client_max_body_size 6m;
+
     location / {
         proxy_pass http://127.0.0.1:7331;
         proxy_set_header Host $host;
