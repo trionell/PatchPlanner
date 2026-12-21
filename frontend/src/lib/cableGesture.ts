@@ -171,11 +171,11 @@ export function gestureStatus(state: GestureState, routing = false): string | un
       : `${state.from.label}: click a jack to cable it to.`
   }
   if (state.mode === 'yPendingR') {
+    // Into a multi on the output graph is routing too, so either wording offers the one line.
+    const again = state.left.line && state.stereo.shape === 'jack' ? `, or ${state.left.label} again to run both sides on that one line` : ''
     return routing
-      ? `Routing ${state.stereo.label}: L is on ${state.left.label}. Click a slot for R.`
-      : state.left.line && state.stereo.shape === 'jack'
-        ? `Y cable from ${state.stereo.label}: L is on ${state.left.label}. Click a mono jack for R, or ${state.left.label} again to run both sides on that one line.`
-        : `Y cable from ${state.stereo.label}: L is on ${state.left.label}. Click a mono jack for R.`
+      ? `Routing ${state.stereo.label}: L is on ${state.left.label}. Click a slot for R${again}.`
+      : `Y cable from ${state.stereo.label}: L is on ${state.left.label}. Click a mono jack for R${again}.`
   }
   return undefined
 }

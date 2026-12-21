@@ -60,12 +60,13 @@ export function makePatch(model: MatrixModel, points: Point[]): Patch {
   const fed = new Map<string, string[]>()
   for (const point of points) {
     units.set(point.group, [...(units.get(point.group) ?? []), point])
-    for (const leg of legsOf(model, point)) {
+    legsOf(model, point).forEach((leg, i) => {
       const from = portKey(leg.from.kind, leg.from.ref, 'out', leg.fromPort)
       const to = portKey(leg.to.kind, leg.to.ref, 'in', leg.toPort)
-      feeds.set(to, from)
+      /* Both sides on one multi line share its port: L, the first, is what it reads as (stage-multi-stereo-lines). */
+      if (i === 0 || !feeds.has(to)) feeds.set(to, from)
       fed.set(from, [...(fed.get(from) ?? []), to])
-    }
+    })
   }
   return { model, points, units, feeds, fed }
 }

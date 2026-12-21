@@ -68,6 +68,7 @@ describe('the gesture on a multi line', () => {
     const first = run(amp, emptyIn)
     expect(first.state.mode).toBe('yPendingR')
     expect(gestureStatus(first.state)).toContain('Loom Ret 3 again to run both sides on that one line')
+    expect(gestureStatus(first.state, true)).toContain('Loom Ret 3 again to run both sides on that one line')
     expect(gestureAccepts(first.state, emptyIn)).toBe(true)
     const { state, effects } = run(amp, emptyIn, emptyIn)
     expect(state).toEqual(IDLE)
