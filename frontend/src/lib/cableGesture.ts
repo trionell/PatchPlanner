@@ -58,6 +58,8 @@ export type GestureEvent =
   | { type: 'click'; end: GestureEnd }
   /** "Leave R not landed": post the Y with its L leg alone. */
   | { type: 'leave' }
+  /** "Carry L+R on <line>": the empty multi line L is on takes both sides, one stereo cable. */
+  | { type: 'oneLine' }
   /** Esc, "Cancel the Y", or a click on empty canvas. */
   | { type: 'cancel' }
 
@@ -89,6 +91,11 @@ function yLegs(stereo: GestureEnd, left: GestureEnd, right?: GestureEnd): CableL
   return legs
 }
 
+/** Whether a Y waiting for R may instead run both sides into the empty multi line its L is on. */
+export function carriesBoth(state: GestureState): boolean {
+  return state.mode === 'yPendingR' && !!state.left.line && state.stereo.shape === 'jack'
+}
+
 /** A stereo cable between a stereo jack and one multi line: L and R both on the line's one port. */
 function oneLine(stereo: GestureEnd, line: GestureEnd): CableLegEnds[] {
   return [leg(stereo, stereo.ports[0], line, line.ports[0]), leg(stereo, stereo.ports[1], line, line.ports[0])]
@@ -96,6 +103,11 @@ function oneLine(stereo: GestureEnd, line: GestureEnd): CableLegEnds[] {
 
 export function gestureStep(state: GestureState, event: GestureEvent): { state: GestureState; effect?: GestureEffect } {
   if (event.type === 'cancel') return { state: IDLE }
+
+  if (event.type === 'oneLine') {
+    if (state.mode !== 'yPendingR' || !carriesBoth(state)) return { state }
+    return { state: IDLE, effect: { type: 'group', shape: 'stereo', legs: oneLine(state.stereo, state.left) } }
+  }
 
   if (event.type === 'leave') {
     if (state.mode !== 'yPendingR') return { state }
