@@ -12,6 +12,11 @@ merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56
 | | |
 |---|---|
 | **D7** — Resizing an element leaves the third dimension behind | open |
+| **Slice 59** — Security hardening | planned |
+| **Slice 60** — Admin role, console and the sign-up switch | planned |
+| **Slice 61** — Terms, privacy, account deletion and export | planned |
+| **Slice 62** — Invites by link | planned |
+| **Slice 63** — Operations, and opening sign-up | planned |
 
 The table is empty because the roadmap is **asking**, not because the tool is
 finished. Slices 40 and 41 — the audio plan and the stage plot as generated
@@ -65,6 +70,98 @@ the rental order and in every export format** (price-list xlsx where the
 inventory earns it, plus the PDF and generic spreadsheet from Slice 22) —
 any later slice that adds a new place where equipment is selected must
 extend the rental aggregation in the same slice.
+
+## Slices 59–63 — Opening the app to anyone (OpenSpec)
+
+Planned 2026-12-21. The app is a closed beta: who gets in is
+`PATCHPLANNER_ALLOWED_EMAILS`, read at startup, and the Google OAuth client is in
+Testing mode (100 named test users at most). These five slices make it safe to let
+anyone sign in. Each one is an OpenSpec change on its own branch, by the user's call.
+
+**The user's decisions (2026-12-21), which every slice below follows:**
+
+- **Sign-up is fully open at launch.** No waitlist and no approval queue, so the
+  earlier "sign-up modes" slice reduced to one closed/open switch and moved into
+  Slice 60.
+- **Invites are links.** There is no mail provider. An invite is a link the
+  inviter copies and sends by other means.
+- **The admin sees account data only**: email, name, sign-in times, counts,
+  status. Never event or inventory content. To get support on an event, a user
+  invites the admin to it like any collaborator. The admin cannot grant itself
+  access to someone else's event.
+- **Google is the only sign-in.**
+- **No pricing now**, but the terms reserve the right to introduce a required
+  paid tier, with timely advance notice.
+
+Drafts of the terms and privacy policy are in `legal/` (written 2026-12-21, not
+legally reviewed). Slice 61 serves them.
+
+Order: **59** has no dependencies. **60** comes before 62 and 63. **61** comes
+before 63, because Google will not move the OAuth client to Production without a
+privacy policy URL. **63** is last.
+
+- **Slice 59 — Security hardening.** No UI.
+  - Security headers from the Go binary rather than nginx: CSP, HSTS,
+    `frame-ancestors 'none'`, nosniff and Referrer-Policy. CSP has to allow the
+    Google profile picture host.
+  - Request-size limits with `http.MaxBytesReader`, the strictest on inventory
+    imports. Today no handler limits a body.
+  - Per-user rate limits on login, on mutations, and on the PDF/XLSX/console
+    exports, which are the expensive endpoints.
+  - Per-user caps on events and inventories, so an open sign-up cannot fill the
+    disk.
+  - Mutating requests must carry an allowed `Origin` and a JSON content type,
+    on top of SameSite=Lax.
+  - Session rotation at sign-in, and an idle timeout beside the 720 h TTL.
+  - `govulncheck` and `npm audit` in CI.
+  - Close the slice with `/security-review`.
+- **Slice 60 — Admin role, console and the sign-up switch.** Needs a mockup.
+  - `users.is_admin`, seeded from a new `PATCHPLANNER_ADMIN_EMAILS` at sign-in
+    and kept in the DB afterwards.
+  - `users.status` (active | suspended). Suspending deletes the user's sessions,
+    and a suspended user cannot sign in.
+  - The allowlist moves from the env var into the DB: one setting, closed |
+    open. While closed, the allowlist rows decide who gets in, and the admin
+    edits them in the console. The env var only seeds them, once.
+  - `/admin`: users with sign-up date, last sign-in, event/inventory counts and
+    status. Actions are suspend, reactivate and delete, where delete follows
+    Slice 61's rule for what happens to a deleted user's content.
+  - An audit log of admin actions and sign-ins (who, what, when, IP).
+  - Every `/admin` route is checked server-side, and the area is hidden from
+    everyone else (see *Hide, don't just block*). No admin endpoint returns
+    event or inventory content.
+- **Slice 61 — Terms, privacy, account deletion and export.** Needs a mockup.
+  - `/terms` and `/privacy`, readable without signing in. They are linked from
+    the login page and the app's footer or menu.
+  - The texts are versioned. Acceptance is stored per user as version and time.
+    First sign-in, and the first sign-in after a version change, both stop at an
+    accept step.
+  - Deleting your own account means confirm, then delete. **Decision for the
+    slice:** what happens to an event the user owns that has other members:
+    delete it, hand it to the longest-standing contributor, or block deletion
+    until ownership is transferred (Slice 62 adds transfer).
+  - Export of your own data: account, the events you own, your inventories, as
+    one download.
+  - The audit log keeps a deleted user's rows without the email.
+- **Slice 62 — Invites by link.** Needs a mockup.
+  - An invite carries an event, a role and an expiry, and optionally an email it
+    is locked to. It produces a link the inviter copies. The link can be used
+    once, or until it expires, which is a decision for the slice. Opening it
+    signs you in and then joins you to the event.
+  - Owner and contributors list pending invites and revoke them.
+  - Leave an event, and transfer ownership.
+  - `GET /users` (`backend/internal/api/users.go`) today returns every user's
+    name and email to any signed-in user. It shrinks to the people you already
+    share an event with. Invites no longer need the invitee to have signed in.
+- **Slice 63 — Operations, and opening sign-up.** No UI beyond the switch from
+  Slice 60.
+  - Backups copied off the VPS (`deploy/backup.sh.example` keeps them on the same
+    disk), and a restore drill done once and written down.
+  - Uptime check and alerting on 5xx errors.
+  - Nginx access log retention to match the privacy policy.
+  - The Google OAuth client moves from Testing to Production: brand details,
+    privacy policy URL, terms URL, authorised domain.
+  - Then the admin flips sign-up to open.
 
 ## Slices 47–49 — From a desk's model to a file the desk loads (OpenSpec)
 
