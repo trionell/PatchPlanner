@@ -118,3 +118,40 @@ Only the owner SHALL be able to transfer, and only to a current member.
 
 - **WHEN** a contributor sends a transfer request
 - **THEN** the server answers 403
+
+### Requirement: Only the owner deletes an event
+
+The server SHALL refuse a delete of an event by anyone but its owner with 403, and
+the event SHALL remain. With the handover, it is the one write a contributor does
+not have.
+
+#### Scenario: A contributor tries to delete
+
+- **WHEN** a contributor sends a delete request for the event
+- **THEN** the server answers 403 and the event is unchanged
+
+#### Scenario: The owner deletes
+
+- **WHEN** the owner sends the same request
+- **THEN** the event is deleted
+
+### Requirement: A duplicated catalog prices as its original
+
+Duplicating an inventory SHALL copy its pricing terms (charged days and VAT) and
+its rate card along with its items and their prices.
+
+#### Scenario: Duplicate with a rate card
+
+- **WHEN** an owner duplicates a catalog that has a rate card and 12% VAT
+- **THEN** the duplicate has the same rate card and 12% VAT
+
+### Requirement: An unused catalog can be deleted with its contents
+
+Deleting an inventory no event uses SHALL delete it with its items, categories,
+fixture modes and rate card, in one transaction, and SHALL touch no other
+inventory. One an event uses SHALL still be refused with 409.
+
+#### Scenario: Deleting a duplicate
+
+- **WHEN** an owner deletes a duplicate that no event uses
+- **THEN** it is gone and the original keeps every item

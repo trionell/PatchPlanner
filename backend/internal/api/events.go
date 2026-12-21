@@ -130,9 +130,15 @@ func (h EventsHandler) update(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, updated)
 }
 
+// delete is the owner's alone: a contributor can change everything in an
+// event, but not take it away from everyone on it.
 func (h EventsHandler) delete(w http.ResponseWriter, r *http.Request) {
 	eventID, ok := parseID(w, chi.URLParam(r, "eventID"))
 	if !ok {
+		return
+	}
+	if role, _ := middleware.EventRoleFromContext(r.Context()); role != "owner" {
+		writeError(w, http.StatusForbidden, "only the owner can delete the event")
 		return
 	}
 	if err := dbstore.DeleteEvent(h.DB, eventID); err != nil {

@@ -303,8 +303,13 @@ privacy policy URL. **63** is last.
 
   **Left as found:** the Overview's Inventory row after a handover shows the
   catalog's name only; the mockup's "Maja's gear, Jonas's copy" needs a record
-  that a catalog is a copy, which nothing keeps. `DuplicateInventory` still
-  does not copy a catalog's rate card or pricing terms; the handover does.
+  that a catalog is a copy, which nothing keeps.
+
+  **Added on user feedback 2026-12-22:** only the owner can delete an event
+  (server rule; no screen offers the delete). Duplicating an inventory copies its
+  rate card, charged days and VAT, which it left out before. An unused inventory
+  with items in it can be deleted: `DeleteInventory` removed only the inventory
+  row, so every catalog that was not empty failed on a foreign key.
 - **Slice 63 — Operations, and opening sign-up.** No UI beyond the switch from
   Slice 60.
   - Backups copied off the VPS (`deploy/backup.sh.example` keeps them on the same

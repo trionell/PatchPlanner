@@ -231,3 +231,28 @@ func TestEventMembersContributorCanInviteAndManage(t *testing.T) {
 		t.Errorf("contributor delete member status = %d, want 204", deleteResp.StatusCode)
 	}
 }
+
+// Deleting the event is the owner's alone: anyone else on it is refused and
+// it stays.
+func TestOnlyTheOwnerDeletesAnEvent(t *testing.T) {
+	server, database := newTestServer(t)
+	eventID := seedEvent(t, server.URL)
+	eventURL := fmt.Sprintf("%s/events/%d", server.URL, eventID)
+	owner := testOwner(t, database)
+
+	for _, role := range []string{"contributor", "viewer"} {
+		member, client := seedPerson(t, database, server.URL, role, role+"@example.com", role)
+		if err := db.UpsertEventMembership(database, eventID, member.ID, role, owner.ID); err != nil {
+			t.Fatal(err)
+		}
+		if status, raw := call(t, client, http.MethodDelete, eventURL, nil); status != http.StatusForbidden {
+			t.Errorf("%s delete: status %d body %s, want 403", role, status, raw)
+		}
+	}
+	if status, _ := doJSON(t, http.MethodGet, eventURL, nil); status != http.StatusOK {
+		t.Fatalf("event after refused deletes: status %d, want 200", status)
+	}
+	if status, raw := doJSON(t, http.MethodDelete, eventURL, nil); status != http.StatusNoContent {
+		t.Errorf("owner delete: status %d body %s, want 204", status, raw)
+	}
+}

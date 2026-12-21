@@ -32,3 +32,9 @@
 - [x] 4.3 Browser walk on a DB copy at desk and 375 px: make, copy, open signed out in another profile, join; revoke; leave; transfer
 - [x] 4.4 Reviewer pass; fix what it finds
 - [x] 4.5 `ROADMAP.md`: Slice 62 delivered on `event-invites`
+
+## 5. User feedback, 2026-12-22
+
+- [x] 5.1 `DELETE /events/{id}` is owner-only; contributor and viewer get 403
+- [x] 5.2 Duplicating an inventory copies its rate card and pricing terms
+- [x] 5.3 An unused inventory with contents deletes (was `FOREIGN KEY constraint failed`)

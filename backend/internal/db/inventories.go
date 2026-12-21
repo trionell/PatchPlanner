@@ -161,8 +161,25 @@ func DeleteInventory(database *sql.DB, id int64) error {
 	if count > 0 {
 		return InventoryInUseError{Count: count}
 	}
-	if _, err := database.Exec(`DELETE FROM inventories WHERE id = ?`, id); err != nil {
-		return fmt.Errorf("delete inventory: %w", err)
+
+	tx, err := database.Begin()
+	if err != nil {
+		return fmt.Errorf("begin delete inventory: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	// Items and categories reference their inventory with no ON DELETE action,
+	// so they go first; fixture modes and rent factors cascade.
+	for _, step := range []struct{ what, query string }{
+		{"delete inventory items", `DELETE FROM inventory_items WHERE inventory_id = ?`},
+		{"delete inventory categories", `DELETE FROM inventory_categories WHERE inventory_id = ?`},
+		{"delete inventory", `DELETE FROM inventories WHERE id = ?`},
+	} {
+		if _, err := tx.Exec(step.query, id); err != nil {
+			return fmt.Errorf("%s: %w", step.what, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit delete inventory: %w", err)
 	}
 	return nil
 }
@@ -219,8 +236,9 @@ func ClaimInventoriesForOwnedEvents(database *sql.DB, userID int64) (int64, erro
 
 // DuplicateInventory deep-copies sourceInventoryID's categories, items,
 // and each item's fixture_modes into a brand-new inventory owned by
-// ownerUserID — including the source's stored template file, so the copy
-// can export correctly without an immediate re-upload (research.md R7).
+// ownerUserID — including the source's pricing terms and rate card, and its
+// stored template file, so the copy can export correctly without an immediate
+// re-upload (research.md R7).
 // The original and the copy are fully independent from this point on: no
 // stored link between them, editing either never affects the other.
 func DuplicateInventory(database *sql.DB, sourceInventoryID, ownerUserID int64) (domain.Inventory, error) {
@@ -234,7 +252,7 @@ func DuplicateInventory(database *sql.DB, sourceInventoryID, ownerUserID int64) 
 	}
 	defer tx.Rollback()
 
-	newInventoryID, _, err := copyInventory(tx, source, ownerUserID, source.Name+" (copy)", false)
+	newInventoryID, _, err := copyInventory(tx, source, ownerUserID, source.Name+" (copy)")
 	if err != nil {
 		return domain.Inventory{}, err
 	}
@@ -244,12 +262,11 @@ func DuplicateInventory(database *sql.DB, sourceInventoryID, ownerUserID int64) 
 	return GetInventory(database, newInventoryID)
 }
 
-// copyInventory copies source's categories, items and fixture modes, and its
-// stored template file, into a new inventory named name and owned by
-// ownerUserID, inside tx. It returns the new id and each source item id's
-// copy. withPricing also copies the pricing terms and the rate card: the
-// ownership handover needs the event to price as before (Slice 62).
-func copyInventory(tx *sql.Tx, source domain.Inventory, ownerUserID int64, name string, withPricing bool) (int64, map[int64]int64, error) {
+// copyInventory copies source's categories, items, fixture modes, pricing
+// terms and rate card, and its stored template file, into a new inventory named
+// name and owned by ownerUserID, inside tx. It returns the new id and each
+// source item id's copy.
+func copyInventory(tx *sql.Tx, source domain.Inventory, ownerUserID int64, name string) (int64, map[int64]int64, error) {
 	sourceInventoryID := source.ID
 	var sourceXLSX []byte
 	if err := tx.QueryRow(`SELECT source_xlsx FROM inventories WHERE id = ?`, sourceInventoryID).Scan(&sourceXLSX); err != nil {
@@ -269,15 +286,13 @@ func copyInventory(tx *sql.Tx, source domain.Inventory, ownerUserID int64, name 
 		return 0, nil, fmt.Errorf("duplicate inventory last insert id: %w", err)
 	}
 
-	if withPricing {
-		// The handover keeps the event's rental prices where they were, so the
-		// rate card and terms come along; Duplicate has never copied them.
-		if _, err := tx.Exec(`UPDATE inventories SET (charged_days, vat_percent) = (SELECT charged_days, vat_percent FROM inventories WHERE id = ?) WHERE id = ?`, sourceInventoryID, newInventoryID); err != nil {
-			return 0, nil, fmt.Errorf("copy pricing terms: %w", err)
-		}
-		if _, err := tx.Exec(`INSERT INTO inventory_rent_factors (inventory_id, days, factor) SELECT ?, days, factor FROM inventory_rent_factors WHERE inventory_id = ?`, newInventoryID, sourceInventoryID); err != nil {
-			return 0, nil, fmt.Errorf("copy rent factors: %w", err)
-		}
+	// Item prices alone do not price an order: the charged days, the VAT and the
+	// rate card decide the total, so a copy without them prices differently.
+	if _, err := tx.Exec(`UPDATE inventories SET (charged_days, vat_percent) = (SELECT charged_days, vat_percent FROM inventories WHERE id = ?) WHERE id = ?`, sourceInventoryID, newInventoryID); err != nil {
+		return 0, nil, fmt.Errorf("copy pricing terms: %w", err)
+	}
+	if _, err := tx.Exec(`INSERT INTO inventory_rent_factors (inventory_id, days, factor) SELECT ?, days, factor FROM inventory_rent_factors WHERE inventory_id = ?`, newInventoryID, sourceInventoryID); err != nil {
+		return 0, nil, fmt.Errorf("copy rent factors: %w", err)
 	}
 
 	categoryRows, err := tx.Query(`SELECT id, name, category_type, picker_role FROM inventory_categories WHERE inventory_id = ?`, sourceInventoryID)

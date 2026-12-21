@@ -132,11 +132,11 @@ join happens in a later request that never sees the profile.
    when the event has a catalog) are counted inside the transaction and refused
    with a typed error the handler answers 403 with.
 2. Copy the catalog: the existing `DuplicateInventory` body becomes
-   `copyInventory(tx, sourceID, ownerID, name, withPricing) (newID, itemMap)`.
-   The transfer passes the same name and `withPricing = true`: `charged_days`,
+   `copyInventory(tx, source, ownerID, name) (newID, itemMap)`.
+   The transfer passes the same name. `charged_days`,
    `vat_percent` and `inventory_rent_factors` come along, so rental prices do not
-   move. `DuplicateInventory` keeps its present behaviour (`" (copy)"`, no
-   pricing) — changing it is outside this slice.
+   move. `DuplicateInventory` copies them too (user ruling, 2026-12-22); it
+   left them out before, so a duplicate priced an order differently.
 3. Remap: load the map into a temp table, then for every table in the event's
    closure (the Slice 61 export walk) with a foreign key into `inventory_items`,
    `UPDATE t SET col = (map) WHERE col IN (map) AND <export where for the event>`.

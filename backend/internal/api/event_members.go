@@ -59,9 +59,8 @@ func (h EventMembersHandler) leave(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// transfer hands the event to a member (Slice 62). Only the owner may: a
-// contributor can otherwise do every write an owner can, and this is the
-// one thing that decides who nobody can remove.
+// transfer hands the event to a member (Slice 62). Only the owner may: with
+// deleting the event, it is the one write a contributor does not have.
 func (h EventMembersHandler) transfer(w http.ResponseWriter, r *http.Request) {
 	eventID, ok := parseID(w, chi.URLParam(r, "eventID"))
 	if !ok {

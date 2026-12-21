@@ -113,7 +113,7 @@ func TransferEventOwnership(database *sql.DB, eventID, fromID, toID int64) error
 		if err != nil {
 			return fmt.Errorf("load catalog: %w", err)
 		}
-		copyID, itemMap, err := copyInventory(tx, source, toID, source.Name, true)
+		copyID, itemMap, err := copyInventory(tx, source, toID, source.Name)
 		if err != nil {
 			return err
 		}
