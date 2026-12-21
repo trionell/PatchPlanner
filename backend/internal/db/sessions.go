@@ -33,15 +33,16 @@ func CreateSession(database *sql.DB, userID int64, ttl time.Duration) (string, e
 }
 
 // GetSessionUser resolves a raw session token to its user, rejecting
-// unknown sessions, expired ones, and ones unused for longer than idle with
-// sql.ErrNoRows.
+// unknown sessions, expired ones, ones unused for longer than idle, and any
+// session of a suspended account with sql.ErrNoRows. Suspending deletes the
+// sessions; the status test is the second lock on the same door.
 func GetSessionUser(database *sql.DB, token string, idle time.Duration) (domain.User, error) {
 	now := time.Now().UTC()
 	row := database.QueryRow(`
 		SELECT `+userColumnsPrefixed("u")+`
 		FROM sessions s
 		JOIN users u ON u.id = s.user_id
-		WHERE s.token_hash = ? AND s.expires_at > ? AND s.last_seen_at > ?`,
+		WHERE s.token_hash = ? AND s.expires_at > ? AND s.last_seen_at > ? AND u.status = 'active'`,
 		hashToken(token), now.Format(time.RFC3339), now.Add(-idle).Format(time.RFC3339))
 	return scanUser(row)
 }
@@ -88,5 +89,6 @@ func hashToken(token string) string {
 
 func userColumnsPrefixed(alias string) string {
 	return alias + ".id, " + alias + ".google_sub, " + alias + ".email, " + alias + ".name, " +
-		"COALESCE(" + alias + ".picture_url, ''), " + alias + ".created_at, " + alias + ".last_login_at"
+		"COALESCE(" + alias + ".picture_url, ''), " + alias + ".created_at, " + alias + ".last_login_at, " +
+		alias + ".is_admin, " + alias + ".status"
 }

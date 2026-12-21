@@ -46,11 +46,10 @@ func (stubIdentityProvider) Exchange(context.Context, string) (service.Profile, 
 
 func testAuthConfig() AuthConfig {
 	return AuthConfig{
-		Provider:      stubIdentityProvider{},
-		AllowedEmails: []string{"test@example.com"},
-		FrontendURL:   "http://localhost:5173",
-		SessionTTL:    time.Hour,
-		SessionIdle:   2 * time.Hour,
+		Provider:    stubIdentityProvider{},
+		FrontendURL: "http://localhost:5173",
+		SessionTTL:  time.Hour,
+		SessionIdle: 2 * time.Hour,
 	}
 }
 

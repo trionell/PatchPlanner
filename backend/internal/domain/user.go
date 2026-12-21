@@ -8,4 +8,7 @@ type User struct {
 	PictureURL  string `json:"pictureUrl,omitempty"`
 	CreatedAt   string `json:"createdAt"`
 	LastLoginAt string `json:"lastLoginAt"`
+	IsAdmin     bool   `json:"isAdmin"`
+	// Status is "active" or "suspended".
+	Status string `json:"status,omitempty"`
 }

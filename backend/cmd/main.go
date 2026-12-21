@@ -52,11 +52,11 @@ func main() {
 	googleRedirectURL := os.Getenv("PATCHPLANNER_GOOGLE_REDIRECT_URL")
 
 	authConfig := api.AuthConfig{
-		Provider:      service.NewGoogleIdentityProvider(googleClientID, googleClientSecret, googleRedirectURL),
-		AllowedEmails: service.ParseAllowedEmails(os.Getenv("PATCHPLANNER_ALLOWED_EMAILS")),
-		FrontendURL:   frontendURL,
-		SessionTTL:    sessionTTL,
-		SessionIdle:   sessionIdle,
+		Provider:    service.NewGoogleIdentityProvider(googleClientID, googleClientSecret, googleRedirectURL),
+		AdminEmails: service.ParseAllowedEmails(os.Getenv("PATCHPLANNER_ADMIN_EMAILS")),
+		FrontendURL: frontendURL,
+		SessionTTL:  sessionTTL,
+		SessionIdle: sessionIdle,
 	}
 
 	database, err := db.Open(dbPath, migrationsPath, logger)
@@ -65,6 +65,20 @@ func main() {
 		os.Exit(1)
 	}
 	defer func() { _ = database.Close() }()
+
+	// PATCHPLANNER_ALLOWED_EMAILS seeds the sign-up list on the first start
+	// after Slice 60 and is ignored from then on; the list is the admin's.
+	seeded, err := db.SeedSignupList(database, service.ParseAllowedEmails(os.Getenv("PATCHPLANNER_ALLOWED_EMAILS")))
+	if err != nil {
+		logger.Error("failed to seed the sign-up list", slog.Any("error", err))
+		os.Exit(1)
+	}
+	if seeded > 0 {
+		logger.Info("seeded the sign-up list from PATCHPLANNER_ALLOWED_EMAILS", slog.Int("emails", seeded))
+	}
+	if len(authConfig.AdminEmails) == 0 {
+		logger.Warn("PATCHPLANNER_ADMIN_EMAILS is empty: no account will become an admin")
+	}
 
 	crossOrigin, err := middleware.CrossOriginProtection(corsOrigin)
 	if err != nil {

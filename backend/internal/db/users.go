@@ -7,7 +7,7 @@ import (
 	"github.com/trionell/patchplanner/internal/domain"
 )
 
-const userColumns = `id, google_sub, email, name, COALESCE(picture_url, ''), created_at, last_login_at`
+const userColumns = `id, google_sub, email, name, COALESCE(picture_url, ''), created_at, last_login_at, is_admin, status`
 
 // UpsertUserByGoogleSub creates or updates the user identified by Google's
 // stable, immutable account id. Email/name/picture refresh from the profile
@@ -26,7 +26,7 @@ func UpsertUserByGoogleSub(database *sql.DB, googleSub, email, name, pictureURL 
 	if err != nil {
 		return domain.User{}, fmt.Errorf("upsert user: %w", err)
 	}
-	return getUserByGoogleSub(database, googleSub)
+	return GetUserByGoogleSub(database, googleSub)
 }
 
 func GetUserByID(database *sql.DB, id int64) (domain.User, error) {
@@ -54,14 +54,14 @@ func ListUsers(database *sql.DB) ([]domain.User, error) {
 	return users, rows.Err()
 }
 
-func getUserByGoogleSub(database *sql.DB, googleSub string) (domain.User, error) {
+func GetUserByGoogleSub(database *sql.DB, googleSub string) (domain.User, error) {
 	row := database.QueryRow(`SELECT `+userColumns+` FROM users WHERE google_sub = ?`, googleSub)
 	return scanUser(row)
 }
 
 func scanUser(row scanner) (domain.User, error) {
 	var user domain.User
-	if err := row.Scan(&user.ID, &user.GoogleSub, &user.Email, &user.Name, &user.PictureURL, &user.CreatedAt, &user.LastLoginAt); err != nil {
+	if err := row.Scan(&user.ID, &user.GoogleSub, &user.Email, &user.Name, &user.PictureURL, &user.CreatedAt, &user.LastLoginAt, &user.IsAdmin, &user.Status); err != nil {
 		return domain.User{}, fmt.Errorf("scan user: %w", err)
 	}
 	return user, nil

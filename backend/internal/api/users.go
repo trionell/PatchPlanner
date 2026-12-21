@@ -28,5 +28,11 @@ func (h UsersHandler) list(w http.ResponseWriter, r *http.Request) {
 	if users == nil {
 		users = []domain.User{}
 	}
+	// The invite picker is not the admin console: who is an admin or
+	// suspended is not every signed-in user's to read.
+	for i := range users {
+		users[i].IsAdmin = false
+		users[i].Status = ""
+	}
 	writeJSON(w, http.StatusOK, users)
 }

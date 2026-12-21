@@ -2,7 +2,8 @@ package service
 
 import "strings"
 
-// ParseAllowedEmails splits PATCHPLANNER_ALLOWED_EMAILS on commas, trimming
+// ParseAllowedEmails splits a comma-separated email variable
+// (PATCHPLANNER_ALLOWED_EMAILS, PATCHPLANNER_ADMIN_EMAILS) on commas, trimming
 // whitespace around each entry and dropping empty ones.
 func ParseAllowedEmails(raw string) []string {
 	parts := strings.Split(raw, ",")
