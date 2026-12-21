@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { getEvent } from '../api/events'
 import { formatEventDates } from '../lib/dashboard'
 import { AudioInputsTab } from '../components/event/AudioInputsTab'

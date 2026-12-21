@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router'
 import { Plus, Search } from 'lucide-react'
 import { createEvent, listEvents } from '../api/events'
 import { EventFormDrawer } from '../components/EventFormDrawer'

@@ -76,6 +76,7 @@ first-time Google Cloud Console setup walkthrough):
 | `PATCHPLANNER_FRONTEND_URL` | `http://localhost:5173` | Where the login/logout/error flow redirects back to |
 | `PATCHPLANNER_ALLOWED_EMAILS` | *(required)* | Comma-separated, case-insensitive allow-list of Google emails permitted to sign in |
 | `PATCHPLANNER_SESSION_TTL` | `720h` | Go duration string; how long a signed-in session lasts |
+| `PATCHPLANNER_SESSION_IDLE` | `336h` | Go duration string; a session unused for this long stops working, whatever its TTL |
 
 ### 3. Start the frontend
 
@@ -344,7 +345,10 @@ of it and a systemd unit keeps it running.
 
 `PATCHPLANNER_ADDR` should bind to `127.0.0.1` in production (e.g.
 `127.0.0.1:7331`), not a public interface — the Go process is only ever
-reached through the reverse proxy, never directly.
+reached through the reverse proxy, never directly. It also matters for
+rate limiting: the sign-in limit is per client IP, and the binary trusts the
+proxy's `X-Real-IP` header only from a loopback connection. Behind a proxy
+that does not send it, every visitor shares one sign-in bucket.
 
 See [`specs/018-deployment/quickstart.md`](specs/018-deployment/quickstart.md)
 for the full runbook: server/domain prerequisites, building, configuring

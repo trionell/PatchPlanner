@@ -1,5 +1,5 @@
 import { Cable } from 'lucide-react'
-import { Navigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router'
 import { loginUrl } from '../api/auth'
 import { useCurrentUser } from '../hooks/useCurrentUser'
 import { buttonClasses } from '../components/ui/buttonVariants'

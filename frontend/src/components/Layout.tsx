@@ -1,6 +1,6 @@
 import { Cable, CalendarRange, LayoutDashboard, LogOut, Package2, Settings } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
-import { NavLink, Outlet, useLocation, useMatch } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useMatch } from 'react-router'
 import { getEvent } from '../api/events'
 import { logout } from '../api/auth'
 import { useCurrentUser } from '../hooks/useCurrentUser'
