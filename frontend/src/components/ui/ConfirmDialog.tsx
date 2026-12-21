@@ -79,10 +79,10 @@ export function ConfirmDialog({
       <div className="space-y-4">
         <p className="text-sm text-zinc-400">{children}</p>
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onCancel}>
+          <Button variant="ghost" onClick={onCancel} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="destructive" onClick={onConfirm}>
+          <Button variant="destructive" onClick={onConfirm} disabled={busy}>
             {confirmLabel}
           </Button>
         </div>

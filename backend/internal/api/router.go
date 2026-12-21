@@ -19,6 +19,9 @@ func NewRouter(db *sql.DB, auth AuthConfig, limits Limits) http.Handler {
 	authHandler := AuthHandler{DB: db, Config: auth, Terms: terms}
 	authHandler.Register(r, middleware.LimitByIP(limits.SignIn))
 	terms.registerLegal(r)
+	invites := InvitesHandler{DB: db, FrontendURL: auth.FrontendURL, SessionIdle: auth.SessionIdle, Now: auth.Now}
+	// The landing answers signed out, and before the terms are accepted.
+	invites.RegisterPublic(r, middleware.LimitByIP(limits.SignIn))
 	r.Group(func(r chi.Router) {
 		r.Use(middleware.RequireAuth(db, auth.SessionIdle))
 		r.Use(middleware.LimitWritesByUser(limits.Writes))
@@ -29,6 +32,7 @@ func NewRouter(db *sql.DB, auth AuthConfig, limits Limits) http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(middleware.RequireAcceptance(db, terms.InForce))
 			registerAccepted(r, db, auth, limits)
+			invites.RegisterJoin(r)
 		})
 	})
 	return r
@@ -51,11 +55,13 @@ func registerAccepted(r chi.Router, db *sql.DB, auth AuthConfig, limits Limits) 
 		PricingHandler{DB: db}.RegisterOwned(ir)
 	})
 
+	EventMembersHandler{DB: db}.RegisterLeave(r)
 	r.Route("/events/{eventID}", func(er chi.Router) {
 		er.Use(middleware.RequireEventAccess(db))
 		EventsHandler{DB: db}.RegisterEvent(er)
 		PricingHandler{DB: db}.RegisterEvent(er)
 		EventMembersHandler{DB: db}.Register(er)
+		InvitesHandler{DB: db, FrontendURL: auth.FrontendURL, Now: auth.Now}.RegisterEvent(er)
 		EventInventoryHandler{DB: db}.Register(er)
 		ReferenceHandler{DB: db}.Register(er)
 		AudioPatchHandler{DB: db}.Register(er)

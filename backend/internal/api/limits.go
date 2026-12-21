@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/trionell/patchplanner/internal/api/middleware"
+	"github.com/trionell/patchplanner/internal/db"
 )
 
 // Limits are the rate limiters the router applies. Each is one map for the
@@ -38,10 +39,11 @@ func exportLimit(l *middleware.Limiter) func(http.Handler) http.Handler {
 // How much one account may own, so that open sign-up cannot fill the disk
 // from a single account. Set far above real use: on 2026-12-21 the busiest
 // account owned 4 of each. Constants until an admin needs to raise them for
-// someone.
+// someone. The numbers live in db, because the ownership handover counts
+// them inside its own transaction.
 const (
-	maxOwnedEvents      = 500
-	maxOwnedInventories = 25
+	maxOwnedEvents      = db.MaxOwnedEvents
+	maxOwnedInventories = db.MaxOwnedInventories
 )
 
 // underCap answers 403 and returns false when count has reached limit. A

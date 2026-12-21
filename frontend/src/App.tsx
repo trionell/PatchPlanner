@@ -8,6 +8,7 @@ import { DashboardPage } from './pages/Dashboard'
 import { EventDetailPage } from './pages/EventDetail'
 import { EventsPage } from './pages/Events'
 import { InventoriesPage } from './pages/Inventories'
+import { InvitePage } from './pages/Invite'
 import { LegalPage } from './pages/Legal'
 import { LoginPage } from './pages/Login'
 import { MyDefaultsPage } from './pages/MyDefaults'
@@ -33,6 +34,8 @@ function AppRoutes() {
         {/* Outside RootGate: anyone reads these, signed in or not, accepted or not. */}
         <Route path="/terms" element={<LegalPage doc="terms" />} />
         <Route path="/privacy" element={<LegalPage doc="privacy" />} />
+        {/* Outside RootGate: a link has to answer someone signed out (Slice 62). */}
+        <Route path="/invite/:token" element={<InvitePage />} />
         <Route path="/" element={<RootGate />}>
           <Route index element={<DashboardPage />} />
           <Route path="events" element={<EventsPage />} />

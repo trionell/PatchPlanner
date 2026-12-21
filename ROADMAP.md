@@ -2,21 +2,19 @@
 
 ## What remains
 
-**Slices 0–43 and 46–61 are delivered.** This file is a per-slice record written
-after delivery; everything below this section is history. Three defects are open: D7, D11 and D12.
+**Slices 0–43 and 46–62 are delivered.** This file is a per-slice record written
+after delivery; everything below this section is history. Two defects are open: D7 and D11.
 Slice 46 — the stage plot icon set redrawn by hand — is on
 `redraw-stage-plot-icons` and awaiting the user's decision to merge. Slice 53 —
 device jacks — merged 2026-12-16, and Slice 54 — duplicate in the Rig drawer —
-merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21. Slice 60 — the admin console — merged 2026-12-21. Slice 61 — terms, privacy, export and self-delete — merged 2026-12-21.
+merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21. Slice 60 — the admin console — merged 2026-12-21. Slice 61 — terms, privacy, export and self-delete — merged 2026-12-21. Slice 62 — invites by link — merged 2026-12-22.
 
 | | |
 |---|---|
 | **D7** — Resizing an element leaves the third dimension behind | open |
-| **Slice 62** — Invites by link | planned |
 | **Slice 63** — Operations, and opening sign-up | planned |
 | **Slice 64** — Dependency major versions | planned |
 | **D11** — Loading the audio patch can fail with SQLITE_BUSY | open |
-| **D12** — A catalog with anything in it cannot be deleted | open |
 
 The table is empty because the roadmap is **asking**, not because the tool is
 finished. Slices 40 and 41 — the audio plan and the stage plot as generated
@@ -247,16 +245,71 @@ privacy policy URL. **63** is last.
   **Left as found:** the admin audit log's "Admin actions" filter shows a
   "Deleted own account" row, since every non-sign-in kind is filed there.
 
-- **Slice 62 — Invites by link.** Needs a mockup.
-  - An invite carries an event, a role and an expiry, and optionally an email it
-    is locked to. It produces a link the inviter copies. The link can be used
-    once, or until it expires, which is a decision for the slice. Opening it
-    signs you in and then joins you to the event.
-  - Owner and contributors list pending invites and revoke them.
-  - Leave an event, and transfer ownership.
-  - `GET /users` (`backend/internal/api/users.go`) today returns every user's
-    name and email to any signed-in user. It shrinks to the people you already
-    share an event with. Invites no longer need the invitee to have signed in.
+- **Slice 62 — Invites by link** (`openspec/changes/archive/2026-12-22-event-invites`).
+  **Merged to main 2026-12-22; archived the same day, its specs synced into
+  `event-invites`, `event-membership`, `sign-up-control` and `terms-acceptance`.** Mockup revision 2
+  approved by the user 2026-12-21
+  (https://claude.ai/artifact/1HGp9ancGAaByuhrWXLUSL).
+
+  **What it delivered:**
+  - *Who has access* gets **+ Add** (people you already share an event with) and
+    **+ Link**, one form open at a time. A link is made from role, expiry
+    (1/7/30 days, default 7), once or until it expires (the inviter chooses,
+    default once) and an optional email lock. Only a hash is stored, so the
+    address is shown once. Live links are cards anyone who can share revokes at
+    once; a viewer never sees them and the server refuses a viewer the list. At
+    most 20 live links per event.
+  - `/invite/<token>`, outside `RootGate`, answers every state: live, locked,
+    member, expired, revoked, used up, unknown, wrong account, sign-up closed.
+    A dead link names nothing about the event.
+  - Sign-in carries the link in a cookie beside the OAuth state. A locked link
+    never makes an account for another email, or for an unverified one; a
+    closed sign-up lands on the link's page. A new account accepts the terms on
+    a step that names the event and reads *Accept and join*.
+  - **Leave this event…** for a contributor or viewer, behind a confirm. The
+    owner hands the event on with **Owner…** in a member's role list.
+  - The handover copies the event's catalog for the new owner, with its rate
+    card, and moves every event-side item reference onto the copy (ruled
+    2026-12-21), so the event survives the old owner deleting their account. The
+    new owner's caps on events and inventories apply.
+  - **BREAKING (API):** `GET /users` returns only people who share an event with
+    you, as id, name, email and picture. A direct add of anyone else is 400.
+  - Migrations 066 (`event_invites`) and 067 (`users.email_verified`).
+  - `design/`: `patterns.md` §5 *A link's landing* and the accept step's join
+    line; `components.md` §`ui/GearList` *a secret shown once*.
+
+  **Decisions worth keeping:**
+  - The join on return from Google happens on the server, and only when the
+    sign-in started with `Sec-Fetch-Site: same-origin`. Found in review: a
+    sign-in link on any page would otherwise join a signed-in visitor with no
+    press, because Google reuses its session silently.
+  - The handover's remap follows the schema's foreign keys into
+    `inventory_items` by the Slice 61 export walk; `TestEventItemRefs` pins the
+    12 columns. A second event on the same catalog does not move.
+  - The join takes its use as the transaction's first statement. Read-then-write
+    in rollback-journal mode cannot wait on the busy timeout, so a racing join
+    returned 500 (found in review).
+  - A revoked or used-up link keeps its row, so the landing can tell *turned
+    off* and *already used* from a link that never existed.
+
+  **Walked** on a DB copy at desk and 375 px: make a link, copy, open it signed
+  out, join signed in, used-up and member pages, handover (the copy checked in
+  the DB across every item column, the other event on the catalog unmoved),
+  leave, a locked link on the phone with a bad email refused, the wrong-account
+  page, and accept-and-join for an account that had not accepted. **Not
+  walked:** Google's real round trip, including the join on return (covered by
+  callback tests).
+
+  **Left as found:** the Overview's Inventory row after a handover shows the
+  catalog's name only; the mockup's "Maja's gear, Jonas's copy" needs a record
+  that a catalog is a copy, which nothing keeps.
+
+  **Added on user feedback 2026-12-22:** only the owner can delete an event,
+  from **Delete this event…** at the foot of *Event details* (mockup approved
+  2026-12-22, https://claude.ai/artifact/KfUws2wtJNFX9Ve5TJMSNz). Duplicating an inventory copies its
+  rate card, charged days and VAT, which it left out before. An unused inventory
+  with items in it can be deleted: `DeleteInventory` removed only the inventory
+  row, so every catalog that was not empty failed on a foreign key (D12).
 - **Slice 63 — Operations, and opening sign-up.** No UI beyond the switch from
   Slice 60.
   - Backups copied off the VPS (`deploy/backup.sh.example` keeps them on the same
@@ -2697,7 +2750,7 @@ also takes a row in **What remains** at the top of this file, and loses that row
 when it is fixed. The section stays either way: the index is the worklist, the
 sections are the record.
 
-### D12 — A catalog with anything in it cannot be deleted
+### D12 — A catalog with anything in it cannot be deleted ✅ fixed 2026-12-22
 
 **Found:** 2026-12-21, by the review of Slice 60, and confirmed with a throwaway
 test: `DeleteInventory` on an inventory with one category and one item, bound to no
@@ -2731,6 +2784,13 @@ event-side columns reference `inventory_items(id)` with no `ON DELETE` action
 has to choose between refusing with a count, as `CountItemReferences` does for a
 single item, and clearing those references. If none can, deleting items and then
 categories before the inventory is the whole fix, as it was for `DeleteAccount`.
+
+**Fixed** in Slice 62, after the user met it deleting a duplicate. The decision: none
+can. An event's `inventory_id` is set when the event is made and changed only by the
+ownership handover, which moves every item reference in the same transaction, and
+item writes are checked against the event's catalog. So `DeleteInventory` deletes
+items, then categories, then the inventory in one transaction; a bound catalog is
+still refused with 409. `TestDeleteInventoryWithContents` fails on the old code.
 
 ### D11 — Loading the audio patch can fail with SQLITE_BUSY
 

@@ -161,8 +161,25 @@ func DeleteInventory(database *sql.DB, id int64) error {
 	if count > 0 {
 		return InventoryInUseError{Count: count}
 	}
-	if _, err := database.Exec(`DELETE FROM inventories WHERE id = ?`, id); err != nil {
-		return fmt.Errorf("delete inventory: %w", err)
+
+	tx, err := database.Begin()
+	if err != nil {
+		return fmt.Errorf("begin delete inventory: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	// Items and categories reference their inventory with no ON DELETE action,
+	// so they go first; fixture modes and rent factors cascade.
+	for _, step := range []struct{ what, query string }{
+		{"delete inventory items", `DELETE FROM inventory_items WHERE inventory_id = ?`},
+		{"delete inventory categories", `DELETE FROM inventory_categories WHERE inventory_id = ?`},
+		{"delete inventory", `DELETE FROM inventories WHERE id = ?`},
+	} {
+		if _, err := tx.Exec(step.query, id); err != nil {
+			return fmt.Errorf("%s: %w", step.what, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit delete inventory: %w", err)
 	}
 	return nil
 }
@@ -219,8 +236,9 @@ func ClaimInventoriesForOwnedEvents(database *sql.DB, userID int64) (int64, erro
 
 // DuplicateInventory deep-copies sourceInventoryID's categories, items,
 // and each item's fixture_modes into a brand-new inventory owned by
-// ownerUserID — including the source's stored template file, so the copy
-// can export correctly without an immediate re-upload (research.md R7).
+// ownerUserID — including the source's pricing terms and rate card, and its
+// stored template file, so the copy can export correctly without an immediate
+// re-upload (research.md R7).
 // The original and the copy are fully independent from this point on: no
 // stored link between them, editing either never affects the other.
 func DuplicateInventory(database *sql.DB, sourceInventoryID, ownerUserID int64) (domain.Inventory, error) {
@@ -228,33 +246,58 @@ func DuplicateInventory(database *sql.DB, sourceInventoryID, ownerUserID int64) 
 	if err != nil {
 		return domain.Inventory{}, fmt.Errorf("get source inventory: %w", err)
 	}
-	sourceXLSX, err := GetInventorySourceXLSX(database, sourceInventoryID)
-	if err != nil {
-		return domain.Inventory{}, fmt.Errorf("get source inventory template: %w", err)
-	}
-
 	tx, err := database.Begin()
 	if err != nil {
 		return domain.Inventory{}, fmt.Errorf("begin duplicate inventory: %w", err)
 	}
 	defer tx.Rollback()
 
+	newInventoryID, _, err := copyInventory(tx, source, ownerUserID, source.Name+" (copy)")
+	if err != nil {
+		return domain.Inventory{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return domain.Inventory{}, fmt.Errorf("commit duplicate inventory: %w", err)
+	}
+	return GetInventory(database, newInventoryID)
+}
+
+// copyInventory copies source's categories, items, fixture modes, pricing
+// terms and rate card, and its stored template file, into a new inventory named
+// name and owned by ownerUserID, inside tx. It returns the new id and each
+// source item id's copy.
+func copyInventory(tx *sql.Tx, source domain.Inventory, ownerUserID int64, name string) (int64, map[int64]int64, error) {
+	sourceInventoryID := source.ID
+	var sourceXLSX []byte
+	if err := tx.QueryRow(`SELECT source_xlsx FROM inventories WHERE id = ?`, sourceInventoryID).Scan(&sourceXLSX); err != nil {
+		return 0, nil, fmt.Errorf("get source inventory template: %w", err)
+	}
+
 	// source_format comes along so the copy offers exactly the same exports
 	// as the original (FR-021) — a duplicated LL catalog stays exportable to
 	// LL, a duplicated generic one stays not.
 	result, err := tx.Exec(`INSERT INTO inventories (owner_user_id, name, source_xlsx, source_filename, source_format) VALUES (?, ?, ?, ?, ?)`,
-		ownerUserID, source.Name+" (copy)", sourceXLSX, nullString(source.SourceFilename), nullString(source.SourceFormat))
+		ownerUserID, name, sourceXLSX, nullString(source.SourceFilename), nullString(source.SourceFormat))
 	if err != nil {
-		return domain.Inventory{}, fmt.Errorf("create duplicate inventory: %w", err)
+		return 0, nil, fmt.Errorf("create duplicate inventory: %w", err)
 	}
 	newInventoryID, err := result.LastInsertId()
 	if err != nil {
-		return domain.Inventory{}, fmt.Errorf("duplicate inventory last insert id: %w", err)
+		return 0, nil, fmt.Errorf("duplicate inventory last insert id: %w", err)
+	}
+
+	// Item prices alone do not price an order: the charged days, the VAT and the
+	// rate card decide the total, so a copy without them prices differently.
+	if _, err := tx.Exec(`UPDATE inventories SET (charged_days, vat_percent) = (SELECT charged_days, vat_percent FROM inventories WHERE id = ?) WHERE id = ?`, sourceInventoryID, newInventoryID); err != nil {
+		return 0, nil, fmt.Errorf("copy pricing terms: %w", err)
+	}
+	if _, err := tx.Exec(`INSERT INTO inventory_rent_factors (inventory_id, days, factor) SELECT ?, days, factor FROM inventory_rent_factors WHERE inventory_id = ?`, newInventoryID, sourceInventoryID); err != nil {
+		return 0, nil, fmt.Errorf("copy rent factors: %w", err)
 	}
 
 	categoryRows, err := tx.Query(`SELECT id, name, category_type, picker_role FROM inventory_categories WHERE inventory_id = ?`, sourceInventoryID)
 	if err != nil {
-		return domain.Inventory{}, fmt.Errorf("load source categories: %w", err)
+		return 0, nil, fmt.Errorf("load source categories: %w", err)
 	}
 	type sourceCategory struct {
 		id                 int64
@@ -266,13 +309,13 @@ func DuplicateInventory(database *sql.DB, sourceInventoryID, ownerUserID int64) 
 		var c sourceCategory
 		if err := categoryRows.Scan(&c.id, &c.name, &c.categoryType, &c.pickerRole); err != nil {
 			categoryRows.Close()
-			return domain.Inventory{}, fmt.Errorf("scan source category: %w", err)
+			return 0, nil, fmt.Errorf("scan source category: %w", err)
 		}
 		categories = append(categories, c)
 	}
 	categoryRows.Close()
 	if err := categoryRows.Err(); err != nil {
-		return domain.Inventory{}, fmt.Errorf("iterate source categories: %w", err)
+		return 0, nil, fmt.Errorf("iterate source categories: %w", err)
 	}
 
 	categoryIDMap := make(map[int64]int64, len(categories))
@@ -280,18 +323,18 @@ func DuplicateInventory(database *sql.DB, sourceInventoryID, ownerUserID int64) 
 		result, err := tx.Exec(`INSERT INTO inventory_categories (inventory_id, name, category_type, picker_role) VALUES (?, ?, ?, ?)`,
 			newInventoryID, c.name, c.categoryType, c.pickerRole)
 		if err != nil {
-			return domain.Inventory{}, fmt.Errorf("create duplicate category: %w", err)
+			return 0, nil, fmt.Errorf("create duplicate category: %w", err)
 		}
 		newCategoryID, err := result.LastInsertId()
 		if err != nil {
-			return domain.Inventory{}, fmt.Errorf("duplicate category last insert id: %w", err)
+			return 0, nil, fmt.Errorf("duplicate category last insert id: %w", err)
 		}
 		categoryIDMap[c.id] = newCategoryID
 	}
 
 	itemRows, err := tx.Query(`SELECT id, category_id, name, COALESCE(description, ''), quantity_available, price_ex_vat, COALESCE(xlsx_row, 0), discontinued, is_manual FROM inventory_items WHERE inventory_id = ?`, sourceInventoryID)
 	if err != nil {
-		return domain.Inventory{}, fmt.Errorf("load source items: %w", err)
+		return 0, nil, fmt.Errorf("load source items: %w", err)
 	}
 	type sourceItem struct {
 		id, categoryID    int64
@@ -307,15 +350,16 @@ func DuplicateInventory(database *sql.DB, sourceInventoryID, ownerUserID int64) 
 		var it sourceItem
 		if err := itemRows.Scan(&it.id, &it.categoryID, &it.name, &it.description, &it.quantityAvailable, &it.priceExVAT, &it.xlsxRow, &it.discontinued, &it.isManual); err != nil {
 			itemRows.Close()
-			return domain.Inventory{}, fmt.Errorf("scan source item: %w", err)
+			return 0, nil, fmt.Errorf("scan source item: %w", err)
 		}
 		items = append(items, it)
 	}
 	itemRows.Close()
 	if err := itemRows.Err(); err != nil {
-		return domain.Inventory{}, fmt.Errorf("iterate source items: %w", err)
+		return 0, nil, fmt.Errorf("iterate source items: %w", err)
 	}
 
+	itemIDMap := make(map[int64]int64, len(items))
 	for _, it := range items {
 		newCategoryID := categoryIDMap[it.categoryID]
 		// is_manual comes along too, so hand-entered items in the copy stay
@@ -323,16 +367,17 @@ func DuplicateInventory(database *sql.DB, sourceInventoryID, ownerUserID int64) 
 		result, err := tx.Exec(`INSERT INTO inventory_items (inventory_id, category_id, name, description, quantity_available, price_ex_vat, xlsx_row, discontinued, is_manual) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			newInventoryID, newCategoryID, it.name, nullString(it.description), it.quantityAvailable, it.priceExVAT, it.xlsxRow, it.discontinued, it.isManual)
 		if err != nil {
-			return domain.Inventory{}, fmt.Errorf("create duplicate item: %w", err)
+			return 0, nil, fmt.Errorf("create duplicate item: %w", err)
 		}
 		newItemID, err := result.LastInsertId()
 		if err != nil {
-			return domain.Inventory{}, fmt.Errorf("duplicate item last insert id: %w", err)
+			return 0, nil, fmt.Errorf("duplicate item last insert id: %w", err)
 		}
+		itemIDMap[it.id] = newItemID
 
 		modeRows, err := tx.Query(`SELECT name, channel_count FROM fixture_modes WHERE inventory_item_id = ?`, it.id)
 		if err != nil {
-			return domain.Inventory{}, fmt.Errorf("load source fixture modes: %w", err)
+			return 0, nil, fmt.Errorf("load source fixture modes: %w", err)
 		}
 		type sourceMode struct {
 			name         string
@@ -343,25 +388,22 @@ func DuplicateInventory(database *sql.DB, sourceInventoryID, ownerUserID int64) 
 			var m sourceMode
 			if err := modeRows.Scan(&m.name, &m.channelCount); err != nil {
 				modeRows.Close()
-				return domain.Inventory{}, fmt.Errorf("scan source fixture mode: %w", err)
+				return 0, nil, fmt.Errorf("scan source fixture mode: %w", err)
 			}
 			modes = append(modes, m)
 		}
 		modeRows.Close()
 		if err := modeRows.Err(); err != nil {
-			return domain.Inventory{}, fmt.Errorf("iterate source fixture modes: %w", err)
+			return 0, nil, fmt.Errorf("iterate source fixture modes: %w", err)
 		}
 		for _, m := range modes {
 			if _, err := tx.Exec(`INSERT INTO fixture_modes (inventory_item_id, name, channel_count) VALUES (?, ?, ?)`, newItemID, m.name, m.channelCount); err != nil {
-				return domain.Inventory{}, fmt.Errorf("create duplicate fixture mode: %w", err)
+				return 0, nil, fmt.Errorf("create duplicate fixture mode: %w", err)
 			}
 		}
 	}
 
-	if err := tx.Commit(); err != nil {
-		return domain.Inventory{}, fmt.Errorf("commit duplicate inventory: %w", err)
-	}
-	return GetInventory(database, newInventoryID)
+	return newInventoryID, itemIDMap, nil
 }
 
 // ItemBelongsToInventory reports whether itemID exists and belongs to

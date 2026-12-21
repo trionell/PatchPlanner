@@ -45,15 +45,23 @@ func TestEventMembersInviteListUpdateRemove(t *testing.T) {
 	}
 	inviteeClient := clientForSession(t, server.URL, inviteeToken)
 
-	// Inviting an unknown user fails, and inviting the owner is rejected —
-	// neither should leave any trace.
-	status, _ := doJSON(t, http.MethodPost, fmt.Sprintf("%s/events/%d/members", server.URL, eventID), map[string]any{"userId": 999999, "role": "contributor"})
-	if status != http.StatusBadRequest {
-		t.Errorf("invite unknown user: status %d, want 400", status)
-	}
 	owner, err := db.UpsertUserByGoogleSub(database, "test-google-sub", "test@example.com", "Test User", "")
 	if err != nil {
 		t.Fatalf("look up seeded owner: %v", err)
+	}
+	// A stranger cannot be added directly (Slice 62); someone met on another
+	// event can.
+	status, _ := doJSON(t, http.MethodPost, fmt.Sprintf("%s/events/%d/members", server.URL, eventID), map[string]any{"userId": invitee.ID, "role": "contributor"})
+	if status != http.StatusBadRequest {
+		t.Errorf("add a stranger: status %d, want 400", status)
+	}
+	shareAnotherEvent(t, database, owner.ID, invitee.ID)
+
+	// Inviting an unknown user fails, and inviting the owner is rejected —
+	// neither should leave any trace.
+	status, _ = doJSON(t, http.MethodPost, fmt.Sprintf("%s/events/%d/members", server.URL, eventID), map[string]any{"userId": 999999, "role": "contributor"})
+	if status != http.StatusBadRequest {
+		t.Errorf("invite unknown user: status %d, want 400", status)
 	}
 	status, _ = doJSON(t, http.MethodPost, fmt.Sprintf("%s/events/%d/members", server.URL, eventID), map[string]any{"userId": owner.ID, "role": "contributor"})
 	if status != http.StatusBadRequest {
@@ -179,6 +187,7 @@ func TestEventMembersContributorCanInviteAndManage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("seed new person: %v", err)
 	}
+	shareAnotherEvent(t, database, contributor.ID, newPerson.ID)
 
 	// A contributor, not just the owner, can invite (FR-005).
 	inviteResp, err := contributorClient.Post(
@@ -220,5 +229,30 @@ func TestEventMembersContributorCanInviteAndManage(t *testing.T) {
 	defer func() { _ = deleteResp.Body.Close() }()
 	if deleteResp.StatusCode != http.StatusNoContent {
 		t.Errorf("contributor delete member status = %d, want 204", deleteResp.StatusCode)
+	}
+}
+
+// Deleting the event is the owner's alone: anyone else on it is refused and
+// it stays.
+func TestOnlyTheOwnerDeletesAnEvent(t *testing.T) {
+	server, database := newTestServer(t)
+	eventID := seedEvent(t, server.URL)
+	eventURL := fmt.Sprintf("%s/events/%d", server.URL, eventID)
+	owner := testOwner(t, database)
+
+	for _, role := range []string{"contributor", "viewer"} {
+		member, client := seedPerson(t, database, server.URL, role, role+"@example.com", role)
+		if err := db.UpsertEventMembership(database, eventID, member.ID, role, owner.ID); err != nil {
+			t.Fatal(err)
+		}
+		if status, raw := call(t, client, http.MethodDelete, eventURL, nil); status != http.StatusForbidden {
+			t.Errorf("%s delete: status %d body %s, want 403", role, status, raw)
+		}
+	}
+	if status, _ := doJSON(t, http.MethodGet, eventURL, nil); status != http.StatusOK {
+		t.Fatalf("event after refused deletes: status %d, want 200", status)
+	}
+	if status, raw := doJSON(t, http.MethodDelete, eventURL, nil); status != http.StatusNoContent {
+		t.Errorf("owner delete: status %d body %s, want 204", status, raw)
 	}
 }

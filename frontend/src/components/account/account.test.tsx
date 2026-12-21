@@ -159,6 +159,21 @@ describe('the accept step', () => {
     expect(markup).not.toContain('type="checkbox"')
   })
 
+  it('names the event a link is about to join, and accepts and joins in one press', () => {
+    setWidth(false)
+    const markup = render(
+      <AcceptCard
+        user={jonas}
+        terms={doc('Terms of Service', 1)}
+        privacy={doc('Privacy Policy', 1)}
+        join={{ eventName: 'Midsommar at Folkets park', role: 'viewer', onAccepted: async () => {} }}
+      />,
+    )
+    expect(markup).toContain('Then you join <b class="font-medium text-zinc-100">Midsommar at Folkets park</b> as a viewer.')
+    expect(markup).toContain('Accept and join')
+    expect(markup).not.toContain('Accept and continue')
+  })
+
   it('after a change, marks the changed document, shows its note and leaves the way out open', () => {
     setWidth(false)
     const user = { ...jonas, acceptance: shared.acceptance }

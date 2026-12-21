@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useIsMobile } from '../../hooks/useIsMobile'
+import { cn } from '../../lib/utils'
 import type { Event } from '../../types'
 import { Button } from '../ui/Button'
 import { Drawer } from '../ui/Drawer'
@@ -48,15 +50,17 @@ interface EventDetailsDrawerProps {
   event?: Event
   saving?: boolean
   onSave: (draft: EventDraft) => void
+  /** Asks to delete the event. Passed only for its owner (P7). */
+  onDelete?: () => void
 }
 
-export function EventDetailsDrawer({ open, onClose, event, saving, onSave }: EventDetailsDrawerProps) {
+export function EventDetailsDrawer({ open, onClose, event, saving, onSave, onDelete }: EventDetailsDrawerProps) {
   // Unmounted while closed, so the draft is created on open and destroyed on
   // close. That is what makes Cancel really discard — reopening shows what is
   // stored, not what was abandoned last time — without an effect resetting state
   // somebody has to remember to write.
   if (!open || !event) return null
-  return <EventDetailsForm event={event} saving={saving} onSave={onSave} onClose={onClose} />
+  return <EventDetailsForm event={event} saving={saving} onSave={onSave} onClose={onClose} onDelete={onDelete} />
 }
 
 function EventDetailsForm({
@@ -64,12 +68,15 @@ function EventDetailsForm({
   saving,
   onSave,
   onClose,
+  onDelete,
 }: {
   event: Event
   saving?: boolean
   onSave: (draft: EventDraft) => void
   onClose: () => void
+  onDelete?: () => void
 }) {
+  const isMobile = useIsMobile()
   const [draft, setDraft] = useState<EventDraft>({
     name: event.name,
     venue: event.venue ?? '',
@@ -122,6 +129,21 @@ function EventDetailsForm({
           </Button>
         </div>
       </div>
+
+      {/* The foot, on its own line: where "Leave this event…" sits in the access
+          drawer, and where a sheet keeps a delete (patterns.md §7d). */}
+      {onDelete && (
+        <div className="border-t border-zinc-800 pt-3">
+          <Button
+            className={cn('text-red-400 hover:bg-red-500/10 hover:text-red-300', isMobile ? 'h-11 w-full' : 'h-8 px-3 text-xs')}
+            onClick={onDelete}
+            size="sm"
+            variant="ghost"
+          >
+            Delete this event…
+          </Button>
+        </div>
+      )}
     </Drawer>
   )
 }

@@ -59,7 +59,8 @@ export async function request<T>(path: string, init?: RequestInit) {
   // A 401 from any endpoint other than /auth/me means the session expired
   // mid-use; /auth/me's own 401 is the expected "not signed in" signal
   // useCurrentUser checks for, so it must not trigger this redirect.
-  if (response.status === 401 && !path.startsWith('/auth/')) {
+  // A link's landing answers its own 401: a trip to /login would lose the link.
+  if (response.status === 401 && !path.startsWith('/auth/') && !path.startsWith('/invites/')) {
     window.location.href = '/login'
   }
   // A version of the terms took effect while the app was open. Reloading keeps

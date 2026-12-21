@@ -527,3 +527,101 @@ func TestListEventsForInventory(t *testing.T) {
 		t.Errorf("unbound catalog returned %+v, want an empty slice", unbound)
 	}
 }
+
+// A catalog with things in it deletes whole when no event uses it. Items and
+// categories have no ON DELETE action, so deleting only the inventory row
+// failed for every catalog that was not empty.
+func TestDeleteInventoryWithContents(t *testing.T) {
+	database := openTestDB(t)
+	owner, _ := UpsertUserByGoogleSub(database, "owner-sub", "owner@example.com", "Owner", "")
+	source, err := CreateInventory(database, owner.ID, "Original")
+	if err != nil {
+		t.Fatal(err)
+	}
+	categories, items := importFixture()
+	if err := UpsertInventory(database, source.ID, categories, items); err != nil {
+		t.Fatal(err)
+	}
+	mic := allItemsByName(t, database, source.ID)["Shure SM58"][0]
+	if _, err := CreateFixtureMode(database, mic.ID, domain.FixtureModeRequest{Name: "Loud", ChannelCount: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CreateRentFactor(database, source.ID, 3, 2.5); err != nil {
+		t.Fatal(err)
+	}
+	duplicate, err := DuplicateInventory(database, source.ID, owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	counts := func() (out [5]int) {
+		for i, query := range []string{
+			`SELECT COUNT(*) FROM inventories`,
+			`SELECT COUNT(*) FROM inventory_items`,
+			`SELECT COUNT(*) FROM inventory_categories`,
+			`SELECT COUNT(*) FROM fixture_modes`,
+			`SELECT COUNT(*) FROM inventory_rent_factors`,
+		} {
+			if err := database.QueryRow(query).Scan(&out[i]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return out
+	}
+	both := counts()
+	if err := DeleteInventory(database, duplicate.ID); err != nil {
+		t.Fatalf("delete duplicate: %v", err)
+	}
+	one := counts()
+	for i := range both {
+		if both[i]-one[i] == 0 {
+			t.Errorf("count %d did not drop: %v then %v", i, both, one)
+		}
+	}
+	if got := len(allItemsByName(t, database, source.ID)); got == 0 {
+		t.Error("deleting the duplicate emptied the original")
+	}
+	if factors, _ := ListRentFactors(database, source.ID); len(factors) != 1 {
+		t.Errorf("original rent factors = %+v, want its one", factors)
+	}
+}
+
+// A duplicate prices an order as the original does: the charged days, VAT and
+// rate card come along with the item prices.
+func TestDuplicateInventoryCopiesPricing(t *testing.T) {
+	database := openTestDB(t)
+	owner, _ := UpsertUserByGoogleSub(database, "owner-sub", "owner@example.com", "Owner", "")
+	source, err := CreateInventory(database, owner.ID, "Original")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := GetInventoryPricing(database, source.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chargedDays := domain.ChargedDaysShow
+	if err := SetInventoryPricing(database, source.ID, chargedDays, before.VATPercent+7); err != nil {
+		t.Fatal(err)
+	}
+	if err := ReplaceRentFactors(database, source.ID, []domain.RentFactor{{Days: 1, Factor: 1}, {Days: 4, Factor: 2.2}}); err != nil {
+		t.Fatal(err)
+	}
+	duplicate, err := DuplicateInventory(database, source.ID, owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := GetInventoryPricing(database, duplicate.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ChargedDays != chargedDays || got.VATPercent != before.VATPercent+7 {
+		t.Errorf("duplicate pricing = %+v, want %s and %v", got, chargedDays, before.VATPercent+7)
+	}
+	factors, err := ListRentFactors(database, duplicate.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(factors) != 2 || factors[1].Days != 4 || factors[1].Factor != 2.2 {
+		t.Errorf("duplicate rent factors = %+v, want the original's two", factors)
+	}
+}

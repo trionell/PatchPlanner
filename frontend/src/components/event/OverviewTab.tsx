@@ -24,6 +24,7 @@ import { MicroLabel } from '../ui/Label'
 import { MobileOverviewPanel } from '../mobile/MobileOverviewPanel'
 import { EventInventoryBrowser } from './EventInventoryBrowser'
 import { EventMembersDrawer } from './EventMembersDrawer'
+import { DeleteEventDialog } from './DeleteEventDialog'
 import { type EventDraft, EventDetailsDrawer } from './EventDetailsDrawer'
 import { DmxMeter, NumbersBand, ReadinessRow, RigRibbon } from './OverviewBands'
 
@@ -53,6 +54,7 @@ export function OverviewTab({ eventId, readOnly = false }: { eventId: number; re
   const [editing, setEditing] = useState(false)
   const [browsing, setBrowsing] = useState(false)
   const [access, setAccess] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const { user } = useCurrentUser()
 
   const eventQuery = useQuery({ queryKey: ['event', eventId], queryFn: () => getEvent(eventId) })
@@ -143,10 +145,29 @@ export function OverviewTab({ eventId, readOnly = false }: { eventId: number; re
   */
   const membersList = membersQuery.data ?? []
   const accessDrawer = (
-    <EventMembersDrawer eventId={eventId} onClose={() => setAccess(false)} open={access} readOnly={readOnly} />
+    <EventMembersDrawer
+      eventId={eventId}
+      eventName={event?.name}
+      inventoryName={inventoryQuery.data?.name}
+      onClose={() => setAccess(false)}
+      open={access}
+      readOnly={readOnly}
+    />
   )
   const accessTitle = accessCountLine(membersList)
   const accessSubtitle = accessRoleLine(membersList, user?.id ?? -1)
+
+  const askDelete = event?.yourRole === 'owner' ? () => setDeleting(true) : undefined
+  const deleteDialog = event && (
+    <DeleteEventDialog
+      catalogName={ownsInventory ? inventoryQuery.data?.name : undefined}
+      eventId={eventId}
+      eventName={event.name}
+      onCancel={() => setDeleting(false)}
+      open={deleting}
+      otherPeople={membersQuery.data ? membersQuery.data.length - 1 : undefined}
+    />
+  )
 
   /*
     The phone (Wave 6c, audit.md M9). Below the queries and the `eventSummary` memo, so
@@ -195,6 +216,7 @@ export function OverviewTab({ eventId, readOnly = false }: { eventId: number; re
         <EventDetailsDrawer
           event={event}
           onClose={() => setEditing(false)}
+          onDelete={askDelete}
           onSave={(draft) => saveEvent.mutate(draft)}
           open={editing}
           saving={saveEvent.isPending}
@@ -202,6 +224,7 @@ export function OverviewTab({ eventId, readOnly = false }: { eventId: number; re
 
         {catalog}
         {accessDrawer}
+        {deleteDialog}
       </>
     )
   }
@@ -319,10 +342,12 @@ export function OverviewTab({ eventId, readOnly = false }: { eventId: number; re
         event={event}
         saving={saveEvent.isPending}
         onSave={(draft) => saveEvent.mutate(draft)}
+        onDelete={askDelete}
       />
 
       {catalog}
       {accessDrawer}
+      {deleteDialog}
     </>
   )
 }

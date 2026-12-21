@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<!-- PatchPlanner: mockup for Slice 62, the OpenSpec change event-invites. Revision 2, for approval
+     before the proposal and the specs are written.
+
+     What prompted it: ROADMAP "Slice 62, Invites by link". An invite carries an event, a role and an
+     expiry, and can be locked to one email. It makes a link that the inviter copies. Opening the link
+     signs you in and joins you to the event. Owner and contributors list live links and revoke them.
+     A member can leave an event, and the owner can hand it to another member. GET /users stops
+     listing every account to every signed-in user.
+
+     Already decided by the user (do not reopen): the inviter chooses per link whether it works once
+     or until it expires. Expiry is 1, 7 or 30 days, 7 by default. Direct add stays for people you
+     already share an event with, and adds them at once. Everyone else gets a link. No mail is ever
+     sent. Google is the only sign-in. Sign-up is open to anyone, with no waitlist. An admin has no
+     way to give itself access to an event. Everything else here is a proposal.
+
+     Checked against the running code, not assumed: EventMembersDrawer.tsx (the drawer this extends),
+     RootGate.tsx and AcceptStep.tsx (the terms step), Login.tsx (the refusal box and the chooser),
+     auth.go (the callback always lands on "/", so an invite needs its own way back), users.go,
+     event_members.go and middleware/event_access.go. That last file shows that a contributor can
+     already do everything an owner can, including delete the event. The database was not opened.
+
+     Live: the desk drawer in §01 and the phone sheet in §06. They share one sample. You can switch
+     who you are (owner, contributor, viewer), make and copy a link, revoke one, add a co-member,
+     change a role, hand the event on and leave it. Every other specimen is drawn by the same code
+     from a fixed copy of the sample, held still.
+
+     Revision 2 (from the user's review): a handover now copies the event's catalog for the new
+     owner, and the event moves onto the copy. The transfer dialog, its specimens, §10, §13 and §14
+     change. The five other open questions are settled as drawn. Changed text is in the rev 2 colour.
+
+     Revisions: each revision has its own text colour, shown in the legend under the title. Text a
+     later revision changes takes that revision's colour. Every specimen carries a tag with the
+     revision that last changed it. Revision 1 is the baseline, so its text is in normal ink and
+     only its tags carry its colour.
+
+     CSS: everything above "ADDITIONS FOR CHANGE event-invites" is carried verbatim from
+     admin-console's mockup, which carried matrix-view's and its predecessors', back to
+     design/design-language.html. The additions open with their own small token block and reuse the
+     inherited dialog, login, phone frame, sheet, trough and GearForm classes.
+
+     Form: a full document, as the previous mockups were, because the publisher refuses content that
+     does not begin with a doctype. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Invites by link mockup</title>
+<meta name="claude:search" content="Interactive design mockup for sharing an event in PatchPlanner by link: a sharing drawer with members, a co-member picker, a form that makes an invite link with role, expiry and use, a list of live links to revoke, plus leaving an event and handing it to another member. Drawn for desktop and for a 375 px phone, with the invite landing page in each of its states.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f5,#0c0c0e);--ink:light-dark(#18181b,#f4f4f5);--soft:light-dark(#52525b,#a1a1aa);--rule:light-dark(#d4d4d8,#27272a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1080px;margin:auto;padding:36px 20px 80px}
+h1{font-size:34px;line-height:1.1;margin:0 0 10px}h2{font-size:21px;margin:44px 0 6px}p{max-width:68ch;margin:0 0 14px;color:var(--soft)}
+li{max-width:68ch;margin-bottom:8px;color:var(--soft)}li b,p b{color:var(--ink)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px}
+/* app */
+.app{color-scheme:dark;background:#18181b;border:1px solid #27272a;border-radius:8px;color:#e4e4e7;font-size:14px;display:flex;overflow:hidden}
+.scroll{flex:1;overflow:auto}.plane{position:relative;width:620px;height:380px}
+.mono,.lab{font-family:ui-monospace,Menlo,Consolas,monospace}
+.lab{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#a1a1aa;font-weight:500}
+.node{position:absolute;width:200px;background:#1f2028;border:1px solid #3f3f46;border-radius:7px;box-shadow:0 2px 8px #0006}
+.node.desk{border-color:#f59e0b8c}
+.nh{height:20px;display:flex;align-items:center;justify-content:space-between;padding:0 6px;border-bottom:1px solid #27272a;background:#09090b99;border-radius:6px 6px 0 0}
+.nf{height:24px;display:flex;align-items:center;padding:0 6px;border-top:1px solid #27272a;font-size:10px;color:#a1a1aa}
+.row{position:relative;display:flex;align-items:center;gap:5px;padding-right:6px;font-size:11px;border-bottom:1px solid #27272a99}
+.row:last-child{border:0}.row.on,.row.held{background:#f59e0b1a}
+.tape{width:3px;align-self:stretch}
+.grip{width:14px;align-self:stretch;display:grid;place-items:center;color:#52525b;cursor:grab;touch-action:none;margin-left:-1px}
+.row:hover .grip{color:#d4d4d8}.held .grip{color:#fcd34d!important;cursor:grabbing}
+.nm{flex:1;display:flex;gap:6px;align-items:center;background:none;border:0;color:#d4d4d8;font:inherit;padding:0;text-align:left;height:100%;cursor:pointer}
+.nm span:first-child{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.on .nm span:first-child{font-weight:600;color:#fafafa}
+.md{font-size:10px;color:#71717a;white-space:nowrap}
+.pv{width:8px;height:3px;border-radius:2px;background:#3f3f46}.pv.v{background:#ef4444;box-shadow:0 0 5px #ef4444a6}
+.ports span{display:flex;height:20px;align-items:center;justify-content:flex-end;gap:4px;font:9px ui-monospace,monospace;color:#52525b}
+.dot{width:8px;height:8px;border-radius:9px;border:1px solid #71717a;display:block}
+.line{position:absolute;left:0;right:0;height:2px;margin-top:-1px;background:#f59e0b;z-index:3;pointer-events:none}
+svg.c{position:absolute;inset:0;width:620px;height:380px;pointer-events:none}
+.insp{width:240px;flex:none;border-left:1px solid #27272a;padding:10px;display:flex;flex-direction:column;gap:10px}
+.fld{display:grid;grid-template-columns:44px 1fr;gap:8px;align-items:center}
+.box{height:28px;border:1px solid #3f3f46;border-radius:6px;background:#09090b;color:#f4f4f5;font-size:12px;padding:0 8px;display:flex;align-items:center;width:100%;font-family:inherit}
+.ord{display:flex;align-items:center;gap:8px;font-size:11px;color:#71717a}.ord input{width:56px;flex:none;font-family:ui-monospace,monospace}
+input:focus-visible,button:focus-visible{outline:2px solid #f59e0b;outline-offset:1px}
+.phone{flex-direction:column;max-width:340px;background:#1f2028;border-radius:16px 16px 0 0;padding:14px;gap:12px}
+.phone .box{height:40px;font-size:16px}.phone .fld{grid-template-columns:52px 1fr}.phone .ord{font-size:13px}.phone .ord input{width:76px}
+.still{padding:24px}.still .node{position:relative;box-shadow:none}
+@media(max-width:700px){.app.live{flex-direction:column}.insp{width:auto;border-left:0;border-top:1px solid #27272a}}
+/* ADDITIONS FOR SLICE 52 */
+h2 i{font:500 13px ui-monospace,Menlo,Consolas,monospace;color:var(--soft);margin-right:10px}
+.tbl{overflow-x:auto;margin:0 0 14px}table{border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:7px 18px 7px 0;border-bottom:1px solid var(--rule);white-space:nowrap}
+th{font-weight:500;color:var(--soft)}td:nth-child(n+3),th:nth-child(n+3){text-align:right;font-variant-numeric:tabular-nums}
+blockquote{margin:0 0 14px;padding:12px 16px;border:1px solid var(--rule);border-radius:5px;max-width:74ch}blockquote p{color:var(--ink);margin:0}blockquote p+p{margin-top:10px}
+.out{font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--soft);margin:10px 0 0;max-width:none}
+.pg{font:inherit;font-size:14px;padding:6px 12px;border:1px solid var(--soft);border-radius:6px;background:none;color:var(--ink);cursor:pointer;margin:12px 0 0}
+/* the panel at the app's own metrics: graph/tokens.ts */
+.bx{position:absolute;width:200px;background:#1f2028;border:1px solid #3f3f46;border-radius:7px;box-shadow:0 2px 8px #0006;line-height:1.5}
+.bx.desk{border-color:#f59e0b8c}.bx.sel{border-color:#f59e0b;box-shadow:0 0 0 2px #f59e0b4d}
+.bh{display:flex;align-items:center;gap:6px;width:100%;border:0;border-bottom:1px solid #27272a;background:none;padding:4px 6px;font-family:inherit;font-size:11px;font-weight:600;line-height:1.5;color:#f4f4f5;text-align:left}
+button.bh,button.bf{cursor:pointer}.bh b{margin-left:auto;border-radius:3px;background:#27272a;padding:0 4px;font:400 10px/1.5 ui-monospace,Menlo,monospace;color:#a1a1aa}
+.bb{padding:4px 0}.bb.dv{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}.dv>div{display:flex;flex-direction:column;gap:4px}
+.bf{display:block;width:100%;border:0;border-top:1px solid #27272a;background:none;padding:2px 6px 4px;font:10px/1.5 ui-monospace,Menlo,monospace;color:#71717a;text-align:left}button.bf:hover{color:#d4d4d8}
+.bare .bf{border-top:0}
+.pr{position:relative;display:flex;height:18px;align-items:center;gap:6px;padding:0 6px;font-size:11px;color:#d4d4d8}
+.pr.sp{justify-content:space-between}.pr.sp>span{display:flex;align-items:center;gap:6px}.pr.rt{flex-direction:row-reverse}
+.pd{flex:none;width:7px;height:7px;border-radius:9px;border:1px solid #71717a;background:#27272a;display:block}
+/* numbers are missing here: a line between two rows, adding no height */
+.cut::before{content:"";position:absolute;left:20px;right:20px;top:-.5px;height:1px;background:#71717a}.dv .cut::before{top:-2.5px;left:6px;right:6px}
+.pl{position:relative}.pl svg{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.rail{width:240px;flex:none;border-left:1px solid #27272a;padding:10px;display:flex;flex-direction:column;gap:10px;line-height:1.5}
+.rh{display:flex;align-items:center}.rh button{margin-left:auto;border:0;background:none;color:#71717a;padding:0;font-size:14px;line-height:1;cursor:pointer}
+.ti{font-size:14px;font-weight:600;color:#f4f4f5}.lab2{font:500 10px/1.5 ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:#71717a}
+.gh{display:flex;justify-content:space-between;align-items:baseline}.gh .md{font-size:10px}
+.sec{display:flex;flex-direction:column;gap:6px}.act{display:flex;gap:6px}
+.btn{height:28px;padding:0 10px;border:1px solid #3f3f46;border-radius:6px;background:#18181b;color:#f4f4f5;font:500 12px Inter,system-ui,sans-serif;cursor:pointer}.btn:hover{background:#27272a}.btn:disabled{opacity:.5;pointer-events:none}
+.gr{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;touch-action:manipulation;user-select:none}
+.cl{height:24px;padding:0;display:flex;align-items:center;justify-content:center;gap:2px;border-radius:6px;font:10px ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;cursor:pointer}
+.cl.s{border:1px solid #52525b;background:#18181b;color:#f4f4f5}.cl.h{border:1px dashed #52525b;background:none;color:#a1a1aa;text-decoration:line-through}
+.cl.p{border:1px solid transparent;background:#27272a;color:#d4d4d8;cursor:default}.cl .pd{width:5px;height:5px;border:0}
+.cl:hover:not(.p){border-color:#a1a1aa}
+.key{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:10px;color:#a1a1aa}.key span{display:flex;align-items:center;gap:4px}.key .cl{width:20px;height:16px;border-radius:4px;cursor:default;font-size:9px}
+.nt{display:flex;flex-direction:column;gap:4px;border:1px solid #27272a;border-radius:5px;background:#09090b99;padding:6px;font-size:11px;line-height:1.375;color:#a1a1aa}
+.leg{display:flex;align-items:center;gap:8px;font-size:10px}.leg svg{position:static}
+.sheet{width:375px;max-width:100%;background:#18181b;border:1px solid #3f3f46;border-radius:12px 12px 0 0;color:#e4e4e7;color-scheme:dark}
+.sheet .hd{display:flex;align-items:center;border-bottom:1px solid #27272a;padding:8px 16px}.sheet .hd button{margin-left:auto;width:44px;height:44px;border:0;background:none;color:#a1a1aa;font-size:18px}
+.sheet .bd{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.sheet .gr{grid-template-columns:repeat(6,1fr);gap:6px}.sheet .cl{height:44px;font-size:13px;gap:4px}.sheet .cl .pd{width:7px;height:7px}.sheet .btn{height:44px;flex:1;font-size:14px}.sheet .key{font-size:12px}.sheet .key .cl{width:26px;height:20px;font-size:10px}.sheet .gh .md{font-size:12px}
+.fig{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start;padding:24px}.fig .bx{position:relative;box-shadow:none}.fig figure{margin:0;width:200px}.fig figcaption{font-size:12px;line-height:1.45;color:#a1a1aa;margin-bottom:10px}
+@media(max-width:700px){.rail{width:100%;border-left:0;border-top:1px solid #27272a}.gr{max-width:340px}}
+/* ADDITIONS FOR CHANGE device-jacks */
+/* tokens: Tailwind's zinc and amber as the app uses them (design/tokens.md §1, §2, §5) */
+:root{--z950:#09090b;--z900:#18181b;--z850:#1f2028;--z800:#27272a;--z700:#3f3f46;--z600:#52525b;--z500:#71717a;--z400:#a1a1aa;--z300:#d4d4d8;--z200:#e4e4e7;--z100:#f4f4f5;--a500:#f59e0b;--a400:#fbbf24;--a300:#fcd34d;--r400:#f87171;--e400:#34d399;--row:#27272a99;--inset:#09090b99;--edit:#f59e0b0d;--stripe:#ffffff05;--ring:#f59e0b66;--scrim:#09090bcc;--paper:#ffffff;
+ --cR:#ef4444;--cO:#f97316;--cG:#22c55e;--cV:#a78bfa;--cB:#38bdf8;--cK:#f472b6}
+.mono{font-variant-numeric:tabular-nums}
+.app .pl{flex:none}
+/* a stereo jack: one connector, one dot, a second ring. Box-shadow, so the dot stays 7 px in the layout and on the cable's end */
+.hit{display:grid;place-items:center;width:15px;height:15px;margin:-4px;padding:0;border:0;background:none;cursor:pointer;flex:none}
+.hit:hover .pd{border-color:var(--z300)}
+.pd.ring{margin:0 2px;box-shadow:0 0 0 2px var(--z850),0 0 0 3px var(--c,var(--z500))}
+.pd.pn{background:var(--a500)!important;border-color:var(--a500)!important}
+.pd.ring.pn{box-shadow:0 0 0 2px var(--z850),0 0 0 3px var(--a500),0 0 0 5px var(--ring)}
+.lr{display:flex;flex-direction:column;justify-content:space-between;height:28px;font:10px/10px ui-monospace,Menlo,monospace;color:var(--z500);flex:none}
+.jn{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pr.rt .jn{text-align:right}
+.tg{flex:none;font:10px/1 ui-monospace,Menlo,monospace;color:var(--z400)}
+.pr.sp>span{display:flex;align-items:center;gap:6px}
+.pl svg path.in-rt{stroke:var(--z500);stroke-width:1;stroke-dasharray:3 3;opacity:.75}
+.pl svg.ov{z-index:2}.ytag text{font:10px ui-monospace,Menlo,monospace;fill:var(--z300)}
+.col{display:flex;flex-direction:column;gap:4px}
+.runh{display:flex;align-items:center;height:18px;border-top:1px solid var(--z800);padding:0 6px;justify-content:flex-end}
+.bb.rl{padding:0}
+.mo{position:relative;display:flex;align-items:center;gap:6px;padding:0 6px 0 0;border-bottom:1px solid var(--row);font-size:11px;color:var(--z300)}.mo:last-child{border-bottom:0}
+.mo .tape{width:3px;align-self:stretch;flex:none}.mo .nm2{flex:1;padding-left:3px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pair{display:flex;flex-direction:column;gap:13px;padding:0;border:0;background:none;cursor:pointer}
+.pair2{display:flex;flex-direction:column;gap:13px}
+.pl svg path{fill:none;stroke-width:2}
+.status{display:flex;flex-wrap:wrap;gap:4px 14px;border-top:1px solid var(--z800);background:var(--inset);padding:8px 12px;font-size:11px;color:var(--z400)}
+.status b{font-weight:500;color:var(--e400)}
+.app.col1{flex-direction:column}
+.out b{color:var(--ink);font-weight:500}
+kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--rule);border-radius:4px;padding:0 4px}
+/* the catalog sheet and its row editor (components.md §2, patterns.md §2) */
+.st{width:100%;font-size:12px;color:var(--z200)}
+.st th{background:var(--inset);font:500 10px ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--z500);padding:6px 8px;border-bottom:1px solid var(--z800);text-align:left}
+.st td{padding:4px 8px;border-bottom:1px solid var(--row);color:var(--z200);text-align:left;white-space:nowrap}
+.st .sr{cursor:pointer}.st .sr:hover td{background:var(--z800)}.st .zb td{background:var(--stripe)}
+.st .open td{background:var(--edit);border-bottom-color:transparent}.st .edr>td{padding:0 8px 8px;background:var(--edit);white-space:normal}
+.st .num{text-align:right;font-family:ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;color:var(--z400)}.st .mu{color:var(--z500)}.st .wr{white-space:normal}
+.re{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;border-left:2px solid var(--a500);border-radius:0 6px 6px 0;background:var(--edit);padding:10px 12px}
+.fs{display:flex;flex-direction:column;gap:4px}
+.in{height:32px;border:1px solid var(--z700);border-radius:6px;background:var(--z900);color:var(--z100);font:12px Inter,system-ui,sans-serif;padding:0 8px}
+.in.n{width:56px;font-family:ui-monospace,Menlo,monospace}.in.p{width:68px}.in.w{width:220px}.in.w2{width:160px}
+.acts{display:flex;gap:8px;margin-left:auto}
+.btn.pri{height:32px;background:var(--a500);border-color:var(--a500);color:var(--z950)}.btn.pri:hover{background:var(--a400)}
+.btn.gh{height:32px;border-color:transparent;background:none;color:var(--z300)}.btn.red{color:var(--r400)}
+.w100{width:100%}
+.sg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--z700);border-radius:6px;background:var(--z900)}
+.sg button{height:26px;padding:0 8px;border:0;border-radius:4px;background:none;color:var(--z400);font:12px Inter,system-ui,sans-serif;cursor:pointer}
+.sg button[aria-pressed=true]{background:var(--z700);color:var(--z100)}
+/* the connector profile */
+.pf{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--z800);padding-top:10px}
+.pfh{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.pfh .md{margin-left:auto}
+.pfb{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:12px 24px;align-items:start}
+.side{display:flex;flex-direction:column;gap:6px}.side+.side{border-top:1px solid var(--z800);padding-top:8px}
+.run{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:var(--z500)}
+.run .md{margin-left:auto;font-family:ui-monospace,Menlo,monospace}
+.x{width:28px;height:28px;border:0;border-radius:6px;background:none;color:var(--z500);cursor:pointer;font-size:12px}.x:hover{background:var(--z800);color:var(--r400)}
+.add{align-self:flex-start}
+.route{display:flex;flex-direction:column;gap:8px;min-width:0}
+.say{font-size:11px;line-height:1.45;color:var(--z400);max-width:60ch}.say b{color:var(--z200);font-weight:500}
+.mx{border-collapse:collapse;font:10px/1 ui-monospace,Menlo,monospace;color:var(--z500)}
+.mx th,.mx td{padding:0;border-bottom:0;background:none;text-transform:none;letter-spacing:0;text-align:center;white-space:nowrap;font-weight:400}
+.mx thead th{height:16px;padding:0 1px}
+.mx tbody th{text-align:left;padding-right:8px;font:11px Inter,system-ui,sans-serif;color:var(--z300)}
+.mx td{width:24px;height:24px;border-left:1px solid var(--row)}.mx .lk1{border-left:1px solid var(--z700)}
+.mx tbody tr:nth-child(even) td{background:var(--stripe)}
+.mx button{width:24px;height:24px;display:grid;place-items:center;padding:0;border:0;background:none;cursor:pointer}
+.mx button i{display:block;width:10px;height:10px;border:1px solid var(--z600)}
+.mx button:hover i{border-color:var(--z300)}.mx button.on i{background:var(--a400);border-color:var(--a400)}
+.mxk{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:10px;color:var(--z400)}.mxk span{display:flex;align-items:center;gap:5px}.mxk i{display:block;width:10px;height:10px;border:1px solid var(--z600)}.mxk i.on{background:var(--a400);border-color:var(--a400)}
+/* the Rig drawer and a GearCard (patterns.md §3) */
+.drw{position:relative;width:100%;max-width:760px;background:var(--z950);border:1px solid var(--z700);border-radius:8px;color:var(--z200)}
+.drw .dh{padding:16px 20px;border-bottom:1px solid var(--z800)}.drw .dh b{display:block;font-size:18px;font-weight:600;color:var(--z100)}.drw .dh span{font-size:12px;color:var(--z400)}
+.drw .db{padding:14px 20px;display:flex;flex-direction:column;gap:8px}.drw .df{padding:10px 20px;border-top:1px solid var(--z800);font-size:12px;color:var(--z500)}
+.dsh{display:flex;align-items:center;gap:8px}.dsh .md{color:var(--z600)}
+.gc{display:flex;flex-direction:column;gap:6px;border:1px solid var(--z800);background:var(--z900);border-radius:6px;padding:8px 10px}
+.gt{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.gt b{font-size:14px;font-weight:500;color:var(--z100)}.gt>span{font-size:12px;color:var(--z400)}.gt .sp{flex:1}
+.gsp{display:flex;flex-wrap:wrap;gap:2px 12px;font:10px ui-monospace,Menlo,monospace;color:var(--z500)}.gsp b{font-weight:400;color:var(--z300)}
+.chip{display:inline-flex;align-items:center;border-radius:999px;padding:1px 6px;font-size:10px;font-weight:500;background:var(--z800);color:var(--z300)}
+.gf{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;border-left:2px solid var(--a500);border-radius:0 6px 6px 0;background:var(--edit);padding:8px 10px}
+.cp{width:100%;display:flex;flex-direction:column;gap:4px;border:1px solid var(--z800);border-radius:5px;background:var(--inset);padding:6px 8px;font-size:11px;line-height:1.45;color:var(--z400)}
+.cp ul{margin:0;padding-left:16px}.cp li{margin:0;color:var(--z300);font-size:11px;max-width:none}.cp .act{margin-top:2px}
+.dlg{position:absolute;inset:0;display:grid;place-items:center;background:var(--scrim);border-radius:8px;padding:16px}
+.dlg>div{width:100%;max-width:380px;display:flex;flex-direction:column;gap:12px;background:var(--z900);border:1px solid var(--z700);border-radius:8px;padding:16px;font-size:14px;color:var(--z300)}
+.dlg b{color:var(--z100);font-size:16px;font-weight:600}.dlg .acts{justify-content:flex-end}
+/* chains (components.md, event/ChainCell) */
+.chn{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;font:11px/1.6 ui-monospace,Menlo,monospace;color:var(--z300)}
+.chn i{font-style:normal;color:var(--z600)}.chn u{text-decoration:none;border-bottom:1px dotted var(--z600)}.chn .bad{color:var(--r400)}.chn .t{color:var(--z500)}
+.chn em{font-style:normal;color:var(--z100)}
+.paper{background:var(--paper);border-radius:4px;padding:10px;display:inline-block}
+/* the phone (tokens.md §7, components.md §5) */
+.sheet .in{height:40px;font-size:14px;padding:0 12px}.sheet .in.n{width:76px}.sheet .in.p{width:96px}
+.sheet .sg{padding:0;gap:0;width:100%}.sheet .sg button{flex:1;height:42px;border-radius:5px;font-size:14px}
+.sheet .x{width:44px;height:44px;font-size:14px}
+.sheet .pf{border-top:0;padding-top:0;gap:14px}.sheet .side{gap:8px}
+.prun{display:flex;flex-direction:column;gap:8px;border:1px solid var(--z800);background:var(--z900);border-radius:6px;padding:10px 12px}
+.prun .ln{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--z500)}.prun .ln .in:not(.n):not(.p){flex:1}
+.prun .md{font-size:12px}
+.rrow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;border-bottom:1px solid var(--row);font-size:14px;color:var(--z200)}
+.rrow select{width:140px}
+.sheet .btn{height:40px;font-size:14px;flex:none}.sheet .add{width:100%}
+.sheet .bd.sc{max-height:640px;overflow-y:auto}
+.phc{width:375px;max-width:100%;border:1px solid var(--z700);border-radius:18px;overflow:hidden;background:var(--z950);color:var(--z200)}
+.phc .bar{display:flex;align-items:center;gap:8px;height:56px;padding:0 12px;border-bottom:1px solid var(--z800);font-size:14px;font-weight:600;color:var(--z100)}
+.phc .win{height:300px;overflow:auto;background:var(--z900)}
+.phc .sheet{width:100%;border-width:1px 0 0;border-radius:12px 12px 0 0}
+.nt2{display:flex;flex-direction:column;gap:4px;border:1px solid var(--z800);border-radius:5px;background:var(--inset);padding:8px;font-size:12px;line-height:1.45;color:var(--z400)}
+.nt2 .r{display:flex;justify-content:space-between;gap:10px}.nt2 .r span:last-child{color:var(--z200);text-align:right}
+.info{display:flex;gap:8px;font-size:12px;line-height:1.45;color:var(--z400)}.info i{flex:none;width:18px;height:18px;border:1px solid var(--z600);border-radius:9px;display:grid;place-items:center;font:600 11px Inter,system-ui,sans-serif;font-style:normal;color:var(--z400)}
+@media(max-width:700px){.drw .db,.drw .dh{padding-inline:12px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* revision 3: a device that follows instead of racking, the gap foot, the leg buttons */
+.bb.dv2{position:relative;padding:0}.dv2 .c{position:absolute;top:4px;bottom:4px;width:calc(50% - 4px)}.dv2 .l{left:0}.dv2 .r{right:0}
+.dv2 .pr,.dv2 .runh{position:absolute;left:0;right:0}
+.tg{margin:0 0 0 4px}.pr.rt .tg{margin:0 4px 0 0}
+.jn>span{display:inline}
+.bf.gap{color:var(--a300)}
+.status.warn{border-top-color:var(--a500)}.status b.w{color:var(--a300)}
+.pg.sm{margin:4px 6px 0 0;padding:3px 10px;font-size:13px}
+/* ADDITIONS FOR CHANGE matrix-view */
+:root{--a100:#fef3c7;--grid:#27272a99;--boxr:#3f3f46;--sel:#f59e0b26;--aim:#ffffff0d;--ask:#f59e0b0f;--askr:#f59e0b66;--hatch:#71717a38;--cT:#2dd4bf;--errb:#991b1b;--err:#450a0a80;--errt:#fca5a5;--c:20px}
+main{max-width:1176px}
+h1{max-width:none}
+.try{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.try .pg{margin:0}
+/* the panel (patterns.md §1) */
+.mp{display:flex;flex-direction:column;overflow:hidden;color-scheme:dark;background:var(--z950);border:1px solid var(--z700);border-radius:12px;color:var(--z200);font:12px/1.5 Inter,system-ui,sans-serif;margin:0 0 14px}
+.mbar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-bottom:1px solid var(--z800);padding:10px 12px}
+.mbar .t{font-size:14px;font-weight:600;color:var(--z100);margin-right:4px}.mbar .g{flex:1}
+.mbar .sg button{height:24px;font-weight:500}.mbar .sg button[aria-pressed=true]{background:var(--a500);color:var(--z950)}
+.mbar .in{flex:0 1 240px;min-width:140px}
+.ix{flex:none;display:flex;gap:16px;border-bottom:1px solid var(--z800);padding:0 12px}
+.ix button{height:33px;border:0;border-bottom:2px solid transparent;background:none;color:var(--z400);font:12px Inter,system-ui,sans-serif;padding:0;cursor:pointer}
+.ix button[aria-pressed=true]{border-color:var(--a500);color:var(--z100)}.ix span{font:11px ui-monospace,Menlo,monospace;color:var(--z500);margin-left:6px}
+/* the grid: 20 px lines, a 200 px row head, a 116 px column head */
+.ms{flex:1 1 auto;min-height:0;overflow:auto;position:relative;outline:0;overscroll-behavior:contain}
+.mp:has(.ms:focus-visible){border-color:var(--a500);box-shadow:0 0 0 1px var(--a500)}
+.mw{position:relative;min-width:0}
+.mt{position:sticky;top:0;z-index:4;display:flex;background:var(--z950);border-bottom:1px solid var(--z700)}
+.mc{position:sticky;left:0;z-index:5;flex:none;display:flex;flex-direction:column;justify-content:flex-end;padding:0 8px 5px;background:var(--z950);border-right:1px solid var(--z700);font-size:10px;line-height:1.5;color:var(--z500)}
+.mh{position:relative;flex:none;background:var(--z950)}
+.mg{position:absolute;top:0;height:20px;display:flex;align-items:center;gap:5px;padding:0 5px;border:0;border-left:1px solid var(--boxr);background:var(--z900);font:500 11px Inter,system-ui,sans-serif;color:var(--z300);white-space:nowrap;overflow:hidden}
+button.mg{cursor:pointer}button.mg:hover{color:var(--z100)}
+.mg em,.vh em,.rg em{font:10px ui-monospace,Menlo,monospace;color:var(--z500);font-variant-numeric:tabular-nums}
+.mg>i,.rg>i,.vh>i{font-style:normal;font-size:8px;color:var(--z500)}
+.vh{position:absolute;top:20px;width:20px;height:96px;display:flex;align-items:center;gap:5px;writing-mode:vertical-rl;transform:rotate(180deg);padding:5px 0 3px;border:0;border-right:1px solid var(--grid);background:none;font:11px/20px Inter,system-ui,sans-serif;color:var(--z300);white-space:nowrap;overflow:hidden;text-align:left}
+.vh.b{border-right-color:var(--boxr)}.vh.tall{top:0;height:116px}.vh b,.rl b{font:400 11px ui-monospace,Menlo,monospace;color:var(--z500);font-variant-numeric:tabular-nums}
+.vh .d,.rl .d{color:var(--z500)}.vh.on,.rl.on{background:var(--z800);color:var(--z100)}.vh.se b,.rl.se b{color:var(--a300)}
+.vh.fo{background:var(--z900);cursor:pointer}
+.mr{position:sticky;left:0;z-index:3;flex:none;background:var(--z950);border-right:1px solid var(--z700)}
+.rg{position:absolute;left:0;height:20px;width:100%;display:flex;align-items:center;gap:5px;border:0;border-top:1px solid var(--boxr);background:var(--z900);padding:0 8px;font:500 11px Inter,system-ui,sans-serif;color:var(--z300);white-space:nowrap}
+button.rg{cursor:pointer}.rg em{margin-left:auto}.rg u{font:10px ui-monospace,Menlo,monospace;color:var(--z500);text-decoration:underline dotted}
+.rl{position:absolute;left:0;width:100%;height:20px;display:flex;align-items:center;gap:6px;padding-right:6px;border-bottom:1px solid var(--grid);font-size:11px;color:var(--z300);white-space:nowrap}
+.rl.b{border-top:1px solid var(--boxr)}.rl s{width:3px;align-self:stretch;flex:none}.rl b{width:17px;text-align:right;flex:none}.rl .n{overflow:hidden;text-overflow:ellipsis;flex:1}
+.rl .x{width:auto;height:auto;color:var(--a300);font:10px ui-monospace,Menlo,monospace}.rl .ring,.vh .ring{flex:none;width:5px;height:5px;border-radius:9px;background:var(--z500);box-shadow:0 0 0 1px var(--z950),0 0 0 2px var(--z500);margin:2px}
+.mb{position:relative;flex:none;cursor:default;touch-action:pan-x pan-y;user-select:none;background:linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/20px 20px,linear-gradient(transparent 19px,var(--grid) 19px) 0 0/20px 20px}
+.mb>*{position:absolute;pointer-events:none}
+.gr0{left:0;height:20px;background:var(--z900);border-top:1px solid var(--boxr)}.gc0{top:0;width:1px;background:var(--boxr)}
+.cutr{left:0;height:1px;background:var(--z500)}.cutc{top:0;width:1px;background:var(--z500)}
+.ht{background:repeating-linear-gradient(135deg,transparent 0 3px,var(--hatch) 3px 4px),var(--z950)}
+.aim{background:var(--aim)}
+.k{width:20px;height:20px;display:flex;align-items:center;justify-content:center;gap:1px;font:10px/1 ui-monospace,Menlo,monospace;color:var(--z200)}
+.k i{display:block;width:10px;height:10px;background:var(--k,var(--a500));border-radius:1px;flex:none}
+.k.dead i{background:none;border:2px solid var(--z500)}
+.k.st i{box-shadow:0 0 0 2px var(--z950),0 0 0 3px var(--k,var(--a500))}.k.st.dead i{box-shadow:0 0 0 2px var(--z950),0 0 0 3px var(--z500)}
+.k.was{opacity:.28}.k.sel{background:var(--sel);box-shadow:inset 0 0 0 1px var(--a500)}
+.k.gh{background:var(--sel);box-shadow:inset 0 0 0 1px var(--a500)}
+.k.no{box-shadow:inset 0 0 0 1px var(--z400);background:repeating-linear-gradient(135deg,transparent 0 3px,var(--z500) 3px 4px)}.k.no i{display:none}
+.k.way{background:none;box-shadow:inset 0 0 0 1px var(--r400)}.k.way i{opacity:.35}
+.k.way::after{content:"";position:absolute;inset:2px;background:linear-gradient(45deg,transparent 46%,var(--r400) 46% 54%,transparent 54%),linear-gradient(-45deg,transparent 46%,var(--r400) 46% 54%,transparent 54%)}
+.k.can i{background:none;border:1px solid var(--z300)}.k.cur{box-shadow:inset 0 0 0 2px var(--a500)}
+.fd{width:20px;height:20px;text-align:center;font:10px/20px ui-monospace,Menlo,monospace;color:var(--z300);font-variant-numeric:tabular-nums}
+.mq{border:1px dashed var(--a500);background:var(--sel)}
+/* the line that closes the grid: reads a point, holds a block, asks */
+.ml{flex:none;border-top:1px solid var(--z800);background:var(--inset);min-height:33px;padding:7px 12px;font-size:11px;color:var(--z400);display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.ml b{font-weight:500;color:var(--z100)}.ml .sp{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.ml .lg{display:flex;align-items:center;gap:5px;font-size:10px}.ml .lg .k,.ml .lg .ht{position:relative;width:14px;height:14px;display:flex}.ml .lg .k.way{width:16px;height:16px}
+.ml.hold{border-top-color:var(--a500)}
+.ml .btn{height:26px;padding:0 9px;font-size:12px}.ml .btn.pri{height:26px}.ml .btn.gh{height:26px;border-color:transparent;background:none}
+.stp{display:inline-flex;align-items:center;gap:3px}.stp .btn{width:26px;padding:0}.ml .lab2{font-size:10px}
+.ml label{display:flex;align-items:center;gap:6px;color:var(--z300);cursor:pointer}.ml input[type=checkbox]{accent-color:var(--a500)}
+.ml .say2{flex-basis:100%;color:var(--z300)}.ml .why{color:var(--a300)}
+.q{width:100%;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-start;border:1px solid var(--askr);background:var(--ask);border-radius:6px;padding:8px 10px;font-size:12px;color:var(--z300)}
+.q>div:first-child{flex:1 1 320px;display:flex;flex-direction:column;gap:3px}.q strong{font-weight:600;color:var(--a100)}.q .w{font:11px/1.6 ui-monospace,Menlo,monospace}.q .w i{font-style:normal;color:var(--a300)}
+.q .a{display:flex;gap:6px;margin-left:auto}.q summary{cursor:pointer;color:var(--z400)}
+.ml .er{border:1px solid var(--errb);background:var(--err);color:var(--errt);border-radius:6px;padding:6px 10px}
+.emp{padding:28px 16px;font-size:13px;color:var(--z400);display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+/* arrangements of specimens */
+.pair22{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,500px),1fr));gap:18px 22px;margin:0 0 14px}
+.pair22>figure{margin:0}.pair22 figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:62ch}.pair22 figcaption b{color:var(--ink)}
+.small{zoom:.72}
+.tbl td.w2{white-space:normal;min-width:230px;text-align:left}.tbl .l3 td,.tbl .l3 th{text-align:left}
+.tbl table{width:100%}.mono2{font:13px ui-monospace,Menlo,monospace}
+/* the phone: the same grid, held. Every length is a count of lines times --s, so a zoom is one number */
+.phs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,375px),1fr));gap:26px 22px;align-items:start;margin:0 0 14px}.phs figure{margin:0;min-width:0}.phs figure.wide{grid-column:1/-1}
+.phs figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:375px;min-height:81px}.phs figcaption b{color:var(--ink)}.phs .wide figcaption{min-height:0;max-width:62ch}
+.lv{display:flex;flex-wrap:wrap;gap:26px;align-items:flex-start;margin:0 0 22px}.lv>div:last-child{flex:1 1 320px;min-width:0}.lv ol{padding-left:20px;margin:0 0 12px}.lv li{margin:0 0 8px}
+.hm{position:relative;width:375px;max-width:100%;height:667px;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--z700);border-radius:18px;background:var(--z950);color:var(--z200);color-scheme:dark;font:13px/1.35 Inter,system-ui,sans-serif;-webkit-text-size-adjust:none}
+.hm.full{position:fixed;inset:0;z-index:50;width:auto;height:100dvh;border:0;border-radius:0}.lock,.lock body{overflow:hidden}
+.hm *{box-sizing:border-box}.hm button{-webkit-tap-highlight-color:transparent;touch-action:manipulation;cursor:pointer}
+.tp{flex:none;display:flex;flex-wrap:wrap;gap:4px;padding:2px 4px;border-bottom:1px solid var(--z800);align-items:center}
+.ib{flex:none;min-width:44px;height:44px;border:0;border-radius:6px;background:none;color:var(--z300);font:18px Inter,system-ui,sans-serif}.ib.sl{font-size:14px;padding:0 8px;color:var(--a400)}.ib.sl[aria-pressed=true]{background:var(--a500);color:var(--z950);font-weight:500}
+.tp select,.tp .fi{height:44px;min-width:0;border:1px solid var(--z700);border-radius:6px;background:var(--z900);color:var(--z100);font:16px Inter,system-ui,sans-serif;padding:0 6px}.tp select{flex:1 1 0}.tp .fi{flex:1 1 100%}.tp .fi[hidden]{display:none}
+.hm .ms{flex:1 1 0;overflow:auto;touch-action:pan-x pan-y;overscroll-behavior:none;scrollbar-width:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.hm .ms::-webkit-scrollbar{display:none}
+.hm .mw{width:calc(var(--rh) + var(--nx)*var(--s) + var(--tx,0px));height:calc(var(--hh) + var(--ny)*var(--s) + var(--ty,0px))}
+.mt0{position:sticky;top:0;z-index:4;display:flex;width:100%;height:var(--hh);background:var(--z950);border-bottom:1px solid var(--z700)}.by0{display:flex}
+.mc0{position:sticky;left:0;z-index:5;flex:none;width:var(--rh);display:flex;flex-direction:column;justify-content:flex-end;padding:0 6px 4px;background:var(--z950);border-right:1px solid var(--z700);font-size:10px;color:var(--z500)}
+.mh0{position:relative;flex:none;width:calc(var(--nx)*var(--s))}
+.mr0{position:sticky;left:0;z-index:3;flex:none;width:var(--rh);height:calc(var(--ny)*var(--s));background:var(--z950);border-right:1px solid var(--z700)}
+.mb0{position:relative;flex:none;width:calc(var(--nx)*var(--s));height:calc(var(--ny)*var(--s));background:linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/var(--s) var(--s),linear-gradient(var(--grid) 1px,transparent 1px) 0 0/var(--s) var(--s)}.tiny .mb0{background:none;box-shadow:inset -1px -1px 0 var(--boxr)}
+.cb0{position:absolute;top:0;left:calc(var(--p)*var(--s));width:calc(var(--n)*var(--s));height:20px;border:0;border-left:1px solid var(--boxr);background:var(--z900);color:var(--z300);font:500 11px/20px Inter,system-ui,sans-serif;padding:0 4px;text-align:left;overflow:clip;white-space:nowrap}.cb0 span{position:sticky;left:calc(var(--rh) + 4px)}
+.cb0.fo{height:100%}.hm:not(.sm) .cb0.fo span,.sm .cb0.fo span{position:static;writing-mode:vertical-rl;transform:rotate(180deg);display:block;height:100%;width:100%;line-height:calc(var(--s) - 8px);text-align:left}
+.ch0{position:absolute;top:20px;left:calc(var(--p)*var(--s));width:var(--s);height:calc(var(--hh) - 21px);display:flex;align-items:center;gap:5px;writing-mode:vertical-rl;transform:rotate(180deg);padding:5px 0 3px;border-right:1px solid var(--grid);font-size:11px;line-height:1;color:var(--z300);white-space:nowrap;overflow:hidden}.ch0.tall{top:0;height:calc(var(--hh) - 1px)}.ch0.b{border-right-color:var(--boxr)}
+.hm b{font-weight:500}.ch0 b,.rh0 b{font:400 11px/1 ui-monospace,Menlo,monospace;color:var(--z500)}.hm .d{color:var(--z500)}
+.sm .ch0{writing-mode:horizontal-tb;transform:none;border:0;justify-content:center;overflow:visible;padding:0}.sm .ch0 b{font-size:10px}
+.rh0,.rg0{position:absolute;left:0;top:calc(var(--p)*var(--s));width:100%;height:var(--s);display:flex;align-items:center;gap:5px;padding-right:4px;border-top:1px solid var(--grid);font-size:11px;line-height:1;color:var(--z300);white-space:nowrap}.rh0.b{border-top-color:var(--boxr)}
+.rh0 s{width:3px;align-self:stretch;flex:none}.rh0 b{width:14px;text-align:right;flex:none}.rh0 .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:1.3}.rh0 .x{font:10px ui-monospace,Menlo,monospace;color:var(--a300)}
+.rh0 .ring,.ch0 .ring{flex:none;width:5px;height:5px;border-radius:9px;background:var(--z500);box-shadow:0 0 0 1px var(--z950),0 0 0 2px var(--z500);margin:2px}
+.rg0{border:0;border-top:1px solid var(--boxr);background:var(--z900);font-family:Inter,system-ui,sans-serif;font-weight:500;padding:0 4px 0 6px}.rg0 span{overflow:hidden;text-overflow:ellipsis;line-height:1.3}.rg0 em{margin-left:auto;font:10px ui-monospace,Menlo,monospace;color:var(--z500)}
+.sm .rh0{left:20px;width:24px;border:0;padding:0;gap:0}.sm .rh0 s{position:absolute;left:0;height:100%}.sm .rh0 b{font-size:10px;width:19px}
+.rb0{position:absolute;left:0;top:calc(var(--p)*var(--s));width:20px;height:calc(var(--n)*var(--s));border:0;border-top:1px solid var(--boxr);background:var(--z900);color:var(--z300);font:500 11px/20px Inter,system-ui,sans-serif;padding:0;overflow:hidden}.rb0 span{display:block;writing-mode:vertical-rl;transform:rotate(180deg);width:20px;margin:auto 0;white-space:nowrap}
+/* the fold mark: the desktop's, drawn larger. Open points down, folded points at what it hides */
+.rg0 i,.cb0 i,.rb0 i{flex:none;font:12px/1 Inter,system-ui,sans-serif;color:var(--z300)}.cb0 i{margin-right:4px}.cb0.fo i{margin:0 0 4px}.rb0{display:flex;flex-direction:column;align-items:center}.rb0 i{height:12px;margin-top:2px}.rb0[aria-expanded=false]{overflow:visible;justify-content:center}.rb0[aria-expanded=false] i{margin:0}
+.sm .cb0.fo{overflow:visible;padding:0}.hm.sm .cb0.fo span{writing-mode:horizontal-tb;transform:none;display:flex;align-items:center;justify-content:center;width:100%;height:100%}.sm .cb0.fo i{margin:0}.rg0:active,.cb0:active,.rb0:active{background:var(--z700)}
+.ch0.on,.rh0.on{background:var(--z800)}.on b,.on .n,.ch0.on span{color:var(--z100)!important}
+.mk>*{position:absolute;left:calc(var(--x)*var(--s));top:calc(var(--y)*var(--s));pointer-events:none}
+.vl{width:1px;height:100%;background:var(--boxr)}.hb{width:100%;height:var(--s);background:var(--z900);border-top:1px solid var(--boxr)}.hb.c{height:1px;background:var(--z500);border:0}.vl.c{background:var(--z500)}
+.mk .hx{width:var(--s);height:var(--s);border:solid transparent;border-width:1px 0 0 1px;background:repeating-linear-gradient(135deg,transparent 0 3px,var(--hatch) 3px 4px) padding-box}
+.ax{width:var(--s);height:100%;background:#ffffff14}.ay{width:100%;height:var(--s);background:#ffffff14}
+.hm .k{width:var(--s);height:var(--s)}.hm .k i{width:max(4px,min(16px,calc(var(--s)*.5)));height:max(4px,min(16px,calc(var(--s)*.5)))}.hm .k u{text-decoration:none;font-size:10px}.hm .k u:empty,.sm .k u{display:none}
+.tiny .k{display:block}.tiny .k i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}.tiny .k.dead i{border-width:1px}.tiny .k.st i{box-shadow:none}.tiny .k.sel,.tiny .k.gh{box-shadow:none}
+.rg1{width:var(--s);height:var(--s)}.rg1::after{content:"";position:absolute;left:50%;top:50%;width:max(16px,100%);height:max(16px,100%);transform:translate(-50%,-50%);border:2px solid var(--a500);border-radius:3px}
+.fd0{width:var(--s);height:var(--s);display:flex;align-items:center;justify-content:center;font:10px/1 ui-monospace,Menlo,monospace;color:var(--z300)}
+.mq0{width:calc(var(--w)*var(--s));height:calc(var(--v)*var(--s));border:2px solid var(--a500);background:var(--sel)}
+.hd{position:absolute;display:none;z-index:2;width:44px;height:44px;touch-action:none;left:max(-6px,calc(var(--x)*var(--s) - 34px));top:max(-6px,calc(var(--y)*var(--s) - 34px))}.hd.z{left:min(calc(100% - 38px),calc(var(--x)*var(--s) - 10px));top:min(calc(100% - 38px),calc(var(--y)*var(--s) - 10px))}
+.hd::after{content:"";position:absolute;inset:11px;border-radius:99px;background:var(--a500);border:3px solid var(--z950);box-shadow:0 0 0 1px var(--a500)}
+.bt{flex:none;border-top:1px solid var(--z700);background:var(--inset);padding:4px 8px calc(4px + env(safe-area-inset-bottom))}
+.hl{min-height:48px;display:flex;flex-direction:column;justify-content:center;gap:2px}.ln2{display:flex;align-items:center;gap:8px;min-height:48px}.tx{flex:1;min-width:0}.t1{color:var(--z200)}.t1 b{color:var(--z100)}.t2{font-size:12px;color:var(--z400)}.t2.l{color:var(--z300)}.hm .why{color:var(--a300)}
+.hbn{flex:none;min-width:72px;height:44px;border:1px solid var(--z700);border-radius:6px;background:none;color:var(--z100);font:500 14px Inter,system-ui,sans-serif;padding:0 10px}.hbn.pri{background:var(--a500);border-color:var(--a500);color:var(--z950)}.hbn.red{color:var(--r400)}.ln2>.hbn.pri,.ln2>.hbn.red{min-width:88px}
+.act0{display:flex;gap:8px;padding:2px 0 4px}.act0 .hbn{flex:1 1 auto}.act0 .pri,.act0 .red{flex-grow:2}
+.hm .chk{display:flex;gap:10px;align-items:center;min-height:44px;color:var(--z300);cursor:pointer}.hm .chk input{width:22px;height:22px;flex:none;accent-color:var(--a500)}
+.tl{display:flex;flex-wrap:wrap;gap:4px;justify-content:space-between;border-top:1px solid var(--z800);padding-top:3px}.tl button{width:44px;height:44px;border:0;background:none;color:var(--z200);font:18px Inter,system-ui,sans-serif;padding:0}.ar{display:flex;border:1px solid var(--z700);border-radius:6px;margin:-1px}.ar button{font-size:13px}.ar button+button{border-left:1px solid var(--z800)}
+.zc{display:flex}.tl .rd0{width:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}.rd0 b{font:12px/1.2 ui-monospace,Menlo,monospace;color:var(--z100)}.rd0 span{font-size:12px;line-height:1.2;color:var(--a400)}
+.asks .tl{display:none}.hm .q{display:flex;flex-direction:column;flex-wrap:nowrap;gap:8px;font-size:13px;margin:4px 0;padding:8px 10px}.hm .q>div:first-child{flex:0 1 auto;min-height:62px;max-height:220px;overflow:auto;overscroll-behavior:contain}.hm .q .r{grid-template-columns:78px minmax(0,1fr);gap:6px}.hm .q .a{margin:0;width:100%}.hm .q summary{min-height:44px;display:flex;align-items:center}
+.hm .q .big{flex:1;height:44px;border:1px solid var(--z700);border-radius:6px;background:none;color:var(--z100);font:500 14px Inter,system-ui,sans-serif}
+.mn{position:absolute;inset:0;z-index:9;display:flex;flex-direction:column;justify-content:flex-end}.mn[hidden]{display:none}.scr0{position:absolute;inset:0;background:var(--scrim)}.sht0{position:relative;background:var(--z950);border-top:1px solid var(--z700);border-radius:12px 12px 0 0;padding-bottom:env(safe-area-inset-bottom);overflow:auto}.sht0 .h{display:flex;align-items:center;justify-content:space-between;padding:4px 4px 4px 16px;border-bottom:1px solid var(--z800);font-size:14px}
+.mr1{display:block;width:100%;height:52px;border:0;border-bottom:1px solid var(--row);background:none;color:var(--z200);font:14px Inter,system-ui,sans-serif;text-align:left;padding:0 16px}.lgs{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:14px 16px;font-size:12px;color:var(--z400)}.lg0{display:flex;align-items:center;gap:8px;--s:20px}.lg0 .hx{width:20px;height:20px;background:repeating-linear-gradient(135deg,transparent 0 3px,var(--hatch) 3px 4px)}
+/* on its side: the bars stand beside the grid, because height is what is short */
+.hm.land{display:grid;grid-template-columns:minmax(0,1fr) 216px;grid-template-rows:auto minmax(0,1fr)}.hm.land:not(.full){width:667px;height:375px}.land .ms{grid-column:1;grid-row:1/3}.land .tp{grid-column:2;grid-row:1;border-left:1px solid var(--z700)}.land .tp select{flex:1 1 110px}.land .bt{grid-column:2;grid-row:2;border-left:1px solid var(--z700);border-top:0;display:flex;flex-direction:column;overflow:auto}.land .hl{flex:1;justify-content:flex-start}.land .ln2{flex-wrap:wrap;align-content:flex-start}.land .tx{flex-basis:100%}.land .act0{flex-wrap:wrap}.land .ln2 .hbn{flex:1}.land .ar{width:180px;justify-content:space-between}.land .zc{width:180px;justify-content:space-between}
+.only-s{display:none}@media(max-width:767px){.only-s{display:block}}
+.hm button:focus-visible,.hm select:focus-visible,.hm input:focus-visible{outline:2px solid var(--a500);outline-offset:-2px}
+@media(max-width:700px){.mbar .in{flex:1 1 100%}}
+.ml .btn.gh,.q .btn.gh{display:inline-flex;align-items:center}.ml .two{display:flex;flex-wrap:wrap;gap:4px 18px}.ml .stp:first-of-type{margin-left:6px}
+.cn{flex:none;font:10px ui-monospace,Menlo,monospace;color:var(--z400)}
+.q .r{display:grid;grid-template-columns:84px minmax(0,1fr);gap:8px}.q .r>span{font-weight:500}.q .rd{color:var(--r400)}.q .am{color:var(--a300)}.q details>div{color:var(--z300)}
+.yes{color:var(--ink);font-weight:500}.tbl .sm td{padding-block:6px}
+.land.asks .bt{overflow:hidden}.land .hl{min-height:0}.land:not(.asks) .hl{flex:1 0 auto}.hm.land .q{flex:1 1 auto;min-height:0}.hm.land .q>div:first-child{flex:1 1 0;min-height:0;max-height:none}.hm.land .q .r{grid-template-columns:minmax(0,1fr);gap:0}.hm.land .q .a{flex:none}
+/* a mark larger than its line must not lengthen the table */
+.mr0,.mh0{overflow:clip}
+/* ADDITIONS FOR CHANGE admin-console */
+/* tokens: the two the inherited block lacks (design/tokens.bmd §5: red-500 is destructive; §3 alert tint for an inline error) */
+:root{--r500:#ef4444;--r800:#991b1b;--r300:#fca5a5;--r950:#450a0a80;--scrim80:#09090bcc;--z950_40:#09090b66;--z950_95:#09090bf2}
+/* the desktop shell: patterns.bmd §6. Sidebar w-60 px-3 py-5, header h-14 px-8, main px-8 py-6 */
+.dk{overflow-x:auto;margin:0 0 14px;border-radius:12px}
+.shell{position:relative;display:flex;min-width:1040px;color-scheme:dark;background:var(--z950);border:1px solid var(--z800);border-radius:12px;overflow:hidden;color:var(--z100);font:14px/1.5 Inter,system-ui,sans-serif}
+.sb{flex:none;width:240px;border-right:1px solid var(--z800);padding:20px 12px}
+.brand{display:flex;align-items:center;gap:12px;padding:0 12px;margin-bottom:32px}
+.bm{display:grid;place-items:center;border-radius:6px;background:#f59e0b26;color:var(--a400);padding:8px}
+.brand b{display:block;font-size:14px;font-weight:600}.brand span{display:block;font-size:12px;color:var(--z500)}
+.nv{display:flex;flex-direction:column;gap:4px}
+.nv a{display:flex;align-items:center;gap:12px;border-left:2px solid transparent;padding:8px 12px;font-size:14px;color:var(--z400);text-decoration:none}
+.nv a.on{border-color:var(--a500);background:var(--z850);color:var(--a400)}
+.ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ic.l{width:20px;height:20px}.ic.s{width:14px;height:14px}
+.cnt{flex:1;display:flex;flex-direction:column;min-width:0}
+.hdr{flex:none;display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 32px;border-bottom:1px solid var(--z800);background:var(--z950_95)}
+.hdr h3{margin:0;font-size:16px;font-weight:600}
+.who{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--z300)}
+.av{width:32px;height:32px;border-radius:999px;display:grid;place-items:center;background:var(--z700);color:var(--z100);font-size:12px;font-weight:600}
+.so{display:flex;align-items:center;gap:6px;border:1px solid var(--z700);border-radius:6px;padding:6px 12px;font-size:12px;color:var(--z400)}
+.pgc{padding:24px 32px;display:flex;flex-direction:column;gap:16px}
+/* ui/Tabs: no trough; active is the amber fill (patterns.bmd §6) */
+.utl{display:inline-flex;flex-wrap:wrap;gap:4px}
+.utl button{border:0;border-radius:6px;padding:4px 12px;background:none;color:var(--z400);font:14px/1.5 Inter,system-ui,sans-serif;cursor:pointer}
+.utl button:hover{background:var(--z800);color:var(--z100)}
+.utl button.on{background:var(--a500);color:var(--z950);font-weight:600}
+/* the panel: ui/PatchPanel, rounded-xl border-zinc-700 on zinc-950/40 */
+.pn{border:1px solid var(--z700);border-radius:12px;background:var(--z950_40);overflow:hidden;font-size:12px;color:var(--z200)}
+.pb{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-bottom:1px solid var(--z800);padding:10px 12px}
+.pb .t{font-size:14px;font-weight:600;color:var(--z100);margin-right:4px}.pb .g{flex:1}
+.pb .in{height:28px}.pb .sg button{height:22px}.pb .sg button.on{background:var(--z700);color:var(--z100)}
+.btn.xs{height:28px;padding:0 10px;font-size:12px}
+.btn.ol{background:var(--z900);border-color:var(--z700)}
+.btn.rd{border-color:transparent;background:none;color:var(--r400)}.btn.rd:hover{background:var(--z800)}
+.btn.dz{background:var(--r500);border-color:var(--r500);color:#fff}.btn.dz:hover{background:var(--r400)}
+.btn.bmd{height:40px;padding:0 16px;font-size:14px}
+/* sheet cells this console adds: a faint zero, a quiet row, a day heading (the Sheet's section heading) */
+.st .z{color:var(--z600)}.st .q0 td{color:var(--z500)}.st .q0 td.nmx{color:var(--z400)}
+.st .day td{padding-top:12px;border-bottom-color:var(--z800)}.st .day:hover td{background:none}
+.st td.nmx{color:var(--z100)}.st td .you{color:var(--z500);margin-left:6px}
+.st .chip{margin-left:6px}
+.st .ac td{color:var(--z100);font-weight:500}.st .si td{color:var(--z400)}.st .si td.w3,.st .ac td.w3{font-weight:400}
+.st .rf td.kd{color:var(--z300)}
+.st .gone{color:var(--z500)}
+.st a.em{color:inherit;text-decoration:none;border-bottom:1px dotted var(--z600);cursor:pointer}.st a.em:hover{color:var(--z100)}
+.st .xc{width:36px;text-align:right}
+.st tr.lk{cursor:pointer}.st tr.lk:hover td{background:var(--z800)}
+/* the open row: patterns.bmd §2's editor construction, with no field to edit */
+.orow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;border-left:2px solid var(--a500);border-radius:0 6px 6px 0;background:var(--edit);padding:8px 12px}
+.orow .gsp{flex-basis:100%}.orow .sp{flex:1}.orow .say{max-width:72ch}
+.orow .kp{width:16px}
+.done{flex-basis:100%;font-size:11px;color:var(--z300)}
+/* the sign-up state: a note box (tokens.bmd §6, rounded-[5px], inset ground) */
+.su{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:10px 12px;border:1px solid var(--z800);border-radius:5px;background:var(--inset);padding:10px 12px;font-size:12px;line-height:1.45;color:var(--z400)}
+.su b{color:var(--z100);font-weight:600}.su p{margin:0;flex:1 1 360px;color:inherit;max-width:none}
+.su .lab2{flex-basis:100%}
+.adr{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px;margin:0 12px 10px;border-left:2px solid var(--a500);border-radius:0 6px 6px 0;background:var(--edit);padding:8px 12px}
+.adr .fs{flex:1 1 320px}.adr .in{width:100%}
+.adr .er{flex-basis:100%;border:1px solid var(--r800);background:var(--r950);color:var(--r300);border-radius:6px;padding:6px 10px;font-size:12px}
+/* the strip: PatchStatusRail's type, with its one control at h-6 */
+.status .sbt{height:24px;padding:0 8px;border:1px solid var(--z700);border-radius:6px;background:var(--z900);color:var(--z300);font:11px Inter,system-ui,sans-serif;cursor:pointer}
+.status .sbt.on{border-color:var(--a500);color:var(--a300)}
+.status .sp{flex:1}
+/* ui/Dialog and ui/ConfirmDialog: rounded-xl, zinc-900, header px-5 py-4 text-lg, max-w-md for a confirm */
+.ov{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:var(--scrim80);padding:16px}
+.dg{width:100%;max-width:448px;display:flex;flex-direction:column;background:var(--z900);border:1px solid var(--z700);border-radius:12px;box-shadow:0 25px 50px -12px #000c;color:var(--z100)}
+.dg.w2{max-width:520px}
+.dgh{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--z800);padding:16px 20px}
+.dgh b{font-size:18px;font-weight:600;overflow-wrap:anywhere}
+.dgx{flex:none;width:32px;height:32px;margin-right:-8px;display:grid;place-items:center;border:0;border-radius:6px;background:none;color:var(--z400);cursor:pointer}
+.dgb{padding:16px 20px;display:flex;flex-direction:column;gap:16px}
+.dgb p{margin:0;font-size:14px;line-height:1.5;color:var(--z400);max-width:none}.dgb p b{color:var(--z100);font-weight:500}
+.dga{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.dgf{display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--z800);padding:12px 20px}
+/* the login page: Login.tsx, max-w-sm, centred */
+.lg3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px;margin:0 0 14px}
+.lg3 figure{margin:0}.lg3 figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px}.lg3 figcaption b{color:var(--ink)}
+.lgn{color-scheme:dark;background:var(--z950);border:1px solid var(--z800);border-radius:12px;min-height:400px;display:flex;align-items:center;justify-content:center;padding:28px 24px;color:var(--z100);text-align:center}
+.lgn>div{width:100%;max-width:384px;display:flex;flex-direction:column;gap:24px}
+.lgn .bm{padding:12px;margin:0 auto}.lgn h4{margin:12px 0 0;font-size:24px;font-weight:600}.lgn .tg2{margin:4px 0 0;font-size:14px;color:var(--z400)}
+.lgn .err{border:1px solid var(--r800);background:var(--r950);color:var(--r300);border-radius:6px;padding:12px 16px;font-size:14px;line-height:1.45;text-align:center}
+.lgn .err b{font-weight:500;color:var(--z100);overflow-wrap:anywhere}
+.lgn .go{display:flex;align-items:center;justify-content:center;height:40px;border-radius:6px;background:var(--a500);color:var(--z950);font-size:14px;font-weight:500}
+.lgn .old{text-decoration:line-through;text-decoration-color:var(--z600)}
+/* the phone: patterns.bmd §7a shell, §7b panel, §7c row, §7d sheet; tokens.bmd §7 */
+.phs2{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,375px),1fr));gap:26px 22px;align-items:start;margin:0 0 14px}
+.phs2 figure{margin:0;min-width:0}.phs2 figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:62ch}.phs2 figcaption b{color:var(--ink)}
+.ph{position:relative;width:375px;max-width:100%;height:700px;display:flex;flex-direction:column;overflow:hidden;color-scheme:dark;background:var(--z950);border:1px solid var(--z700);border-radius:18px;color:var(--z100);font:14px/1.5 Inter,system-ui,sans-serif}
+.ph.sh{height:560px}
+.phh{flex:none;display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 16px;border-bottom:1px solid var(--z800);background:var(--z950_95)}
+.phh>span{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}.phh .bm{padding:6px}.phh .av{width:28px;height:28px;font-size:11px}
+.phb{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;padding:16px}
+.phb .utl{flex:none}
+.mpn{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--z700);border-radius:12px;background:var(--z950_40)}
+.mpb{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-bottom:1px solid var(--z800);padding:8px 12px}
+.mpb .t{font-size:14px;font-weight:600;flex:1}
+.tg44{width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:6px;background:none;color:var(--z300);cursor:pointer;flex:none}
+.tg44.pr{background:var(--a500);color:var(--z950)}
+.mpb .in{flex-basis:100%;height:40px;font-size:14px;padding:0 12px}
+.mseg{display:inline-flex;border:1px solid var(--z700);border-radius:6px;background:var(--z900);padding:2px;gap:2px}
+.mseg button{height:38px;padding:0 9px;border:0;border-radius:4px;background:none;color:var(--z400);font:13px Inter,system-ui,sans-serif;cursor:pointer}
+.mseg button.on{background:var(--a500);color:var(--z950);font-weight:600}
+.mrs{flex:1;min-height:0;overflow-y:auto}
+.prow{display:flex;align-items:stretch;width:100%;min-height:44px;border:0;border-bottom:1px solid var(--row);background:none;padding:0;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.prow .ptx{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;padding:6px 12px;line-height:1.25}
+.prow .pt1{font-size:14px;font-weight:500;color:var(--z100);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.prow .pt2{font-size:12px;color:var(--z400);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.prow.q0 .pt1{color:var(--z400)}.prow .pt1 .you{color:var(--z500);font-weight:400}
+.prow .tr{flex:none;display:flex;align-items:center;gap:6px;padding-right:12px}
+.prow .pt1 i{font-style:normal;font-weight:400;color:var(--z400)}
+.mdh{display:flex;align-items:center;gap:8px;padding:12px 12px 4px;border-bottom:1px solid var(--z800)}
+.mst{flex:none;display:flex;align-items:center;gap:8px;width:100%;min-height:44px;border:0;border-top:1px solid var(--z800);background:var(--inset);padding:0 12px;color:var(--z400);font:12px Inter,system-ui,sans-serif;text-align:left}
+button.mst{cursor:pointer}.mst .sp{flex:1}.mst b{font-weight:500;color:var(--z200)}
+.mnv{flex:none;display:flex;height:56px;border-top:1px solid var(--z800);background:var(--z950)}
+.mnv span{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;color:var(--z400)}
+.mnv span.on{color:var(--a400)}
+.ph .su{margin:10px;flex-direction:column;align-items:stretch;font-size:13px}.ph .su p{flex:none}
+.ph .su .btn{height:40px;font-size:14px}
+.ph .adr{margin:0 10px 10px;flex-direction:column;align-items:stretch}.ph .adr .in{height:40px;font-size:14px;flex:none}.ph .adr .btn{height:40px;font-size:14px}.ph .adr .fs{flex:none}
+.ph .x{width:44px;height:44px}
+/* the phone's sheet and its dialog, inside the phone */
+.pov{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;justify-content:flex-end;background:var(--scrim80)}
+.pov.c{justify-content:center;padding:16px}
+.psh{max-height:85%;display:flex;flex-direction:column;background:var(--z900);border-top:1px solid var(--z700);border-radius:12px 12px 0 0;box-shadow:0 -10px 40px #0008}
+.psh .hd2{flex:none;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--z800);padding:14px 16px}
+.psh .hd2 div{min-width:0;flex:1}.psh .hd2 b{display:block;font-size:18px;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.psh .hd2 span{display:block;font-size:12px;color:var(--z500);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.psh .hd2 button{margin-right:-8px}
+.psh .bd2{flex:1;min-height:0;overflow-y:auto;padding:14px 16px 20px;display:flex;flex-direction:column;gap:14px}
+.psh.fl .bd2{padding:0;gap:0}
+.kv{display:flex;flex-direction:column}.kv .lab2{border-bottom:1px solid var(--z800);padding-bottom:4px;margin-bottom:2px}
+.kv div{display:flex;justify-content:space-between;gap:12px;min-height:32px;align-items:center;border-bottom:1px solid var(--row);font-size:14px;color:var(--z400)}
+.kv div span:last-child{color:var(--z100);text-align:right;font-variant-numeric:tabular-nums}
+.par{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;border:0;border-bottom:1px solid var(--row);background:none;padding:0 12px;color:var(--z100);font:14px Inter,system-ui,sans-serif;text-align:left;cursor:pointer}
+.par .ic{color:var(--z400)}.par .sp{flex:1}.par .h{font-size:12px;color:var(--z500)}
+.psh .btn.bmd{width:100%}
+.psh .rdf{align-self:flex-start;height:40px;padding:0 12px;font-size:14px}
+.psh .say{font-size:13px}
+.ph .dg .dgx{width:44px;height:44px}.ph .dg .btn.bmd{height:40px}
+.ph .dg .dga{flex-direction:column-reverse;align-items:stretch}
+/* where the reach is a hand: one sheet listing destinations, 52 px rows (MobileNav's More) */
+.msh{position:absolute;left:0;right:0;bottom:56px}
+/* arrangements */
+.dkst{pointer-events:none}
+.cap2{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:72ch}.cap2 b{color:var(--ink)}
+.pair3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,760px),1fr));gap:18px 22px;margin:0 0 14px}
+.pair3>figure{margin:0}.pair3 figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:62ch}.pair3 figcaption b{color:var(--ink)}
+.box2{position:relative;color-scheme:dark;background:var(--z950);border:1px solid var(--z800);border-radius:12px;padding:20px;min-height:280px;color:var(--z100);font:14px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+.box2.pnl{padding:16px}
+.sbx{display:flex;gap:18px;flex-wrap:wrap}
+.sbx .sb{border:1px solid var(--z800);border-radius:12px;background:var(--z950);color-scheme:dark;color:var(--z100);font:14px/1.5 Inter,system-ui,sans-serif}
+.dec{counter-reset:d;padding-left:0;list-style:none}.dec li{counter-increment:d;position:relative;padding-left:34px}
+.dec li::before{content:counter(d);position:absolute;left:0;top:1px;font:500 13px ui-monospace,Menlo,monospace;color:var(--soft)}
+@media(max-width:700px){.pgc{padding:16px}}
+.st .dl{text-align:left}
+.psh .bd2>*{flex:none}.mpb .t{white-space:nowrap}
+/* ADDITIONS FOR CHANGE event-invites */
+/* tokens: the revision colours (doc text only, never inside a specimen), the drawer's scrim
+   (ui/Drawer bg-zinc-950/70) and GearCard's accent (border-amber-500/35 bg-amber-500/[0.045]) */
+:root{--rev1:light-dark(#0e7490,#67e8f9);--scrim70:#09090bb3;--acb:#f59e0b59;--acg:#f59e0b0b;--note:#09090b99}
+/* the revision legend and tags */
+.rvl{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 0 18px;font-size:14px;color:var(--soft)}
+.rv{display:inline-block;border:1px solid currentColor;border-radius:4px;padding:0 6px;font:500 12px/1.6 ui-monospace,Menlo,Consolas,monospace;vertical-align:1px;margin-left:6px}
+.rv.r1{color:var(--rev1)}
+/* revision 2 */
+:root{--rev2:light-dark(#7e22ce,#d8b4fe)}
+.rv.r2{color:var(--rev2)}.r2t,.r2t b,p.r2t b,li.r2t,li.r2t b,.dgb p.r2t,.dgb p.r2t b,.vbg .rw b.r2t{color:var(--rev2)}
+figcaption .rv{margin:0 6px 0 0}
+/* the event page behind the drawer, at desk */
+.vst{position:relative;display:flex;justify-content:flex-end;height:700px;overflow:hidden;color-scheme:dark;background:var(--z950);border:1px solid var(--z800);border-radius:12px;color:var(--z100);font:14px/1.5 Inter,system-ui,sans-serif;margin:0 0 14px}
+.vst.lo{height:560px}
+.vbg{position:absolute;inset:0;padding:24px 32px;display:flex;flex-direction:column;gap:12px}
+.vbg h5{margin:0;font-size:24px;font-weight:600}.vbg .d{font-size:14px;color:var(--z400)}
+.vbg .rw{display:flex;justify-content:space-between;max-width:420px;border-bottom:1px solid var(--row);padding:8px 0;font-size:14px;color:var(--z400)}.vbg .rw b{color:var(--z100);font-weight:500}
+.vscr{position:absolute;inset:0;background:var(--scrim70)}
+/* ui/Drawer, narrow: max-w-md, bg-zinc-900, border-l zinc-700; header px-5 py-4 text-lg; body px-5 py-4 gap-5 */
+.vd{position:relative;z-index:2;width:448px;max-width:100%;height:100%;display:flex;flex-direction:column;background:var(--z900);border-left:1px solid var(--z700);box-shadow:0 25px 50px -12px #000c}
+.vdh{flex:none;display:flex;align-items:flex-start;gap:12px;border-bottom:1px solid var(--z800);padding:16px 20px}
+.vdh>div{flex:1;min-width:0}.vdh .vtl{display:flex;align-items:center;gap:8px}
+.vdh h4{margin:0;font-size:18px;line-height:1.5;font-weight:600;color:var(--z100)}
+.vdh .sub{margin:2px 0 0;font-size:12px;color:var(--z500)}
+.vdh .x2{flex:none;border:0;background:none;color:var(--z400);font-size:18px;line-height:1;padding:4px;cursor:pointer}
+.vinf{flex:none;width:18px;height:18px;border:1px solid var(--z600);border-radius:9px;display:grid;place-items:center;background:none;padding:0;font:600 11px Inter,system-ui,sans-serif;color:var(--z400);cursor:pointer}
+.vinf[aria-pressed=true]{border-color:var(--z300);color:var(--z100)}
+.vnt{margin:8px 0 0;font-size:12px;line-height:1.625;color:var(--z400)}.vnt p{margin:0;color:inherit;max-width:none}.vnt p+p{margin-top:8px}.vnt b{color:var(--z300);font-weight:500}
+.vdb{flex:1;min-height:0;overflow-y:auto;padding:16px 20px;display:flex;flex-direction:column;gap:20px}
+.vdb>*{flex:none}
+/* DrawerSection: micro-label, mono count, the add control at the right */
+.vsec{display:flex;flex-direction:column;gap:6px}
+.vsh{display:flex;align-items:center;gap:8px;min-height:28px}.vsh .n{font:10px ui-monospace,Menlo,monospace;color:var(--z600)}.vsh .sp{flex:1}
+/* GearCard, and its accent */
+.vc{display:flex;flex-direction:column;gap:6px;border:1px solid var(--z800);border-radius:6px;background:var(--z900);padding:8px 10px}
+.vc.ac{border-color:var(--acb);background:var(--acg)}
+.vt{display:flex;align-items:center;gap:8px;min-height:28px}.vt .sp{flex:1}
+.vav{flex:none;width:24px;height:24px;border-radius:12px;display:grid;place-items:center;background:var(--z800);font:10px ui-monospace,Menlo,monospace;color:var(--z400)}
+.vnm{font-size:14px;font-weight:500;color:var(--z100);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.vnm.vq{font-weight:400;color:var(--z300)}
+.vpl{flex:none;display:inline-flex;align-items:center;border-radius:999px;padding:1px 6px;font-size:10px;font-weight:500;background:var(--z800);color:var(--z400)}
+.vem{font:10px ui-monospace,Menlo,monospace;color:var(--z500);overflow-wrap:anywhere}
+.vsp{display:flex;flex-wrap:wrap;gap:2px 12px;font:10px ui-monospace,Menlo,monospace;color:var(--z500)}.vsp b{font-weight:400;color:var(--z300)}
+.vsel{width:128px;flex:none}
+.vtr{flex:none;width:34px;height:28px;display:grid;place-items:center;border:0;border-radius:6px;background:none;color:var(--z500);cursor:pointer}.vtr:hover{background:var(--z800);color:var(--z300)}
+.vrv{height:28px;padding:0 10px;border:0;border-radius:6px;background:none;color:var(--r400);font:500 12px Inter,system-ui,sans-serif;cursor:pointer}.vrv:hover{background:var(--z800)}
+/* the link, as text you can select, and its copy control */
+.vurl{display:block;border:1px solid var(--z800);border-radius:5px;background:var(--inset);padding:6px 8px;font:12px/1.45 ui-monospace,Menlo,monospace;color:var(--z200);overflow-wrap:anywhere;user-select:all}
+.vcp{display:flex;align-items:center;gap:8px}.vcp .say{flex:1}
+.vok{font-size:11px;color:var(--e400)}
+/* GearForm (inherited .gf) with FieldStacks at full width */
+.gf .fs{flex:1 1 100%}.gf .fs.h{flex:1 1 150px}.gf .lab2{line-height:1.5}
+.gf .in{width:100%}.gf .sg{width:max-content;max-width:100%}
+.vfa{display:flex;gap:8px;margin-left:auto}
+.vempty{margin:0;font-size:14px;color:var(--z500);max-width:none}
+.vleave{align-self:flex-start;height:28px;padding:0 10px;border:0;border-radius:6px;background:none;color:var(--r400);font:500 12px Inter,system-ui,sans-serif;cursor:pointer}.vleave:hover{background:var(--z800)}
+.vgone{margin:auto;max-width:300px;text-align:center;font-size:14px;color:var(--z400)}
+/* the phone: the same drawer as ui/Sheet (patterns.md §7d), controls at h-10 and 44 px */
+.vm .vdb{padding:14px 16px 20px;gap:20px}
+.vm .vc{padding:10px 12px}
+.vm .in{height:40px;font-size:14px;padding:0 12px}
+.vm .sg{width:100%;padding:2px}.vm .sg button{flex:1;height:42px;font-size:14px;padding:0 6px}
+.vm .btn{height:40px;padding:0 16px;font-size:14px}
+.vm .vctl{display:flex;align-items:center;gap:8px}.vm .vctl .in{flex:1}
+.vm .vtr{width:44px;height:44px}
+.vm .vrv,.vm .vleave{height:44px;padding:0 12px;font-size:14px}
+.vm .vrv{align-self:flex-end}
+.vm .gf{flex-direction:column;align-items:stretch;padding:10px 12px;gap:12px}.vm .gf .fs{flex:none}.vm .gf .sg{width:100%}
+.vm .vfa{flex-direction:column-reverse;margin:0;align-items:stretch}
+.vm .vcp{flex-direction:column;align-items:stretch}.vm .vcp .btn{width:100%}
+.vm .vurl{font-size:13px;padding:8px 10px}
+.vm .vsh{min-height:40px}
+.ph .vinf{width:28px;height:28px;border-radius:14px;font-size:13px}
+.ph .dim{flex:1;padding:16px;display:flex;flex-direction:column;gap:10px}
+.ph .dim .rw{display:flex;justify-content:space-between;border-bottom:1px solid var(--row);min-height:44px;align-items:center;font-size:14px;color:var(--z400)}
+.ph .psh{max-height:88%}
+.ph .hd2 .x3{width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:6px;background:none;color:var(--z400);font-size:20px;cursor:pointer;margin-right:-8px;flex:none}
+/* the landing page: Login's ground and column, the neutral note box (patterns.md §5) */
+.lg4{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:22px 18px;margin:0 0 14px;align-items:start}
+.lg4 figure{margin:0}.lg4 figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px}.lg4 figcaption b{color:var(--ink)}
+.lgn.v{min-height:560px;align-items:center}
+.lgn.v>div{gap:20px}
+.vinv{border:1px solid var(--z800);border-radius:5px;background:var(--note);padding:12px 16px;text-align:left;font-size:14px;line-height:1.5;color:var(--z300)}
+.vinv .ev{display:block;margin:4px 0 2px;font-size:18px;font-weight:600;color:var(--z100)}
+.vinv .dt{display:block;font-size:12px;color:var(--z500)}
+.vinv p{margin:10px 0 0;color:var(--z400);font-size:13px;max-width:none}.vinv p b{color:var(--z100);font-weight:500}
+.lgn .go.gh{background:none;border:1px solid var(--z700);color:var(--z200)}
+.lgn .lk{font-size:13px;color:var(--z400);text-decoration:underline;text-decoration-color:var(--z700);text-underline-offset:3px}
+.lgn .who{justify-content:center;font-size:13px;color:var(--z400)}.lgn .who b{color:var(--z100);font-weight:500}
+.lgn .vleg{display:flex;justify-content:center;gap:16px;font-size:12px;color:var(--z500)}
+.lgn .dead{font-size:14px;line-height:1.5;color:var(--z300)}.lgn .dead b{display:block;font-size:18px;font-weight:600;color:var(--z100);margin-bottom:4px}
+/* the accept step's card, with the invite line it gains */
+.vacc{width:100%;max-width:448px;text-align:left;background:var(--z900);border:1px solid var(--z700);border-radius:12px}
+.vacc .h{padding:16px 20px 8px}.vacc .h b{display:block;font-size:18px;font-weight:600;color:var(--z100)}.vacc .h span{font-size:14px;color:var(--z400)}.vacc .h span b{display:inline;font-size:14px;font-weight:500}
+.vacc .c{padding:0 20px 12px;display:flex;flex-direction:column;gap:10px;font-size:14px;color:var(--z400)}
+.vacc .dr{display:flex;align-items:center;justify-content:space-between;min-height:40px;border-bottom:1px solid var(--z800);font-size:14px;color:var(--z100)}.vacc .dr span{font-size:12px;color:var(--z500)}.vacc .dr a{font-size:13px;color:var(--z300)}
+.vacc .dr:first-of-type{border-top:1px solid var(--z800)}
+.vacc .j{border:1px solid var(--z800);border-radius:5px;background:var(--note);padding:8px 12px;color:var(--z300);font-size:13px}.vacc .j b{color:var(--z100);font-weight:500}
+.vacc .f{display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--z800);padding:12px 20px}
+.vacc .f .btn{height:32px;padding:0 12px;font-size:14px}
+/* the sequence: steps in the order they happen */
+.vseq{list-style:none;padding:0;margin:0 0 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;counter-reset:s}
+.vseq li{counter-increment:s;position:relative;max-width:none;margin:0;border:1px solid var(--rule);border-radius:6px;padding:10px 12px 10px 40px;font-size:14px;line-height:1.45;color:var(--soft)}
+.vseq li::before{content:counter(s);position:absolute;left:12px;top:10px;width:18px;height:18px;border-radius:9px;display:grid;place-items:center;background:var(--ink);color:var(--bg);font:600 11px Inter,system-ui,sans-serif}
+.vseq li b{display:block;color:var(--ink);font-weight:600}
+.vas{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;font-size:14px;color:var(--soft)}
+.vas .pg{margin:0}.vas .pg[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media(max-width:700px){.vst{height:640px}.vdh,.vdb{padding-inline:14px}}
+.vg2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,500px),1fr));gap:22px;margin:0 0 14px;align-items:start}
+.vg2 figure,.vg1{margin:0}.vg2 figcaption,.vg1 figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:62ch}.vg2 figcaption b,.vg1 figcaption b{color:var(--ink)}
+.vg2 .vst{margin:0}
+.gf .say{flex:1 1 100%}.gf .ver{flex:1 1 100%;margin:0;font-size:12px;color:var(--r400)}
+.vm .vctl .vsel{flex:1;width:auto}
+.phl{width:375px;max-width:100%;border-radius:18px;border-color:var(--z700)}
+.psh .hd2 .vinf{margin-right:0}
+.lgn.v .bm{display:inline-grid}.lgn.v{min-height:480px}
+.lgn .who{gap:0}
+.vacc .f .btn{white-space:nowrap}
+.vg2 .vst{height:600px}
+.dga .btn{height:40px;padding:0 16px;font-size:14px}
+/* the inherited .gh (a row of baseline-aligned labels) also matches a ghost button: centre it again */
+.vd .btn.gh,.dga .btn.gh,.vm .btn.gh,.vacc .btn{display:inline-flex;align-items:center;justify-content:center}
+</style></head><body><main>
+<h1>Invites by link: anyone can be asked in, and nothing is ever sent</h1>
+<p>Slice 62 lets you bring someone onto an event who has never signed in. You make a link in the event's sharing drawer, copy it, and send it yourself by any channel you like. Opening the link signs the person in with Google and joins them to the event. The drawer also lists the live links, so anyone who can share can turn one off. And a member can now leave an event, and the owner can hand it to someone else.</p>
+<p>The sample is one event, <b>Midsommar at Folkets park</b>, with three people on it. You can be any of them. The drawer in §01 and the phone in §06 work and share the sample.</p>
+<div class="rvl"><span>Revisions:</span><span><span class="rv r1">Rev 1</span> the baseline, in normal ink</span><span><span class="rv r2">Rev 2</span> <span class="r2t">text in this colour</span></span><span>Each later revision gets its own colour for the text it changes. Every specimen is tagged with the revision that last changed it.</span></div>
+
+<h2><i>§01</i>Sharing stays in one drawer, and a link is the second way in</h2>
+<p>Pick who you are, then try it. As Maja, press <b>+ Link</b>, make a link and copy it. Revoke one. Press <b>+ Add</b> for the people you already work with. Choose <b>Owner…</b> in Jonas's role list. As Jonas or Sofia, scroll to the foot and leave.</p>
+<div class="vas" id="as"></div>
+<figure class="vg1"><figcaption><span class="rv r1">Rev 1</span><b>Live.</b> The Overview's <i>Who has access</i> row opens it, at every role, as today.</figcaption><div id="live" data-live></div></figure>
+<p><b>It is the same drawer as today, with one more section.</b> <i>People</i> stays first, because who is on the event is what you open it to see. <i>Invite links</i> comes second. Both follow the drawer language: a <code>DrawerSection</code> with its add control at the right of the heading, and a <code>GearForm</code> that opens at the head of the list (components.md §2, <code>ui/GearList</code>).</p>
+<p><b>The invite form is no longer always open.</b> Today it sits under the list at all times. With two ways to add someone, two open forms would make the drawer mostly form. Each is now one press away, and only one is open at a time.</p>
+<p><b>The <code>i</code> note changes.</b> Its second sentence said that people appear in the picker only after they sign in. That stops being true. The new note says what a link does, that nothing is sent, and how an owner leaves.</p>
+
+<h2><i>§02</i>A link is made from four choices, and you see it only once</h2>
+<div class="vg2">
+<figure><figcaption><span class="rv r1">Rev 1</span><b>The form.</b> Role, how long, how many uses, and an optional email. Each choice has a default, so <b>Create link</b> works at once.</figcaption><div id="f-form" class="dkst"></div></figure>
+<figure><figcaption><span class="rv r1">Rev 1</span><b>The link.</b> It opens as the first card, in the accent tint, with the address and <b>Copy link</b>.</figcaption><div id="f-made" class="dkst"></div></figure>
+</div>
+<p><b>The choices are troughs, not selects.</b> Each has two or three short answers, and a trough shows all of them at once. Defaults: <b>Contributor</b>, <b>7 days</b>, <b>Once</b>, no email. <i>Once</i> is the default because a link that works once is the safer link to leave in a chat.</p>
+<p><b>The email field is optional.</b> If you fill it in, only a Google account with that email can use the link. It is checked when the person signs in, against the email Google gives.</p>
+<p><b>The link is shown once.</b> The server keeps only a hash of it, as it would a password. So if the database leaks, nobody can join an event from it. The card keeps the address until you close the drawer. After that the card shows only the link's settings. If you lose the link, revoke it and make a new one.</p>
+<p><b>Copy link</b> becomes <b>Copied</b>. The address is also selectable text, for a browser that refuses the clipboard.</p>
+
+<h2><i>§03</i>A live link is a card, and anyone who can share can revoke it at once</h2>
+<div class="vg2">
+<figure><figcaption><span class="rv r1">Rev 1</span><b>As Jonas, a contributor.</b> He sees every live link, not only his own, and can revoke any of them.</figcaption><div id="f-contrib" class="dkst"></div></figure>
+</div>
+<p><b>A card says who the link is for, what it gives, and how long it lives.</b> The title is the locked email, or <i>Anyone with the link</i> in quieter ink. The role is a chip. The spec line says <i>Works once</i> or <i>Works until it expires</i>, how many people used it, when it expires and who made it.</p>
+<p><b>Only live links are listed.</b> A link that expires, or that was used up, leaves the list. The person who used it is now in <i>People</i>, so the list does not repeat them.</p>
+<p><b>Revoke does not ask.</b> It removes nothing anyone planned, and a new link takes one press. destructive-confirmation confirms only acts that remove planned work, and a confirm on a cheap act teaches people to click through confirms.</p>
+
+<h2><i>§04</i>The picker offers only people you already work with, and adds them at once</h2>
+<div class="vg2">
+<figure><figcaption><span class="rv r1">Rev 1</span><b>+ Add, open.</b> The same Person and Role fields as today. The list holds only people who share another event with you.</figcaption><div id="f-add" class="dkst"></div></figure>
+<figure><figcaption><span class="rv r1">Rev 1</span><b>Nobody left to add.</b> The form says so and offers the other way in.</figcaption><div id="f-add0" class="dkst"></div></figure>
+</div>
+<p><b>Add is immediate, as today.</b> The person is on the event when you press it. They get no link and no notice, as before.</p>
+<p><b>The list is people you share any event with</b>, in any role, minus the people already on this one. A person who left your last shared event drops out of it. That is §11's change to <code>GET /users</code>, seen from the drawer.</p>
+
+<h2><i>§05</i>A viewer reads the list and can only leave</h2>
+<div class="vg2">
+<figure><figcaption><span class="rv r1">Rev 1</span><b>As Sofia, a viewer.</b> No add control, no role list, no <i>Invite links</i> section, and <b>Leave this event…</b> at the foot.</figcaption><div id="f-viewer" class="dkst"></div></figure>
+</div>
+<p><b>A viewer never sees a link.</b> A link is a key to the event. A person who cannot add anyone must not be able to copy one and pass it on. So the section is absent, and the server refuses a viewer's request for the list.</p>
+<p><b>Leave is the one act a viewer has here.</b> It is at the foot of the body, as a red ghost button, where a delete sits in a sheet (patterns.md §7d). It is absent for the owner, never disabled (P7). The <code>i</code> note says how an owner leaves.</p>
+
+<h2 id="phone"><i>§06</i>On a phone it is the same drawer as a sheet, at 44 px</h2>
+<p>The first phone works and shares §01's sample.</p>
+<div class="phs2">
+<figure><figcaption><span class="rv r1">Rev 1</span><b>Live.</b> <code>ui/Drawer</code> is <code>ui/Sheet</code> below 768 px, so one call site gives both. Role and remove take their own row in a card, as today.</figcaption><div id="ph" data-live></div></figure>
+<figure><figcaption><span class="rv r1">Rev 1</span><b>The form.</b> Fields stack. The troughs go full width with 42 px segments. The confirm is on top, nearest the thumb.</figcaption><div id="p-form" class="dkst"></div></figure>
+<figure><figcaption><span class="rv r1">Rev 1</span><b>The link.</b> The address wraps, and <b>Copy link</b> is full width. On a phone the next step is a chat app, so copy is the whole job.</figcaption><div id="p-made" class="dkst"></div></figure>
+<figure><figcaption><span class="rv r1">Rev 1</span><b>As a viewer.</b> The list, and Leave at a 44 px height.</figcaption><div id="p-viewer" class="dkst"></div></figure>
+<figure><figcaption><span class="rv r1">Rev 1</span><b>Leave, in a hand.</b> <code>ConfirmDialog</code> stays centred at every width. Its answers stack, the act on top.</figcaption><div id="p-leave" class="dkst"></div></figure>
+</div>
+<p><b>Revoke moves to the foot of its card on a phone</b>, at a 44 px height, as the role and remove controls do on a member card. Nothing in this drawer is a desk job (patterns.md §7g): everything the desk offers, the phone offers, in the same words (P9).</p>
+
+<h2><i>§07</i>A link signs you in, asks for the terms, then joins you, in that order</h2>
+<ol class="vseq">
+<li><b>Open the link</b>The page says who invited you, to which event, and as what. It works signed out.</li>
+<li><b>Sign in with Google</b>The server keeps the link through Google's round trip and brings you back to it.</li>
+<li><b>Accept the terms</b>Only a new account sees this step. It names the event you are about to join.</li>
+<li><b>Join</b>You land on the event's Overview, in the role the link gave.</li>
+</ol>
+<p><b>The landing lives outside <code>RootGate</code></b>, at <code>/invite/&lt;link&gt;</code>, as <code>/terms</code> and <code>/privacy</code> do. It must answer someone signed out, and <code>RootGate</code> sends a signed-out visitor to <code>/login</code>.</p>
+<p><b>The server carries the link through sign-in.</b> Today the callback always lands on <code>/</code> (<code>auth.go</code>). The sign-in button on the landing passes the link to <code>/api/auth/login</code>, which keeps it beside the OAuth state, and the callback returns to the landing.</p>
+<p><b>The terms step comes before the join.</b> A new account has not agreed to anything, so it cannot be put on an event yet. If the person declines, no account is kept (Slice 61's rule), and the link is not used. It still works for them later.</p>
+<p><b>One press joins.</b> Signed out, the button reads <b>Sign in with Google and join</b>, and the join happens when they come back, with no second press. Signed in, the button reads <b>Join as a contributor</b>. A signed-in person always sees what they are joining before anything happens.</p>
+
+<h2><i>§08</i>Every link answers on its own page, even when it can no longer let you in</h2>
+<div class="lg4" id="lands"></div>
+<p><b>The page is Login's</b>: the same ground, the brand mark, a 384 px column (patterns.md §5 and §9). On a 375 px phone the column is the screen less its 16 px margins, so the phone form is the same page. The invite is in the neutral note box, because it is information, not a warning.</p>
+<p><b>A live link shows the inviter, the event, its dates and the role.</b> The link is the secret, so whoever holds it may see what it opens. A locked link shows the email with its middle hidden, so a leaked link does not leak the address.</p>
+<p><b>A dead link shows nothing about the event.</b> Expired, revoked and used up each get their own sentence, because each needs a different next step. None names the event, since the link no longer opens it.</p>
+<p><b>Two refusals are about the account</b>, so they take Login's red box and name the account, and the button asks Google for its chooser (Slice 60's rule). The wrong email for a locked link is one. A closed sign-up is the other. For a person with no account, a locked link that does not match makes no account at all.</p>
+<p><b>A member who opens a link stays as they are.</b> The link never changes a role, and it is not used up by them. A viewer who needs more asks a contributor to change the role in the drawer.</p>
+
+<h2><i>§09</i>Leaving asks, because only a new link brings you back</h2>
+<div class="vg2">
+<figure><figcaption><span class="rv r1">Rev 1</span><b>As Jonas.</b> <code>ConfirmDialog</code>, as for removing someone, with the same red act.</figcaption><div id="f-leave" class="dkst"></div></figure>
+</div>
+<p><b>Leaving is removing yourself</b>, so it takes the confirm that removing someone already has. The sentence says what you lose and what is kept: your changes stay in the event. It also says how to come back, because nobody can undo a leave but another member.</p>
+<p><b>After leaving</b>, the drawer closes and the app goes to Events, where the event is no longer listed. There is no toast. Try it live in §01: the drawer then says what happened.</p>
+
+<h2><i>§10</i>The owner hands the event to someone already on it, and stays as a contributor</h2>
+<div class="vg2">
+<figure><figcaption><span class="rv r2">Rev 2</span><b>Owner… in a role list.</b> Only the owner sees that third choice. It asks before anything changes. <span class="r2t">Its last paragraph now says the catalog is copied.</span></figcaption><div id="f-own" class="dkst"></div></figure>
+<figure><figcaption><span class="rv r2">Rev 2</span><b>After.</b> Maja is a contributor, Jonas's row is locked as the owner, and Maja can now leave. <span class="r2t">Try it in §01: after the handover, the Overview's Inventory row reads <i>Maja's gear, Jonas's copy</i>.</span></figcaption><div id="f-after" class="dkst"></div></figure>
+</div>
+<p><b>The handover is a third answer in the role list</b>, not a new button. The role list is where you change what someone is on this event, and owner is one more thing they can be. The ellipsis says a question follows. If you cancel, the list goes back to the role it had.</p>
+<p><b>It is a <code>Dialog</code> with the amber primary, not a red confirm.</b> Nothing is destroyed. This is the same call as opening sign-up in Slice 60. But it asks, because only the new owner can undo it.</p>
+<p><b>The old owner becomes a contributor</b>, with no choice in the dialog. A contributor keeps every right they had except being the one nobody can remove. If they want less, the new owner can change it in one step.</p>
+<p><b>What changes with ownership is small, and the dialog says what it is.</b> The code shows that a contributor can already do everything an owner can, including deleting the event. Ownership decides two things: nobody can remove the owner, and the event is deleted with the owner's account. So the dialog says the second one.</p>
+<p class="r2t"><b>The catalog is copied for the new owner, and the event moves onto the copy.</b> An event uses its owner's inventory. If the catalog stayed with the old owner, the event would lose its gear list the day that person deleted their account. So the handover makes a copy owned by the new owner, with the same name, and points the event at it. The old owner keeps their own catalog. From then on the two are separate: an edit to one does not reach the other. The dialog says all three things.</p>
+<p class="r2t"><b>The copy counts against the new owner's limit on inventories</b> (Slice 59), as the event counts against their limit on events. If either is reached, the dialog shows the server's refusal inline and nothing changes.</p>
+<p><b>Only a current member can be made owner.</b> The new owner's limit on owned events applies (Slice 59). If they are at it, the dialog shows the server's refusal inline.</p>
+
+<h2><i>§11</i>The list of people shrinks to the people you already work with</h2>
+<div class="tbl"><table>
+<thead><tr><th></th><th>Today</th><th>After</th></tr></thead>
+<tbody>
+<tr><td>Who <code>GET /users</code> lists</td><td>Every account, to every signed-in user</td><td>People who share at least one event with you</td></tr>
+<tr><td>What the picker offers</td><td>Every account not on this event</td><td>Those people, minus the ones on this event</td></tr>
+<tr><td>Someone who never signed in</td><td>Cannot be invited</td><td>Gets a link</td></tr>
+<tr><td>A viewer's drawer</td><td>Never asks for the list</td><td>Still never asks</td></tr>
+</tbody></table></div>
+<p><b>"Share an event" counts every role</b>, both directions: events you own, and events you are a member of. Nobody else's name or email reaches the page.</p>
+
+<h2><i>§12</i>What design/ has to say before this ships</h2>
+<p>Very little. Every part is a component the app already has: <code>ui/Drawer</code> and <code>ui/Sheet</code>, <code>DrawerSection</code>, <code>GearCard</code> and its accent, <code>GearForm</code>, <code>FieldStack</code>, the trough, <code>Pill</code>, <code>ConfirmDialog</code>, <code>Dialog</code>, Login's page and boxes, and the accept step. No new value and no new colour. Three lines would change:</p>
+<ul>
+<li><b>patterns.md §5</b>: a new row, <i>A link's landing</i>. Login's ground, the invite in the neutral note box, a dead link in the neutral box without the event, and the two account refusals in the red box.</li>
+<li><b>patterns.md §5</b>, <i>The accept step</i>: when a link brought the person, the card adds one line naming the event, and the primary reads <b>Accept and join</b>.</li>
+<li><b>components.md</b> §<code>ui/GearList</code>: a secret shown once is a <code>GearCard</code> in the accent tint, with the value as selectable mono text and a <b>Copy</b> primary beside a sentence that says it is shown once.</li>
+</ul>
+
+<h2><i>§13</i><span class="r2t">Review settled every open question</span></h2>
+<ol class="r2t">
+<li><b>A link does not let a new account in while sign-up is closed.</b> The admin's switch stays the only door. The landing says the link works once sign-up opens.</li>
+<li><b>A link is shown once.</b> Only a hash is stored. A person who closes the drawer before copying revokes it and makes a new one.</li>
+<li><b>A contributor can revoke any live link</b>, including one the owner made.</li>
+<li><b>A handover copies the catalog.</b> The new owner gets their own copy of the catalog the event uses, the event moves onto it, and the old owner keeps theirs. The two are separate from then on (§10).</li>
+<li><b>An event holds at most 20 live links.</b> The 21st is refused with the server's message, as Slice 59's limits are.</li>
+<li><b>A link outlives its maker's access.</b> A link Jonas made keeps working if Jonas leaves or is removed. Anyone who can share can revoke it.</li>
+</ol>
+
+<h2><i>§14</i>Left out on purpose</h2>
+<ul>
+<li><b>Sending anything.</b> No mail, no notice to the inviter when a link is used, no notice to a person who is added, removed or made owner.</li>
+<li><b>Showing a link again.</b> <span class="r2t">It is shown once (§13).</span></li>
+<li class="r2t"><b>Keeping the two catalogs in step after a handover.</b> The copy and the original are separate. Nothing syncs a change from one to the other, and the old owner's later edits never reach the event.</li>
+<li><b>Inviting as owner.</b> A link gives contributor or viewer. Ownership moves only by handover, to someone already on the event.</li>
+<li><b>Changing an existing member's role by link.</b> The drawer's role list does that.</li>
+<li><b>Extending a link.</b> Its expiry is fixed when it is made. Make a new one.</li>
+<li><b>A history of used, expired and revoked links.</b> The drawer lists only live links. The audit log of Slice 60 records admin acts and sign-ins, not invites.</li>
+<li><b>An admin way into an event.</b> An admin joins an event by link, like anyone else.</li>
+<li><b>An owner leaving without a handover.</b> The owner hands the event on first, or deletes it.</li>
+<li><b>Several links at once, or a link for several emails.</b> One link, one optional email.</li>
+</ul>
+</main>
+<script>{
+/* the sample: one event, three people on it, three more who share other events with whoever you are, two live links */
+const P={1:['Maja Lindqvist','maja.lindqvist@gmail.com'],2:['Jonas Berg','jonas.berg@ljudbolaget.se'],3:['Sofia Ek','sofia.ek@gmail.com'],4:['Erik Sandberg','erik.sandberg@gmail.com'],5:['Ida Persson','ida.p@stagecrew.se'],6:['Lina Hassan','lina.hassan@gmail.com']};
+const EV='Midsommar at Folkets park',DATES='19 to 21 June 2027',BASE='https://patchplanner.net/invite/';
+const W={owner:'Owner',contributor:'Contributor',viewer:'Viewer'};
+const A={contributor:'a contributor',viewer:'a viewer'};
+const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const ini=n=>n.split(/\s+/).slice(0,2).map(p=>p[0]).join('').toUpperCase();
+const S0=()=>({me:1,mem:[[1,'owner'],[2,'contributor'],[3,'viewer']],co:[4,5,6],
+ inv:[{k:'Xq7vR2mTzL9wPa4sYe0kBn',role:'viewer',lock:'tomas@nybergsound.com',once:1,days:6,by:2,used:0},
+      {k:'h3Fq9xVb2mTzR7wLpA0sJc',role:'contributor',lock:'',once:0,days:29,by:1,used:1}],
+ form:'',made:'',copied:0,info:0,dlg:null,d:{role:'contributor',exp:7,once:1,lock:'',err:''},a:{p:'',role:'contributor'}});
+const st=f=>{const s=S0();f(s);return s};
+const role=(s,id)=>(s.mem.find(m=>m[0]===id)||[])[1];
+const TRASH='<svg class="ic s" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+const CABLE='<svg class="ic l" viewBox="0 0 24 24"><path d="M17 21v-2a1 1 0 0 1-1-1v-1a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1"/><path d="M19 15V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V9"/><path d="M21 21v-2h-4"/><path d="M3 5h4V3"/><path d="M7 5a1 1 0 0 1 1 1v1a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1V3"/></svg>';
+const seg=(a,o,v)=>`<div class="sg" role="group">${o.map(([x,l])=>`<button type="button" data-a="${a}" data-v="${x}" aria-pressed="${String(x)===String(v)}">${l}</button>`).join('')}</div>`;
+const ROLES=[['contributor','Contributor'],['viewer','Viewer']];
+
+const note=()=>`<div class="vnt"><p>A <b>contributor</b> can change everything in this event. A <b>viewer</b> can read it and change nothing.</p><p>A link lets anyone who has it join, unless you lock it to one email. PatchPlanner sends nothing: you copy the link and send it yourself.</p><p>To leave an event you own, make someone else the owner first.</p></div>`;
+
+function member(s,[id,r],ph){
+ const me=role(s,s.me),you=id===s.me,lock=me==='viewer'||r==='owner'||you;
+ const o=ROLES.concat(me==='owner'?[['owner','Owner…']]:[]);
+ const ctl=lock?'':`<select class="in vsel" data-a="role" data-id="${id}" aria-label="Role for ${P[id][0]}">${o.map(([v,l])=>`<option value="${v}"${v===r?' selected':''}>${l}</option>`).join('')}</select><button class="vtr" type="button" data-a="rm" data-id="${id}" aria-label="Remove ${P[id][0]}">${TRASH}</button>`;
+ return `<div class="vc"><div class="vt"><span class="vav">${ini(P[id][0])}</span><span class="vnm">${P[id][0]}</span>${you?'<span class="vpl">You</span>':''}<span class="sp"></span>${lock?`<span class="vpl">${W[r]}</span>`:''}${ph?'':ctl}</div><div class="vem">${P[id][1]}</div>${ph&&ctl?`<div class="vctl">${ctl}</div>`:''}</div>`;
+}
+function invite(s,i,ph){
+ const made=s.made===i.k,d=i.days;
+ const rv=`<button class="vrv" type="button" data-a="revoke" data-k="${i.k}">Revoke</button>`;
+ const used=i.once?'':`<span>${i.used?`Used by <b>${i.used}</b>`:'Not used yet'}</span>`;
+ return `<div class="vc${made?' ac':''}"><div class="vt"><span class="vnm${i.lock?'':' vq'}">${i.lock?esc(i.lock):'Anyone with the link'}</span><span class="vpl">${W[i.role]}</span><span class="sp"></span>${ph?'':rv}</div>`+
+  `<div class="vsp"><span>${i.once?'Works once':'Works until it expires'}</span>${used}<span>Expires in <b>${d} day${d>1?'s':''}</b></span><span>Made by <b>${i.by===s.me?'you':P[i.by][0]}</b></span></div>`+
+  (made?`<code class="vurl">${BASE+i.k}</code><div class="vcp"><span class="say">Copy it now. The link is shown only this once.</span><button class="btn pri xs" type="button" data-a="copy">${s.copied?'Copied':'Copy link'}</button></div>`:'')+
+  (ph?rv:'')+'</div>';
+}
+function addForm(s){
+ const av=s.co.filter(id=>!role(s,id));
+ const acts=b=>`<div class="vfa"><button class="btn gh" type="button" data-a="cancel">Cancel</button>${b}</div>`;
+ if(!av.length)return `<div class="gf"><p class="say">Everyone you share another event with is already on this one. To bring in someone new, make a link.</p>${acts('<button class="btn pri xs" type="button" data-a="open-link">Make a link</button>')}</div>`;
+ return `<div class="gf"><label class="fs"><span class="lab2">Person</span><select class="in" data-a="a-p"><option value="">Choose someone you work with…</option>${av.map(id=>`<option value="${id}"${String(id)===String(s.a.p)?' selected':''}>${P[id][0]} (${P[id][1]})</option>`).join('')}</select></label>`+
+  `<div class="fs h"><span class="lab2">Role</span>${seg('a-role',ROLES,s.a.role)}</div>${acts(`<button class="btn pri xs" type="button" data-a="add"${s.a.p?'':' disabled'}>Add</button>`)}</div>`;
+}
+function linkForm(s,ph){
+ const d=s.d;
+ return `<div class="gf"><div class="fs h"><span class="lab2">Role</span>${seg('d-role',ROLES,d.role)}</div>`+
+  `<div class="fs h"><span class="lab2">Expires in</span>${seg('d-exp',[[1,'1 day'],[7,'7 days'],[30,'30 days']],d.exp)}</div>`+
+  `<div class="fs"><span class="lab2">Works</span>${seg('d-once',[[1,'Once'],[0,'Until it expires']],d.once)}</div>`+
+  `<label class="fs"><span class="lab2">Only for this email</span><input class="in" id="lock-${ph?'p':'d'}" data-a="d-lock" type="email" autocomplete="off" placeholder="Empty: anyone with the link" value="${esc(d.lock)}"></label>`+
+  (d.err?`<p class="ver">${d.err}</p>`:'')+
+  `<div class="vfa"><button class="btn gh" type="button" data-a="cancel">Cancel</button><button class="btn pri xs" type="button" data-a="create">Create link</button></div></div>`;
+}
+function body(s,ph){
+ const me=role(s,s.me);
+ if(!me)return `<p class="vgone">You left ${EV}. In the app the drawer closes and you land on Events, where the event is no longer listed.</p>`;
+ const ro=me==='viewer';
+ let h=`<section class="vsec"><div class="vsh"><span class="lab2">People</span><span class="n">${s.mem.length}</span><span class="sp"></span>${!ro&&s.form!=='add'?'<button class="btn ol xs" type="button" data-a="open-add">+ Add</button>':''}</div>`;
+ if(s.form==='add')h+=addForm(s);
+ h+=s.mem.map(m=>member(s,m,ph)).join('')+'</section>';
+ if(!ro){
+  h+=`<section class="vsec"><div class="vsh"><span class="lab2">Invite links</span><span class="n">${s.inv.length}</span><span class="sp"></span>${s.form!=='link'?'<button class="btn ol xs" type="button" data-a="open-link">+ Link</button>':''}</div>`;
+  if(s.form==='link')h+=linkForm(s,ph);
+  const inv=s.inv.slice().sort((a,b)=>(b.k===s.made)-(a.k===s.made));
+  h+=inv.length?inv.map(i=>invite(s,i,ph)).join(''):(s.form==='link'?'':'<p class="vempty">No live links. A link lets in someone who has never signed in.</p>');
+  h+='</section>';
+ }
+ if(me!=='owner')h+='<button class="vleave" type="button" data-a="leave">Leave this event…</button>';
+ return h;
+}
+function dlg(s,ph){
+ const D=s.dlg;let t,b,ok,cls='dz',w='';
+ if(D.t==='rm'){t='Remove access';b=`<p><b>${P[D.id][0]}</b> loses access to this event immediately. Nothing already changed is undone, and you can invite them again.</p>`;ok='Remove'}
+ if(D.t==='leave'){t='Leave this event';b=`<p>You lose access to <b>${EV}</b> at once. Nothing you changed in it is undone.</p><p>To come back, you need a new link from someone who is still on it.</p>`;ok='Leave event'}
+ if(D.t==='own'){const n=P[D.id][0],f=n.split(' ')[0];t=`Hand the event to ${n}`;cls='pri';w=' w2';
+  b=`<p><b>${n}</b> becomes the owner of <b>${EV}</b>. You stay on it as a contributor.</p><p>Only the owner can hand the event on, so only ${f} can give it back. If ${f} deletes their account, the event is deleted with it.</p><p class="r2t">${f} gets their own copy of your catalog, <b>Maja's gear</b>, and the event moves onto it. You keep yours. From then on the two are separate: an edit to one does not reach the other.</p>`;ok=`Make ${f} the owner`}
+ const box=`<div class="dg${w}" role="dialog" aria-label="${t}"><div class="dgh"><b>${t}</b><button class="dgx" type="button" data-a="dlg-no" aria-label="Close">×</button></div><div class="dgb">${b}<div class="dga"><button class="btn gh bmd" type="button" data-a="dlg-no">Cancel</button><button class="btn ${cls} bmd" type="button" data-a="dlg-ok">${ok}</button></div></div></div>`;
+ return ph?`<div class="pov c">${box}</div>`:`<div class="ov">${box}</div>`;
+}
+function desk(s){
+ return `<div class="vst"><div class="vbg"><h5>${EV}</h5><span class="d">${DATES}</span><div class="rw"><span>Venue</span><b>Folkets park, Malmö</b></div><div class="rw"><span>Inventory</span>${s.cat?`<b class="r2t">Maja's gear, ${s.cat}'s copy</b>`:"<b>Maja's gear</b>"}</div><div class="rw"><span>Who has access</span><b>${s.mem.length} people</b></div></div><div class="vscr"></div>`+
+  `<div class="vd" role="dialog" aria-label="Who has access"><div class="vdh"><div><div class="vtl"><h4>Who has access</h4><button class="vinf" type="button" data-a="info" aria-pressed="${!!s.info}" aria-label="About access">i</button></div><p class="sub">Everyone here can open this event</p>${s.info?note():''}</div><button class="x2" type="button" data-a="close" aria-label="Close">×</button></div><div class="vdb">${body(s,0)}</div></div>${s.dlg?dlg(s,0):''}</div>`;
+}
+function phone(s){
+ const me=s.me;
+ return `<div class="ph"><div class="phh"><span><span class="bm">${CABLE}</span>PatchPlanner</span><span class="av">${ini(P[me][0])}</span></div><div class="dim"><div class="rw"><span>Venue</span><span>Folkets park</span></div><div class="rw"><span>Who has access</span><span>${s.mem.length} people</span></div></div>`+
+  `<div class="pov"><div class="psh vm" role="dialog" aria-label="Who has access"><div class="hd2"><div><b>Who has access</b><span>Everyone here can open this event</span></div><button class="vinf" type="button" data-a="info" aria-pressed="${!!s.info}" aria-label="About access">i</button><button class="x3" type="button" data-a="close" aria-label="Close">×</button></div><div class="vdb">${s.info?note():''}${body(s,1)}</div></div></div>${s.dlg?dlg(s,1):''}</div>`;
+}
+
+/* the landing page, one per state */
+const brand=`<div><span class="bm">${CABLE}</span><h4>PatchPlanner</h4><p class="tg2">AVL event planning</p></div>`;
+const leg='<div class="vleg"><span>Terms of Service</span><span>Privacy Policy</span></div>';
+const card=(r,lock)=>`<div class="vinv">Maja Lindqvist invited you to<span class="ev">${EV}</span><span class="dt">${DATES}</span><p>As ${A[r]} you ${r==='viewer'?'can read everything in this event and change nothing':'can change everything in this event'}. The link works until <b>28 December</b>.</p>${lock?'<p>It works only for the Google account <b>to•••@nybergsound.com</b>.</p>':''}</div>`;
+const who=e=>`<div class="who">Signed in as&nbsp;<b>${e}</b></div>`;
+const dead=(t,x,e)=>`${e?who(e):''}<div class="vinv dead"><b>${t}</b>${x}</div><span class="go gh">${e?'Go to your events':'Go to PatchPlanner'}</span>`;
+const LANDS=[
+ ['Signed out.','The invite, and one button. Google first, then back here, then the join, with no second press.',
+  brand+card('contributor')+'<span class="go">Sign in with Google and join</span>'+leg],
+ ['Signed out, locked to an email.','The email is shown with its middle hidden.',
+  brand+card('viewer',1)+'<span class="go">Sign in with Google and join</span>'+leg],
+ ['A new account.','Slice 61\'s accept step, before the join. It gains one line, and its primary says what happens next.',
+  `<div class="vacc"><div class="h"><b>Before you start</b><span>Signed in as <b>tomas@nybergsound.com</b>.</span></div><div class="c"><span>PatchPlanner has terms of service and a privacy policy. Read them, then accept them to continue.</span><div><div class="dr"><div>Terms of Service<br><span>Version 1, effective 21 Dec 2026</span></div><a>Read</a></div><div class="dr"><div>Privacy Policy<br><span>Version 1, effective 21 Dec 2026</span></div><a>Read</a></div></div><div class="j">Then you join <b>${EV}</b> as a viewer.</div></div><div class="f"><span class="btn gh">Decline and sign out</span><span class="btn pri">Accept and join</span></div></div>`],
+ ['Signed in, not on the event.','One press joins. The account is named, with a way to switch.',
+  brand+who('ida.p@stagecrew.se')+card('contributor')+'<span class="go">Join as a contributor</span><span class="lk">Not you? Sign in with another Google account</span>'],
+ ['Already on the event.','The link does nothing to your role and is not used up.',
+  brand+who('sofia.ek@gmail.com')+`<div class="vinv">You are already on <span class="ev">${EV}</span><span class="dt">as a viewer</span><p>This link does not change your role. To get more, ask a contributor on the event.</p></div><span class="go">Open the event</span>`],
+ ['Expired.','Nothing about the event.',
+  brand+dead('This link has expired','It stopped working on 14 December. Ask the person who sent it for a new one.','')],
+ ['Revoked.','Someone turned it off.',
+  brand+dead('This link was turned off','Someone on the event revoked it. Ask the person who sent it for a new one.','')],
+ ['Used up.','A link that works once, already used.',
+  brand+dead('This link was already used','It worked once, and someone joined with it. If that was not you, ask the person who sent it for a new one.','erik.sandberg@gmail.com')],
+ ['Locked to someone else.','A refusal about the account, so the red box names it and the button opens Google\'s chooser.',
+  brand+'<p class="err">This link is for <b>to•••@nybergsound.com</b>. You are signed in as <b>lina.hassan@gmail.com</b>.</p><span class="go">Sign in with another Google account</span>'],
+ ['Sign-up is closed.','Slice 60\'s refusal, kept on this page so the link is not lost. Settled in §13.',
+  brand+'<p class="err">Sign-up is closed, and <b>marcus.holm@gmail.com</b> is not on the list. This link still works when sign-up opens, until 28 December.</p><span class="go">Sign in with another Google account</span>'],
+];
+document.getElementById('lands').innerHTML=LANDS.map(([t,c,h],i)=>`<figure><figcaption><span class="rv r1">Rev 1</span><b>${t}</b> ${c}</figcaption><div class="lgn v"><div>${h}</div></div></figure>`).join('');
+
+/* the fixed specimens */
+const mk=s=>{s.inv.unshift({k:'tP4nW8cZr1yQ6vH0mK3dLs',role:'contributor',lock:'',once:1,days:7,by:s.me,used:0});s.made='tP4nW8cZr1yQ6vH0mK3dLs'};
+const put=(id,html)=>{document.getElementById(id).innerHTML=html};
+put('f-form',desk(st(s=>{s.form='link'})));
+put('f-made',desk(st(mk)));
+put('f-contrib',desk(st(s=>{s.me=2})));
+put('f-add',desk(st(s=>{s.form='add';s.a.p='5'})));
+put('f-add0',desk(st(s=>{s.form='add';s.mem.push([4,'viewer'],[5,'contributor'],[6,'viewer'])})));
+put('f-viewer',desk(st(s=>{s.me=3})));
+put('f-leave',desk(st(s=>{s.me=2;s.dlg={t:'leave'}})));
+put('f-own',desk(st(s=>{s.dlg={t:'own',id:2}})));
+put('f-after',desk(st(s=>{s.mem=[[2,'owner'],[1,'contributor'],[3,'viewer']];s.cat='Jonas'})));
+put('p-form',phone(st(s=>{s.form='link';s.d.lock='tomas@nybergsound.com'})));
+put('p-made',phone(st(mk)));
+put('p-viewer',phone(st(s=>{s.me=3})));
+put('p-leave',phone(st(s=>{s.me=2;s.dlg={t:'leave'}})));
+/* a still specimen opens scrolled to what it is about */
+for(const id of['f-form','f-made','p-form','p-made']){const b=document.querySelector('#'+id+' .vdb'),sec=b.querySelectorAll('.vsec')[1];b.scrollTop=sec.getBoundingClientRect().top-b.getBoundingClientRect().top-8}
+for(const id of['f-viewer','p-viewer'])document.querySelector('#'+id+' .vdb').scrollTop=999;
+
+/* the live sample */
+let L=S0();
+const token=()=>{const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_',r=new Uint8Array(22);crypto.getRandomValues(r);return Array.from(r,x=>a[x&63]).join('')};
+function draw(){
+ const keep=[...document.querySelectorAll('[data-live] .vdb')].map(e=>e.scrollTop);
+ put('live',desk(L));put('ph',phone(L));
+ document.querySelectorAll('[data-live] .vdb').forEach((e,i)=>e.scrollTop=keep[i]||0);
+ put('as','<span>You are</span>'+[1,2,3].map(id=>`<button class="pg" type="button" data-me="${id}" aria-pressed="${L.me===id}">${P[id][0].split(' ')[0]}, ${role(L,id)?W[role(L,id)].toLowerCase():'not on it'}</button>`).join('')+'<button class="pg" type="button" data-me="0">Put the sample back</button>');
+ window.claude?.hot?.snapshot?.(()=>L);
+}
+function act(a,b){
+ const v=b.dataset.v;
+ switch(a){
+  case 'info':L.info^=1;break;
+  case 'close':L.made='';L.copied=0;L.form='';L.info=0;break;
+  case 'open-add':L.form='add';L.a={p:'',role:'contributor'};break;
+  case 'open-link':L.form='link';L.d={role:'contributor',exp:7,once:1,lock:'',err:''};break;
+  case 'cancel':L.form='';break;
+  case 'd-role':L.d.role=v;break;
+  case 'd-exp':L.d.exp=+v;break;
+  case 'd-once':L.d.once=+v;break;
+  case 'a-role':L.a.role=v;break;
+  case 'create':{
+   const e=L.d.lock.trim();
+   if(e&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)){L.d.err='That is not an email address. Leave it empty for anyone with the link.';break}
+   const k=token();L.inv.unshift({k,role:L.d.role,lock:e,once:L.d.once,days:L.d.exp,by:L.me,used:0});L.made=k;L.copied=0;L.form='';break}
+  case 'copy':try{navigator.clipboard.writeText(BASE+L.made).catch(()=>{})}catch(_){}L.copied=1;break;
+  case 'revoke':L.inv=L.inv.filter(i=>i.k!==b.dataset.k);if(L.made===b.dataset.k)L.made='';break;
+  case 'add':if(L.a.p){L.mem.push([+L.a.p,L.a.role]);L.form=''}break;
+  case 'rm':L.dlg={t:'rm',id:+b.dataset.id};break;
+  case 'leave':L.dlg={t:'leave'};break;
+  case 'dlg-no':L.dlg=null;break;
+  case 'dlg-ok':{
+   const D=L.dlg;
+   if(D.t==='rm')L.mem=L.mem.filter(m=>m[0]!==D.id);
+   if(D.t==='leave'){L.mem=L.mem.filter(m=>m[0]!==L.me);L.form='';L.made=''}
+   if(D.t==='own')L.cat=P[D.id][0].split(' ')[0],L.mem=L.mem.map(([id,r])=>[id,id===D.id?'owner':r==='owner'?'contributor':r]).sort((x,y)=>(y[1]==='owner')-(x[1]==='owner'));
+   L.dlg=null;break}
+  default:return;
+ }
+ draw();
+}
+document.addEventListener('click',e=>{
+ const m=e.target.closest('[data-me]');
+ if(m){const id=+m.dataset.me;if(id){L.me=id;L.form='';L.made='';L.dlg=null;L.copied=0}else L=S0();draw();return}
+ const b=e.target.closest('[data-a]');
+ if(!b||!b.closest('[data-live]')||b.tagName==='SELECT'||b.tagName==='INPUT')return;
+ act(b.dataset.a,b);
+});
+document.addEventListener('change',e=>{
+ const b=e.target;if(!b.closest||!b.closest('[data-live]'))return;
+ if(b.dataset.a==='role'){const id=+b.dataset.id;if(b.value==='owner')L.dlg={t:'own',id};else L.mem=L.mem.map(m=>m[0]===id?[id,b.value]:m);draw()}
+ if(b.dataset.a==='a-p'){L.a.p=b.value;draw()}
+});
+document.addEventListener('input',e=>{const b=e.target;if(b.dataset&&b.dataset.a==='d-lock'&&b.closest('[data-live]')){L.d.lock=b.value;L.d.err=''}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&L.dlg){L.dlg=null;draw()}});
+const boot=d=>{if(d&&d.mem)L=Object.assign(S0(),d);draw()};
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
+}</script>
+</body></html>
