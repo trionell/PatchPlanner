@@ -137,11 +137,11 @@ No analytics or advertising cookies, and no third-party scripts.
 
 You have the right to:
 
-- **see** the data we hold about you, and **get a copy** of it. Use *Export my
-  data* in your account settings, or write to us;
+- **see** the data we hold about you, and **get a copy** of it. Use *Download my
+  data* on your Account page, or write to us;
 - have incorrect data **corrected**. Your name and picture come from Google and
   update when you next sign in;
-- have your data **deleted**. Use *Delete account* in your account settings;
+- have your data **deleted**. Use *Delete account* on your Account page;
 - **object to** or **restrict** some processing;
 - **complain** to a supervisory authority, such as Integritetsskyddsmyndigheten (IMY), Sweden.
 

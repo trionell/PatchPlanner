@@ -14,6 +14,7 @@ import (
 	"github.com/trionell/patchplanner/internal/api/middleware"
 	"github.com/trionell/patchplanner/internal/db"
 	"github.com/trionell/patchplanner/internal/domain"
+	"github.com/trionell/patchplanner/internal/legal"
 	"github.com/trionell/patchplanner/internal/service"
 )
 
@@ -29,11 +30,17 @@ type AuthConfig struct {
 	SessionTTL  time.Duration
 	// SessionIdle ends a session that has not been used for this long.
 	SessionIdle time.Duration
+	// Legal is the terms and privacy texts; nil loads the embedded ones.
+	// Now is the clock that decides which version is in force; nil is
+	// time.Now. Both are for tests.
+	Legal *legal.Set
+	Now   func() time.Time
 }
 
 type AuthHandler struct {
 	DB     *sql.DB
 	Config AuthConfig
+	Terms  Terms
 }
 
 const oauthStateCookieName = "pp_oauth_state"
@@ -210,13 +217,27 @@ func (h AuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, h.Config.FrontendURL+"/", http.StatusFound)
 }
 
+// meResponse is the user plus where they stand with the terms, which is
+// what decides whether the client shows the app or the accept step.
+type meResponse struct {
+	domain.User
+	Acceptance      *domain.Acceptance `json:"acceptance"`
+	NeedsAcceptance bool               `json:"needsAcceptance"`
+}
+
 func (h AuthHandler) me(w http.ResponseWriter, r *http.Request) {
 	user, ok := middleware.UserFromContext(r.Context())
 	if !ok {
 		writeError(w, http.StatusUnauthorized, "not authenticated")
 		return
 	}
-	writeJSON(w, http.StatusOK, user)
+	acceptance, err := db.LatestAcceptance(h.DB, user.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "read acceptance")
+		return
+	}
+	terms, privacy := h.Terms.InForce()
+	writeJSON(w, http.StatusOK, meResponse{User: user, Acceptance: acceptance, NeedsAcceptance: db.NeedsAcceptance(acceptance, terms, privacy)})
 }
 
 // logout is intentionally idempotent: a repeat call, or one with no

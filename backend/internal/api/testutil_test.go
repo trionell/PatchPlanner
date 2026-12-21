@@ -21,6 +21,7 @@ import (
 	"github.com/trionell/patchplanner/internal/api/middleware"
 	"github.com/trionell/patchplanner/internal/db"
 	"github.com/trionell/patchplanner/internal/domain"
+	"github.com/trionell/patchplanner/internal/legal"
 	"github.com/trionell/patchplanner/internal/service"
 )
 
@@ -45,11 +46,32 @@ func (stubIdentityProvider) Exchange(context.Context, string) (service.Profile, 
 }
 
 func testAuthConfig() AuthConfig {
+	// Version 1 of both texts not yet in force, so nobody stands at the accept
+	// step and the tests of everything else need not accept first.
+	docs := testLegal(1, 1, time.Now().AddDate(1, 0, 0))
 	return AuthConfig{
 		Provider:    stubIdentityProvider{},
 		FrontendURL: "http://localhost:5173",
 		SessionTTL:  time.Hour,
 		SessionIdle: 2 * time.Hour,
+		Legal:       &docs,
+	}
+}
+
+// testLegal builds a pair of texts at the given versions, both effective on
+// the given day.
+func testLegal(termsVersion, privacyVersion int, effective time.Time) legal.Set {
+	parse := func(name, title string, version int, changes string) legal.Document {
+		text := fmt.Sprintf("# %s\n\n**Version %d · Effective %s**\n\nBody.\n", title, version, effective.UTC().Format("2006-01-02"))
+		doc, err := legal.Parse(name, text, changes)
+		if err != nil {
+			panic(err)
+		}
+		return doc
+	}
+	return legal.Set{
+		Terms:   parse(legal.Terms, "Terms of Service", termsVersion, fmt.Sprintf("## Version %d\n\n- Something changed.\n", termsVersion)),
+		Privacy: parse(legal.Privacy, "Privacy Policy", privacyVersion, ""),
 	}
 }
 
@@ -81,8 +103,14 @@ func newTestServer(t *testing.T) (*httptest.Server, *sql.DB) {
 // newTestServerWithLimits is newTestServer with the rate limits given.
 func newTestServerWithLimits(t *testing.T, limits Limits) (*httptest.Server, *sql.DB) {
 	t.Helper()
+	return newTestServerWithConfig(t, testAuthConfig(), limits)
+}
+
+// newTestServerWithConfig is newTestServer with its own AuthConfig.
+func newTestServerWithConfig(t *testing.T, config AuthConfig, limits Limits) (*httptest.Server, *sql.DB) {
+	t.Helper()
 	database := openMigratedTestDB(t)
-	server := httptest.NewServer(NewRouter(database, testAuthConfig(), limits))
+	server := httptest.NewServer(NewRouter(database, config, limits))
 	t.Cleanup(server.Close)
 
 	token := seedSession(t, database)
