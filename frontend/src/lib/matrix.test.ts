@@ -499,6 +499,8 @@ describe('a stage multi line carrying L+R (stage-multi-stereo-lines)', () => {
     const into = patch.points.filter((point) => point.to === line('<', 5))
     expect(into).toHaveLength(1)
     expect(into[0]).toMatchObject({ shape: 'stereo', role: undefined, rows: [80, 81] })
+    // The line reads as its L side, as the stereo jack feeding it does.
+    expect(patch.feeds.get(line('<', 5))).toBe('source:9>0')
 
     const first = pressSquare(patch, cab, IDLE_SESSION, line('>', 5), 'console_local:1<2')
     const second = pressSquare(patch, cab, first.session, line('>', 5), 'console_local:1<3')
