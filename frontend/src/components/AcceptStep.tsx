@@ -22,19 +22,10 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from './ui/Card'
  * API refuses everything this step does not need.
  */
 export function AcceptStep({ user }: { user: CurrentUser }) {
-  const terms = useQuery({ queryKey: ['legal', 'terms'], queryFn: ({ signal }) => getLegalDoc('terms', signal) })
-  const privacy = useQuery({ queryKey: ['legal', 'privacy'], queryFn: ({ signal }) => getLegalDoc('privacy', signal) })
-  if (!terms.data || !privacy.data) {
-    return terms.isError || privacy.isError ? (
-      <Ground>
-        <p className="text-sm text-zinc-400">The terms could not be loaded. Reload the page to try again.</p>
-      </Ground>
-    ) : null
-  }
-  return <AcceptCard user={user} terms={terms.data} privacy={privacy.data} />
+  return <AcceptStepFor user={user} />
 }
 
-function Ground({ children }: { children: React.ReactNode }) {
+export function Ground({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-[100svh] flex-col items-center justify-center gap-6 bg-zinc-950 px-4 py-8 text-zinc-100">
       <div className="flex flex-col items-center gap-3">
@@ -48,8 +39,43 @@ function Ground({ children }: { children: React.ReactNode }) {
   )
 }
 
+/**
+ * What the step says and does when an invite link brought the person here
+ * (Slice 62): one line naming the event, and a primary that accepts and joins.
+ * `onAccepted` joins and opens the event once the answer is stored.
+ */
+export interface AcceptJoin {
+  eventName: string
+  role: 'contributor' | 'viewer'
+  onAccepted: () => Promise<void>
+}
+
+/** The step on Login's ground — RootGate's, and a link's landing's (Slice 62). */
+export function AcceptStepFor({ user, join }: { user: CurrentUser; join?: AcceptJoin }) {
+  const terms = useQuery({ queryKey: ['legal', 'terms'], queryFn: ({ signal }) => getLegalDoc('terms', signal) })
+  const privacy = useQuery({ queryKey: ['legal', 'privacy'], queryFn: ({ signal }) => getLegalDoc('privacy', signal) })
+  if (!terms.data || !privacy.data) {
+    return terms.isError || privacy.isError ? (
+      <Ground>
+        <p className="text-sm text-zinc-400">The terms could not be loaded. Reload the page to try again.</p>
+      </Ground>
+    ) : null
+  }
+  return <AcceptCard user={user} terms={terms.data} privacy={privacy.data} join={join} />
+}
+
 /** The step itself, given both texts: separate so it renders in a test. */
-export function AcceptCard({ user, terms, privacy }: { user: CurrentUser; terms: LegalDoc; privacy: LegalDoc }) {
+export function AcceptCard({
+  user,
+  terms,
+  privacy,
+  join,
+}: {
+  user: CurrentUser
+  terms: LegalDoc
+  privacy: LegalDoc
+  join?: AcceptJoin
+}) {
   const isMobile = useIsMobile()
   const queryClient = useQueryClient()
   const download = useAccountExport()
@@ -68,6 +94,10 @@ export function AcceptCard({ user, terms, privacy }: { user: CurrentUser; terms:
     setError(null)
     try {
       await acceptTerms(terms.version, privacy.version)
+      if (join) {
+        await join.onAccepted()
+        return
+      }
       await queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
     } catch (e) {
       setBusy(false)
@@ -157,6 +187,11 @@ export function AcceptCard({ user, terms, privacy }: { user: CurrentUser; terms:
               {download.state.status === 'done' && <p className="mt-2 text-xs">Saved {download.state.name}</p>}
             </div>
           )}
+          {join && (
+            <p className="text-zinc-300">
+              Then you join <b className="font-medium text-zinc-100">{join.eventName}</b> as {join.role === 'viewer' ? 'a viewer' : 'a contributor'}.
+            </p>
+          )}
           {error && <p className="text-red-400">{error}</p>}
         </CardContent>
         <CardFooter className={cn(isMobile && 'flex-col-reverse items-stretch')}>
@@ -164,7 +199,7 @@ export function AcceptCard({ user, terms, privacy }: { user: CurrentUser; terms:
             Decline and sign out
           </Button>
           <Button onClick={accept} disabled={busy} className={cn(isMobile && 'h-11')}>
-            Accept and continue
+            {join ? 'Accept and join' : 'Accept and continue'}
           </Button>
         </CardFooter>
       </Card>

@@ -105,6 +105,13 @@ count is a `FieldStack width="count"` only where nothing declares it: a Generic
 desk. The Consoles section is the first instance; a stagebox model would be the
 second.
 
+**A secret shown once is a `GearCard` with `accent`** (Slice 62). The value is
+selectable mono text (`select-all break-all font-mono text-xs`), with one sentence
+under it saying it is shown only this once, and a **Copy** primary beside it that
+reads *Copied* after a press. The card keeps the value until the drawer closes; after
+that the card shows only the thing's settings. On a phone the value wraps and Copy is
+full width. The invite link in *Who has access* is the first instance.
+
 ### `event/graph/` — the canvas
 
 | Export | Notes |

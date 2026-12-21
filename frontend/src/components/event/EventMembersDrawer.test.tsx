@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderToStaticMarkup } from 'react-dom/server'
+import type { ReactNode } from 'react'
+import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { CurrentUser, EventMember } from '../../types'
-import { EventMembersDrawer } from './EventMembersDrawer'
+import type { CurrentUser, EventMember, Invite, InviteCreated } from '../../types'
+import { AddForm, EventMembersDrawer, HandoverDialog, InviteCard, LinkForm } from './EventMembersDrawer'
 
 /**
  * Who can see this event (Slice 38).
@@ -61,23 +63,36 @@ const OTHERS: CurrentUser[] = [
   { ...YOU, id: 9, name: 'Tove Ahlgren', email: 'tove@example.test' },
 ]
 
+const LINKS: Invite[] = [
+  { id: 5, role: 'viewer', lockedEmail: 'tomas@nybergsound.test', singleUse: true, useCount: 0, expiresAt: '2099-01-07 12:00:00', createdBy: 2, createdByName: 'Nina Bergstrom', createdAt: '' },
+  { id: 4, role: 'contributor', singleUse: false, useCount: 1, expiresAt: '2099-01-30 12:00:00', createdBy: 1, createdByName: 'Elin Sandahl', createdAt: '' },
+]
+
+function wrap(node: ReactNode, client = new QueryClient()): string {
+  return renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>{node}</MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
 function render({
   readOnly = false,
   mobile = false,
   users = OTHERS,
   me = YOU,
-}: { readOnly?: boolean; mobile?: boolean; users?: CurrentUser[]; me?: CurrentUser } = {}): string {
+  links = LINKS,
+}: { readOnly?: boolean; mobile?: boolean; users?: CurrentUser[]; me?: CurrentUser; links?: Invite[] } = {}): string {
   setWidth(mobile)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(['event-members', 1], MEMBERS)
   client.setQueryData(['users'], users)
+  client.setQueryData(['event-invites', 1], links)
   client.setQueryData(['auth', 'me'], me)
-  return renderToStaticMarkup(
-    <QueryClientProvider client={client}>
-      <EventMembersDrawer eventId={1} onClose={() => {}} open readOnly={readOnly} />
-    </QueryClientProvider>,
-  )
+  return wrap(<EventMembersDrawer eventId={1} eventName="Midsommar" inventoryName="Elin's gear" onClose={() => {}} open readOnly={readOnly} />, client)
 }
+
+const noop = () => {}
 
 describe('a viewer', () => {
   it('reaches no control that would change anything', () => {
@@ -85,7 +100,7 @@ describe('a viewer', () => {
 
     expect(markup).not.toContain('<select')
     expect(markup).not.toContain('Remove ')
-    expect(markup).not.toContain('>Invite<')
+    expect(markup).not.toContain('Create link')
   })
 
   it('still sees everyone and their role', () => {
@@ -122,7 +137,7 @@ describe('someone who can manage', () => {
 
   it('gets neither on their own row, and it is marked as theirs', () => {
     // Reading as Nina, who is a contributor and so may manage — her own row is
-    // still hers, and leaving an event is not something you do from here.
+    // still hers, and leaving is the button at the foot, behind a confirm.
     const me = { ...YOU, id: 2, name: 'Nina Bergstrom' }
     const markup = render({ me })
 
@@ -134,21 +149,150 @@ describe('someone who can manage', () => {
   })
 })
 
-describe('the invite section', () => {
-  it('offers only people who are not already on the event', () => {
-    const markup = render()
+describe('the add form', () => {
+  const form = (users: CurrentUser[]) =>
+    wrap(
+      <AddForm
+        availableUsers={users}
+        busy={false}
+        error={null}
+        isMobile={false}
+        onCancel={noop}
+        onMakeLink={noop}
+        onRoleChange={noop}
+        onSubmit={noop}
+        onUserChange={noop}
+        role="contributor"
+        userId=""
+      />,
+    )
 
-    expect(markup).toContain('Tove Ahlgren')
-    // The three members are in the list above, never in the picker.
-    expect(markup).not.toContain('Nina Bergstrom (')
+  it('offers the people you already work with', () => {
+    const markup = form(OTHERS)
+    expect(markup).toContain('Tove Ahlgren (tove@example.test)')
+    expect(markup).toContain('Choose someone you work with…')
   })
 
-  it('states why in place of the picker when there is nobody left', () => {
-    const markup = render({ users: [] })
-
-    expect(markup).toContain('Everyone who has signed in is already on this event')
+  it('offers the other way in when there is nobody left', () => {
+    const markup = form([])
+    expect(markup).toContain('Everyone you share another event with is already on this one. To bring in someone new, make a link.')
+    expect(markup).toContain('Make a link')
     // Absent, not disabled — a picker with nothing in it is a control that lies.
-    expect(markup).not.toContain('Choose a person')
+    expect(markup).not.toContain('Choose someone')
+  })
+})
+
+describe('the sections', () => {
+  it('give an owner or contributor one add control each and no open form', () => {
+    const markup = render()
+    expect(markup).toContain('People')
+    expect(markup).toContain('Invite links')
+    expect(markup).not.toContain('Create link')
+    expect(markup).not.toContain('Choose someone')
+  })
+
+  it('give a viewer no links section at all, and a way to leave', () => {
+    const markup = render({ readOnly: true, me: { ...YOU, id: 3, name: 'Petra Holm' } })
+    expect(markup).not.toContain('Invite links')
+    expect(markup).not.toContain('tomas@nybergsound.test')
+    expect(markup).toContain('Leave this event…')
+  })
+
+  it('give the owner no Leave, and Owner… in another member’s role list', () => {
+    const markup = render()
+    expect(markup).not.toContain('Leave this event')
+    expect(markup).toContain('Owner…')
+  })
+
+  it('give a contributor Leave and no Owner…', () => {
+    const markup = render({ me: { ...YOU, id: 2, name: 'Nina Bergstrom' } })
+    expect(markup).toContain('Leave this event…')
+    expect(markup).not.toContain('Owner…')
+  })
+
+  it('say so when there are no live links', () => {
+    expect(render({ links: [] })).toContain('No live links. A link lets in someone who has never signed in.')
+  })
+})
+
+describe('a link', () => {
+  it('is titled by its lock, or quietly by anyone', () => {
+    const markup = render()
+    expect(markup).toContain('tomas@nybergsound.test')
+    expect(markup).toContain('Anyone with the link')
+    expect(markup).toContain('Made by Nina Bergstrom')
+    expect(markup).toContain('Made by you')
+    expect(markup).toContain('Used by 1')
+    expect(markup).toContain('Revoke')
+  })
+
+  it('shows its address once, in the accent tint, with Copy link', () => {
+    setWidth(false)
+    const made: InviteCreated = { ...LINKS[0]!, url: 'https://patchplanner.net/invite/tP4nW8cZr1yQ6vH0mK3dLs' }
+    const markup = wrap(<InviteCard copied={false} invite={made} isMobile={false} made={made} myId={1} now={new Date('2099-01-01T00:00:00Z')} onCopy={noop} onRevoke={noop} />)
+    expect(markup).toContain('select-all')
+    expect(markup).toContain('https://patchplanner.net/invite/tP4nW8cZr1yQ6vH0mK3dLs')
+    expect(markup).toContain('Copy it now. The link is shown only this once.')
+    expect(markup).toContain('Copy link')
+    expect(markup).toContain('border-amber-500/35')
+  })
+
+  it('puts Revoke at the foot of its card at 44 px on a phone', () => {
+    const markup = wrap(<InviteCard copied={false} invite={LINKS[0]!} isMobile made={null} myId={1} now={new Date('2099-01-01T00:00:00Z')} onCopy={noop} onRevoke={noop} />)
+    expect(markup).toContain('h-11 w-full')
+  })
+})
+
+describe('the link form', () => {
+  const form = (mobile: boolean, error: string | null = null) =>
+    wrap(
+      <LinkForm
+        busy={false}
+        error={error}
+        isMobile={mobile}
+        onCancel={noop}
+        onChange={noop}
+        onSubmit={noop}
+        value={{ role: 'contributor', expires: '7', uses: 'once', email: '' }}
+      />,
+    )
+
+  it('offers its four choices with Contributor, 7 days and Once chosen', () => {
+    const markup = form(false)
+    for (const word of ['Contributor', 'Viewer', '1 day', '7 days', '30 days', 'Once', 'Until it expires', 'Only for this email', 'Create link']) {
+      expect(markup).toContain(word)
+    }
+    expect(markup.match(/aria-pressed="true"/g)).toHaveLength(3)
+  })
+
+  it('goes full width with 42 px segments on a phone', () => {
+    expect(form(true)).toContain('h-[42px] flex-1')
+  })
+})
+
+describe('the handover', () => {
+  it('says what moves, including the catalog copy, with the amber primary', () => {
+    const markup = wrap(
+      <HandoverDialog
+        busy={false}
+        error={null}
+        eventName="Midsommar"
+        inventoryName="Elin's gear"
+        isMobile={false}
+        member={MEMBERS[1]!}
+        onCancel={noop}
+        onConfirm={noop}
+      />,
+    )
+    expect(markup).toContain('Hand the event to Nina Bergstrom')
+    expect(markup).toContain('You stay on it as a contributor.')
+    expect(markup).toContain('so only Nina can give it back')
+    expect(markup).toContain('If Nina deletes their account, the event is deleted with it.')
+    expect(markup).toContain('Nina gets their own copy of your catalog')
+    expect(markup).toContain('From then on the two are separate: an edit to one does not reach the other.')
+    expect(markup).toContain('Make Nina the owner')
+    expect(markup).toContain('bg-amber-500')
+    expect(markup).not.toContain('bg-red-500')
   })
 })
 

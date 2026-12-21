@@ -94,6 +94,39 @@ export interface EventMember {
   createdAt: string
 }
 
+/** One live invite link as the Sharing drawer lists it (Slice 62). Never the token. */
+export interface Invite {
+  id: number
+  role: 'contributor' | 'viewer'
+  lockedEmail?: string
+  singleUse: boolean
+  useCount: number
+  /** UTC, `YYYY-MM-DD HH:MM:SS`. */
+  expiresAt: string
+  createdBy?: number
+  createdByName?: string
+  createdAt: string
+}
+
+/** The one response that carries the link's address. */
+export interface InviteCreated extends Invite {
+  url: string
+}
+
+export type InviteState = 'live' | 'member' | 'expired' | 'revoked' | 'used' | 'unknown' | 'wrong_account'
+
+/** What a link's landing page shows. `event` only while the link still opens it. */
+export interface InvitePreview {
+  state: InviteState
+  event?: { id: number; name: string; startDate?: string; endDate?: string }
+  role?: 'contributor' | 'viewer'
+  inviterName?: string
+  expiresAt?: string
+  lockedEmailMasked?: string
+  memberRole?: EventMember['role']
+  signedInEmail?: string
+}
+
 export interface InventoryCategory {
   id: number
   name: string

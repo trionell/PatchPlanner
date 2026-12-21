@@ -11,3 +11,10 @@ export const updateMemberRole = (eventId: number, userId: number, role: 'contrib
 
 export const removeMember = (eventId: number, userId: number) =>
   request<void>(`/events/${eventId}/members/${userId}`, { method: 'DELETE' })
+
+/** Ends your own membership. The owner hands the event on instead. */
+export const leaveEvent = (eventId: number) => request<void>(`/events/${eventId}/leave`, { method: 'POST' })
+
+/** Hands the event to a member; the catalog is copied for them (Slice 62). */
+export const transferOwnership = (eventId: number, userId: number) =>
+  request<void>(`/events/${eventId}/transfer`, { method: 'POST', body: JSON.stringify({ userId }) })

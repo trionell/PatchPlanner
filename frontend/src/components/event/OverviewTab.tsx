@@ -143,7 +143,14 @@ export function OverviewTab({ eventId, readOnly = false }: { eventId: number; re
   */
   const membersList = membersQuery.data ?? []
   const accessDrawer = (
-    <EventMembersDrawer eventId={eventId} onClose={() => setAccess(false)} open={access} readOnly={readOnly} />
+    <EventMembersDrawer
+      eventId={eventId}
+      eventName={event?.name}
+      inventoryName={inventoryQuery.data?.name}
+      onClose={() => setAccess(false)}
+      open={access}
+      readOnly={readOnly}
+    />
   )
   const accessTitle = accessCountLine(membersList)
   const accessSubtitle = accessRoleLine(membersList, user?.id ?? -1)
