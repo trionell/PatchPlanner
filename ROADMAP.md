@@ -2,17 +2,16 @@
 
 ## What remains
 
-**Slices 0–43 and 46–60 are delivered.** This file is a per-slice record written
+**Slices 0–43 and 46–61 are delivered.** This file is a per-slice record written
 after delivery; everything below this section is history. Three defects are open: D7, D11 and D12.
 Slice 46 — the stage plot icon set redrawn by hand — is on
 `redraw-stage-plot-icons` and awaiting the user's decision to merge. Slice 53 —
 device jacks — merged 2026-12-16, and Slice 54 — duplicate in the Rig drawer —
-merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21. Slice 60 — the admin console — merged 2026-12-21. Slice 61 — terms, privacy, export and self-delete — is delivered on `account-legal` and awaiting the user's decision to merge.
+merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21. Slice 60 — the admin console — merged 2026-12-21. Slice 61 — terms, privacy, export and self-delete — merged 2026-12-21.
 
 | | |
 |---|---|
 | **D7** — Resizing an element leaves the third dimension behind | open |
-| **Slice 61** — Terms, privacy, account deletion and export | delivered on `account-legal`, awaiting merge |
 | **Slice 62** — Invites by link | planned |
 | **Slice 63** — Operations, and opening sign-up | planned |
 | **Slice 64** — Dependency major versions | planned |
@@ -196,8 +195,9 @@ privacy policy URL. **63** is last.
   - Every `/admin` route is checked server-side, and the area is hidden from
     everyone else (see *Hide, don't just block*). No admin endpoint returns
     event or inventory content.
-- **Slice 61 — Terms, privacy, account deletion and export** (`openspec/changes/account-legal`).
-  **Delivered on `account-legal` 2026-12-21, not merged.** Mockup approved by the
+- **Slice 61 — Terms, privacy, account deletion and export** (`openspec/changes/archive/2026-12-21-account-legal`).
+  **Merged to main 2026-12-21; archived the same day, its specs synced into
+  `legal-documents`, `terms-acceptance`, `account-self-service` and `audit-log`.** Mockup approved by the
   user 2026-12-21 with every assumption accepted. Migration 065.
 
   **What it delivered:**
