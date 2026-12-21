@@ -14,8 +14,11 @@
 #
 # Unlike some reverse proxies, nginx does not add X-Forwarded-Proto on
 # its own. The application's session cookie Secure flag depends on the
-# X-Forwarded-Proto header reaching it (backend/internal/api/auth.go,
-# requestIsSecure) — don't drop that line if you write your own config.
+# X-Forwarded-Proto header reaching it (and HSTS too;
+# backend/internal/api/middleware/security.go, RequestIsSecure) — don't drop
+# that line if you write your own config. Nor X-Real-IP: the sign-in rate
+# limit is per client IP, and without it every visitor shares one bucket
+# (middleware/ratelimit.go, ClientIP).
 
 server {
     listen 80;

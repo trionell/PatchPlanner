@@ -82,6 +82,9 @@ func (h InventoriesHandler) create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "name is required")
 		return
 	}
+	if count, err := dbstore.CountOwnedInventories(h.DB, user.ID); !underCap(w, count, err, maxOwnedInventories, "inventories") {
+		return
+	}
 	created, err := dbstore.CreateInventory(h.DB, user.ID, payload.Name)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -166,6 +169,9 @@ func (h InventoriesHandler) duplicate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, _ := middleware.UserFromContext(r.Context())
+	if count, err := dbstore.CountOwnedInventories(h.DB, user.ID); !underCap(w, count, err, maxOwnedInventories, "inventories") {
+		return
+	}
 	created, err := dbstore.DuplicateInventory(h.DB, inventoryID, user.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())

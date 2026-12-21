@@ -8,12 +8,16 @@ import (
 	"github.com/trionell/patchplanner/internal/api/middleware"
 )
 
-func NewRouter(db *sql.DB, auth AuthConfig) http.Handler {
+func NewRouter(db *sql.DB, auth AuthConfig, limits Limits) http.Handler {
 	r := chi.NewRouter()
 	authHandler := AuthHandler{DB: db, Config: auth}
-	authHandler.Register(r)
 	r.Group(func(r chi.Router) {
-		r.Use(middleware.RequireAuth(db))
+		r.Use(middleware.LimitByIP(limits.SignIn))
+		authHandler.Register(r)
+	})
+	r.Group(func(r chi.Router) {
+		r.Use(middleware.RequireAuth(db, auth.SessionIdle))
+		r.Use(middleware.LimitWritesByUser(limits.Writes))
 		authHandler.RegisterMe(r)
 		UsersHandler{DB: db}.Register(r)
 		EventsHandler{DB: db}.Register(r)
@@ -38,9 +42,9 @@ func NewRouter(db *sql.DB, auth AuthConfig) http.Handler {
 			ReferenceHandler{DB: db}.Register(er)
 			AudioPatchHandler{DB: db}.Register(er)
 			LightingHandler{DB: db}.Register(er)
-			RentalHandler{DB: db}.Register(er)
+			RentalHandler{DB: db, Exports: limits.Exports}.Register(er)
 			OwnedHandler{DB: db}.RegisterEventEquipment(er)
-			StagePlotsHandler{DB: db}.Register(er)
+			StagePlotsHandler{DB: db, Exports: limits.Exports}.Register(er)
 		})
 	})
 	return r

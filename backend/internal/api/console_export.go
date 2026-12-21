@@ -15,7 +15,7 @@ import (
 // the preview of what that file holds and cannot hold. Both read, so a viewer
 // may export, like every export (RequireEventAccess).
 func (h RentalHandler) registerConsoleExport(r chi.Router) {
-	r.Get("/console-export", h.exportConsole)
+	r.With(exportLimit(h.Exports)).Get("/console-export", h.exportConsole)
 	r.Get("/console-export/preview", h.previewConsoleExport)
 }
 

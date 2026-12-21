@@ -33,7 +33,7 @@ func TestRequireInventoryOwner(t *testing.T) {
 
 	r := chi.NewRouter()
 	r.Route("/inventories/{inventoryID}", func(ir chi.Router) {
-		ir.Use(RequireAuth(database))
+		ir.Use(RequireAuth(database, 336*time.Hour))
 		ir.Use(RequireInventoryOwner(database))
 		ir.Get("/ping", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
 		ir.Post("/ping", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
