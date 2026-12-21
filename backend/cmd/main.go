@@ -13,6 +13,7 @@ import (
 	"github.com/trionell/patchplanner/internal/api"
 	"github.com/trionell/patchplanner/internal/api/middleware"
 	"github.com/trionell/patchplanner/internal/db"
+	"github.com/trionell/patchplanner/internal/legal"
 	"github.com/trionell/patchplanner/internal/service"
 )
 
@@ -51,7 +52,17 @@ func main() {
 	googleClientSecret := os.Getenv("PATCHPLANNER_GOOGLE_CLIENT_SECRET")
 	googleRedirectURL := os.Getenv("PATCHPLANNER_GOOGLE_REDIRECT_URL")
 
+	// A legal text whose version line does not parse is a deploy error: refuse
+	// to start rather than serve version 0 (legal/README.md).
+	legalDocs, err := legal.Load()
+	if err != nil {
+		logger.Error("could not read the legal texts", slog.Any("error", err))
+		os.Exit(1)
+	}
+	legalSet := legal.Set{Terms: legalDocs[legal.Terms], Privacy: legalDocs[legal.Privacy]}
+
 	authConfig := api.AuthConfig{
+		Legal:       &legalSet,
 		Provider:    service.NewGoogleIdentityProvider(googleClientID, googleClientSecret, googleRedirectURL),
 		AdminEmails: service.ParseAllowedEmails(os.Getenv("PATCHPLANNER_ADMIN_EMAILS")),
 		FrontendURL: frontendURL,

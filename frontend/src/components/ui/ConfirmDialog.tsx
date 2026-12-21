@@ -12,6 +12,15 @@ interface ConfirmDialogProps {
   confirmLabel?: string
   onConfirm: () => void
   onCancel: () => void
+  /**
+   * For a consequence that is a list: the body scrolls and the answers stay in
+   * `Dialog`'s pinned footer, stacked full width on a phone with the destructive
+   * one on top (components.md §ui/ConfirmDialog). The body is then the caller's
+   * own blocks rather than one sentence.
+   */
+  pinned?: boolean
+  /** Disables the answers while the act is under way. */
+  busy?: boolean
 }
 
 /**
@@ -31,7 +40,40 @@ interface ConfirmDialogProps {
  * `Escape`, the scrim and the × all cancel, because `Dialog`'s `onClose` is the
  * negative answer — the safe one is the one that costs nothing to repeat.
  */
-export function ConfirmDialog({ open, title, children, confirmLabel = 'Delete', onConfirm, onCancel }: ConfirmDialogProps) {
+export function ConfirmDialog({
+  open,
+  title,
+  children,
+  confirmLabel = 'Delete',
+  onConfirm,
+  onCancel,
+  pinned = false,
+  busy = false,
+}: ConfirmDialogProps) {
+  if (pinned) {
+    return (
+      <Dialog
+        open={open}
+        onClose={onCancel}
+        title={title}
+        className="max-w-md"
+        footer={
+          // Cancel first in the markup: on the desk it sits left of the act, on a
+          // phone the column reverses so the act is on top, nearest the list.
+          <div className="flex w-full flex-col-reverse gap-2 md:w-auto md:flex-row">
+            <Button variant="ghost" onClick={onCancel} disabled={busy} className="w-full md:w-auto">
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={onConfirm} disabled={busy} className="w-full md:w-auto">
+              {confirmLabel}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-sm text-zinc-400">{children}</div>
+      </Dialog>
+    )
+  }
   return (
     <Dialog open={open} onClose={onCancel} title={title} className="max-w-md">
       <div className="space-y-4">

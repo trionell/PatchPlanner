@@ -52,11 +52,14 @@ const (
 	AuditSuspended        = "suspended"
 	AuditReactivated      = "reactivated"
 	AuditDeletedAccount   = "deleted_account"
-	AuditOpenedSignup     = "opened_signup"
-	AuditClosedSignup     = "closed_signup"
-	AuditListAdded        = "list_added"
-	AuditListRemoved      = "list_removed"
-	AuditListSeeded       = "list_seeded"
+	// AuditDeletedOwnAccount is a person deleting themselves, from the account
+	// page or by declining the terms on a new account (Slice 61).
+	AuditDeletedOwnAccount = "deleted_own_account"
+	AuditOpenedSignup      = "opened_signup"
+	AuditClosedSignup      = "closed_signup"
+	AuditListAdded         = "list_added"
+	AuditListRemoved       = "list_removed"
+	AuditListSeeded        = "list_seeded"
 )
 
 // Account statuses and sign-up modes.

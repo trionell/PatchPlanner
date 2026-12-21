@@ -2,17 +2,16 @@
 
 ## What remains
 
-**Slices 0–43 and 46–60 are delivered.** This file is a per-slice record written
+**Slices 0–43 and 46–61 are delivered.** This file is a per-slice record written
 after delivery; everything below this section is history. Three defects are open: D7, D11 and D12.
 Slice 46 — the stage plot icon set redrawn by hand — is on
 `redraw-stage-plot-icons` and awaiting the user's decision to merge. Slice 53 —
 device jacks — merged 2026-12-16, and Slice 54 — duplicate in the Rig drawer —
-merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21. Slice 60 — the admin console — merged 2026-12-21.
+merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21. Slice 60 — the admin console — merged 2026-12-21. Slice 61 — terms, privacy, export and self-delete — merged 2026-12-21.
 
 | | |
 |---|---|
 | **D7** — Resizing an element leaves the third dimension behind | open |
-| **Slice 61** — Terms, privacy, account deletion and export | planned |
 | **Slice 62** — Invites by link | planned |
 | **Slice 63** — Operations, and opening sign-up | planned |
 | **Slice 64** — Dependency major versions | planned |
@@ -196,19 +195,58 @@ privacy policy URL. **63** is last.
   - Every `/admin` route is checked server-side, and the area is hidden from
     everyone else (see *Hide, don't just block*). No admin endpoint returns
     event or inventory content.
-- **Slice 61 — Terms, privacy, account deletion and export.** Needs a mockup.
-  - `/terms` and `/privacy`, readable without signing in. They are linked from
-    the login page and the app's footer or menu.
-  - The texts are versioned. Acceptance is stored per user as version and time.
-    First sign-in, and the first sign-in after a version change, both stop at an
-    accept step.
-  - Deleting your own account means confirm, then delete. **Every event the user
-    owns is deleted with the account, including events other people are members
-    of** (user's ruling 2026-12-21). The confirm must name those shared events and
-    their members, since it deletes other people's access too.
-  - Export of your own data: account, the events you own, your inventories, as
-    one download.
-  - The audit log keeps a deleted user's rows without the email.
+- **Slice 61 — Terms, privacy, account deletion and export** (`openspec/changes/archive/2026-12-21-account-legal`).
+  **Merged to main 2026-12-21; archived the same day, its specs synced into
+  `legal-documents`, `terms-acceptance`, `account-self-service` and `audit-log`.** Mockup approved by the
+  user 2026-12-21 with every assumption accepted. Migration 065.
+
+  **What it delivered:**
+  - `/terms` and `/privacy`: one reading page outside the shell for any reader,
+    with a contents rail from 900 px and stacked tables on a phone. Linked under
+    Login's button, at the sidebar's foot, at the foot of More and in the start
+    page's footer.
+  - The texts are canonical in `legal/` and embedded from a mirror that
+    `make sync-legal` refreshes; a Go test fails while they differ, and the
+    server refuses to start on a version line it cannot read. `legal/README.md`
+    says how to publish a version and its change note.
+  - The accept step stands in front of every app route, and the API answers 403
+    `terms_not_accepted` to everything but `/auth/me`, `/account/*`, sign-out and
+    `/legal/*`, until the versions **in force** are accepted. A version deployed
+    before its effective date is served and can be accepted, but stops nobody
+    until the date. Every existing account meets the step once.
+  - Declining signs out; an account that never accepted, is not admin and holds
+    nothing is deleted with it.
+  - `/account`: the header's name on desk, More's first row on a phone. Download
+    my data, and Delete account, whose confirm names every shared event and every
+    member and counts the rest. An admin has no Delete, and the server refuses one.
+  - The export is a ZIP of JSON that walks the schema's foreign keys from
+    `events` and `inventories`, so a new table is exported unchanged.
+
+  **Decisions worth keeping:**
+  - Accept checks the **served** version, the gate checks the version **in
+    force**. Different on purpose: a page left open across a deploy is refused
+    with 409, and a new account can accept a pre-announced version.
+  - The catalog walk excludes every table reachable from `events`, so a rental
+    line that names a catalog item goes out with its event, never with the
+    catalog. `TestInventoryExportTables` pins the four catalog tables.
+  - The export is built in memory and sent whole. Streaming it reached the
+    browser as a successful download when it failed halfway, right before an
+    irreversible delete (found in review). The largest real account is 180 KB.
+  - SQLite reads an unknown double-quoted column as a string literal, so a
+    broken reference does not fail the walk; it selects nothing.
+  - Terms text edited with the user's answer to question 3: the opening no longer
+    says signing in accepts, §11 says "the next time you use the Service", and
+    both texts name the Account page and its button.
+
+  **Walked** on a DB copy at desk and 375 px: first-time step, reading page both
+  documents, accept, account page, export download, delete of an account with
+  nothing, delete confirm with shared events on a phone, the changed-version
+  step for an admin, More. **Not walked:** a real version 2 with a change note
+  (covered by tests), and Google's real sign-in.
+
+  **Left as found:** the admin audit log's "Admin actions" filter shows a
+  "Deleted own account" row, since every non-sign-in kind is filed there.
+
 - **Slice 62 — Invites by link.** Needs a mockup.
   - An invite carries an event, a role and an expiry, and optionally an email it
     is locked to. It produces a link the inviter copies. The link can be used

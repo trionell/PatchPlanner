@@ -1,5 +1,5 @@
 /** Where a suspended person writes. The terms name the same address. */
-const CONTACT_EMAIL = 'info@patchplanner.net'
+export const CONTACT_EMAIL = 'info@patchplanner.net'
 
 const RETRY = 'Sign-in failed — please try again.'
 

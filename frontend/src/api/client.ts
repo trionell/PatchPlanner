@@ -34,6 +34,15 @@ async function parseResponse<T>(response: Response): Promise<T> {
   return (await response.json()) as T
 }
 
+async function isTermsRefusal(response: Response): Promise<boolean> {
+  try {
+    const body = (await response.clone().json()) as { code?: string }
+    return body.code === 'terms_not_accepted'
+  } catch {
+    return false
+  }
+}
+
 export async function request<T>(path: string, init?: RequestInit) {
   // FormData bodies (multipart file uploads) must not get a manual
   // Content-Type — the browser sets one itself with the multipart
@@ -52,6 +61,11 @@ export async function request<T>(path: string, init?: RequestInit) {
   // useCurrentUser checks for, so it must not trigger this redirect.
   if (response.status === 401 && !path.startsWith('/auth/')) {
     window.location.href = '/login'
+  }
+  // A version of the terms took effect while the app was open. Reloading keeps
+  // the address, and the next /auth/me puts the accept step in front of it.
+  if (response.status === 403 && (await isTermsRefusal(response))) {
+    window.location.reload()
   }
   return parseResponse<T>(response)
 }

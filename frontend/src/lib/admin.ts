@@ -84,6 +84,7 @@ const KIND_LABELS: Record<string, string> = {
   suspended: 'Suspended',
   reactivated: 'Reactivated',
   deleted_account: 'Deleted account',
+  deleted_own_account: 'Deleted own account',
   opened_signup: 'Opened sign-up',
   closed_signup: 'Closed sign-up',
   list_added: 'Added to list',

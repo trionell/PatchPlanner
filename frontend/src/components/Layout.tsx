@@ -6,6 +6,7 @@ import { logout } from '../api/auth'
 import { useCurrentUser } from '../hooks/useCurrentUser'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { cn } from '../lib/utils'
+import { LegalLinks } from './legal/LegalLinks'
 import { MobileNav } from './mobile/MobileNav'
 
 const navItems = [
@@ -22,6 +23,7 @@ const adminItem = { to: '/admin', label: 'Admin', icon: Shield }
 
 function getPageTitle(pathname: string) {
   if (pathname === adminItem.to) return adminItem.label
+  if (pathname === '/account') return 'Account'
   if (pathname.startsWith('/events/') && pathname !== '/events') return 'Event Detail'
   const item = navItems.find((entry) => entry.to === pathname)
   return item?.label ?? 'PatchPlanner'
@@ -131,7 +133,7 @@ export function Layout() {
         read before the work (P8); `bg-zinc-900` here made the navigation the
         brightest column on every screen.
       */}
-      <aside className="fixed inset-y-0 left-0 w-60 border-r border-zinc-800 bg-zinc-950 px-3 py-5 print:hidden">
+      <aside className="fixed inset-y-0 left-0 flex w-60 flex-col border-r border-zinc-800 bg-zinc-950 px-3 py-5 print:hidden">
         <div className="mb-8 flex items-center gap-3 px-3">
           <div className="rounded-md bg-amber-500/15 p-2 text-amber-400">
             <Cable className="h-5 w-5" />
@@ -164,6 +166,8 @@ export function Layout() {
             )
           })}
         </nav>
+        {/* Chrome, so it recedes (P8): no icons, no rule, the sidebar's quietest ink. */}
+        <LegalLinks className="mt-auto flex flex-wrap gap-x-4 gap-y-1 px-3 text-xs" linkClassName="text-zinc-500 hover:text-zinc-300" />
       </aside>
       {/* A column at least one window tall, so a surface that wants the rest of the window
           can `grow` into it. Pages that do not ask are as tall as their content, as ever. */}
@@ -177,15 +181,22 @@ export function Layout() {
           <h1 className="text-base font-semibold text-zinc-100">{title}</h1>
           {user && (
             <div className="flex items-center gap-3">
-              {user.pictureUrl && (
-                <img
-                  src={user.pictureUrl}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  className="h-8 w-8 rounded-full"
-                />
-              )}
-              <span className="text-sm text-zinc-300">{user.name}</span>
+              {/* Your account is where your name is (mockup §07). The sidebar's hover,
+                  held while you are on the page. */}
+              <NavLink
+                to="/account"
+                className={({ isActive }) =>
+                  cn(
+                    'flex items-center gap-3 rounded-md py-1 pl-1 pr-2.5 text-sm transition-colors',
+                    isActive ? 'bg-zinc-850 text-zinc-100' : 'text-zinc-300 hover:bg-zinc-850 hover:text-zinc-100',
+                  )
+                }
+              >
+                {user.pictureUrl && (
+                  <img src={user.pictureUrl} alt="" referrerPolicy="no-referrer" className="h-8 w-8 rounded-full" />
+                )}
+                {user.name}
+              </NavLink>
               <button
                 type="button"
                 onClick={handleLogout}

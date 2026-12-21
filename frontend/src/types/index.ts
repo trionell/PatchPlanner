@@ -72,6 +72,16 @@ export interface CurrentUser {
   lastLoginAt: string
   /** Only `/auth/me` sets it; `GET /users` always says false. */
   isAdmin?: boolean
+  /** Only `/auth/me` sets these: the latest answer to the accept step, and
+   * whether the versions in force are newer than it (Slice 61). */
+  acceptance?: Acceptance | null
+  needsAcceptance?: boolean
+}
+
+export interface Acceptance {
+  termsVersion: number
+  privacyVersion: number
+  acceptedAt: string
 }
 
 export interface EventMember {

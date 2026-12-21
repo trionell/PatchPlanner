@@ -22,8 +22,8 @@ These terms are an agreement between you and Gustav Råkeberg ("we", "us"), the
 operator of PatchPlanner at patchplanner.net (the "Service"). PatchPlanner is a planning
 tool for audio, video and lighting at events.
 
-When you sign in, you accept these terms. If you do not accept them, do not use
-the Service.
+Before you use the Service, you are asked to accept these terms. If you do not
+accept them, do not use the Service.
 
 ## 1. Your account
 
@@ -50,7 +50,7 @@ prices, patch lists, stage plots, files you import, and so on.
 - You confirm that you have the right to upload what you upload, such as a
   supplier's price list.
 - You can export your content and delete your account at any time from your
-  account settings.
+  Account page.
 
 ## 4. Sharing and collaboration
 
@@ -136,8 +136,8 @@ all of the Service.** If we do:
 ## 11. Changes to these terms
 
 - We may change these terms. If a change matters to you, we tell you in the
-  Service before it takes effect. The next time you sign in, you are asked to
-  accept the new version.
+  Service before it takes effect. The next time you use the Service, you are
+  asked to accept the new version.
 - If we stop running the Service entirely, we tell you at least 30 days before, so
   you can export your content.
 
