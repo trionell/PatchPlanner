@@ -31,8 +31,9 @@ changes, copy it to the server again by hand.
       ```
 
    b. Make a folder that only root can open, and tell rclone to keep its settings
-      there. The `export` lasts until you log out. The backup and restore scripts
-      already use this path.
+      there. The `export` lasts until you log out. Run it again only if you type
+      `rclone` commands yourself in a new session. The backup and restore scripts
+      set the path themselves.
 
       ```bash
       install -d -m 700 /etc/patchplanner

@@ -27,7 +27,7 @@ planned slice. Re-check them before publishing:
 
 # Privacy Policy
 
-**Version 2 · Effective 2026-12-29**
+**Version 2 · Effective 2026-12-22**
 
 This policy explains what personal data PatchPlanner (patchplanner.net) collects, why, and
 what you can do about it.

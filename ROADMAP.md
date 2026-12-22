@@ -12,7 +12,7 @@ merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56
 | | |
 |---|---|
 | **D7** — Resizing an element leaves the third dimension behind | open |
-| **Slice 63** — Operations, and opening sign-up | built, not merged; server setup and opening remain |
+| **Slice 63** — Operations, and opening sign-up | merged; server setup and opening sign-up remain |
 | **Slice 64** — Dependency major versions | planned |
 | **D11** — Loading the audio patch can fail with SQLITE_BUSY | open |
 
@@ -311,7 +311,7 @@ privacy policy URL. **63** is last.
   with items in it can be deleted: `DeleteInventory` removed only the inventory
   row, so every catalog that was not empty failed on a foreign key (D12).
 - **Slice 63 — Operations, and opening sign-up** (`openspec/changes/operations`).
-  **Built on `operations` 2026-12-22, not merged.** The server setup in
+  **Merged to main 2026-12-22.** The server setup in
   `deploy/OPERATIONS.md` is the operator's and has not been done; sign-up is still
   closed.
 
@@ -331,7 +331,7 @@ privacy policy URL. **63** is last.
   - A panic answers 500, and `/health` queries the database.
   - Four alert rules with `promtool` tests: site down, 5xx, no backup, no data.
   - nginx logs gone within 14 days. Ubuntu's default kept them 15, or longer.
-  - Privacy policy version 2, in effect 2026-12-29. Everyone accepts it once.
+  - Privacy policy version 2, in effect 2026-12-22. Everyone accepts it once.
 
   **Decisions worth keeping:**
   - `increase()` cannot see a labelled counter's first step, because the series
