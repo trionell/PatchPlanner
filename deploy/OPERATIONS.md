@@ -274,6 +274,10 @@ deploy may run meanwhile.
    systemctl cat patchplanner | diff - /root/patchplanner.service
    grep -E 'PATCHPLANNER_(DB|ADDR)=' /opt/patchplanner/patchplanner.env
    ls -ld /opt/patchplanner /opt/patchplanner/patchplanner.db*
+   id patchplanner; id deploy
+   sudo -l -U patchplanner
+   ps -u patchplanner -o pid,cmd
+   ls -lA ~patchplanner ~patchplanner/.ssh
    ```
 
    - The first shows lines you added yourself with a `<`. Put those in the new
@@ -283,12 +287,21 @@ deploy may run meanwhile.
      exactly, and an address that ends in `:7331`. With another database path, stop:
      the steps below do not fit, and the block in step 4 refuses to run. With another
      port, change `PORT` in `/opt/patchplanner/deploy.sh`.
+   - If there is no `patchplanner` user, the rest prints errors and step 4 makes the
+     user. If there is one, step 4 uses it, and the app gets every right it has. So
+     `id` must show only its own group, `sudo -l` must say it may not run sudo, and
+     nothing else may run as it. A normal home folder is fine: the unit hides
+     `/home` from the app. If nobody signs in as this user, close the login:
+
+     ```bash
+     usermod --lock --expiredate 1 --shell /usr/sbin/nologin patchplanner
+     ```
 4. Move. This block stops at the first error:
 
    ```bash
    bash -e <<'EOF'
    grep -qx 'PATCHPLANNER_DB=/opt/patchplanner/patchplanner.db' /opt/patchplanner/patchplanner.env
-   useradd --system --user-group --no-create-home --home-dir /var/lib/patchplanner --shell /usr/sbin/nologin patchplanner
+   id patchplanner >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir /var/lib/patchplanner --shell /usr/sbin/nologin patchplanner
    install -d -o patchplanner -g patchplanner -m 700 /var/lib/patchplanner
    systemctl stop patchplanner
    mv /opt/patchplanner/patchplanner.db* /var/lib/patchplanner/
@@ -343,7 +356,7 @@ systemctl start patchplanner && sleep 2
 curl -i http://127.0.0.1:7331/health
 ```
 
-To try again later, leave out the `useradd` line: the user already exists.
+To try again later, run step 4 again.
 
 ## When an alert fires
 
