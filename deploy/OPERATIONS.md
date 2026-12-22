@@ -17,23 +17,72 @@ changes, copy it to the server again by hand.
 4. On your own machine, make two long passwords and save both in your password
    manager. **Without them no backup can ever be read**, and the server must not
    be the only place that has them.
-5. On the server:
+5. On the server, as root, run these steps in one session. Steps c to f depend on
+   step b.
 
-   ```bash
-   apt install rclone sqlite3
-   rclone version          # must be 1.59 or newer; if not, install it from rclone.org/install
-   install -d -m 700 /etc/patchplanner
-   export RCLONE_CONFIG=/etc/patchplanner/rclone.conf
-   rclone config create r2 s3 provider=Cloudflare region=auto no_check_bucket=true \
-     endpoint=https://ACCOUNT_ID.eu.r2.cloudflarestorage.com \
-     access_key_id=KEY secret_access_key=SECRET
-   rclone config create patchplanner-backup crypt remote=r2:patchplanner-backup \
-     password=FIRST password2=SECOND --obscure
-   chmod 600 /etc/patchplanner/rclone.conf
-   history -c
-   ```
+   a. Install rclone, which encrypts and uploads the backups, and sqlite3, which
+      copies the database and checks the copy. Then look at rclone's version. It
+      must be 1.59 or newer, because older versions do not support R2. If it is
+      older, install it from [rclone.org/install](https://rclone.org/install/).
 
-   The `.eu.` in the endpoint is required for an EU bucket.
+      ```bash
+      apt install rclone sqlite3
+      rclone version
+      ```
+
+   b. Make a folder that only root can open, and tell rclone to keep its settings
+      there. The `export` lasts until you log out. The backup and restore scripts
+      already use this path.
+
+      ```bash
+      install -d -m 700 /etc/patchplanner
+      export RCLONE_CONFIG=/etc/patchplanner/rclone.conf
+      ```
+
+   c. Save the connection to Cloudflare under the name `r2`. Replace `ACCOUNT_ID`,
+      `KEY` and `SECRET` with the values from step 2. The `.eu.` in the address is
+      required for an EU bucket. `no_check_bucket=true` stops rclone from trying to
+      create the bucket, which this token is not allowed to do.
+
+      ```bash
+      rclone config create r2 s3 provider=Cloudflare region=auto no_check_bucket=true \
+        endpoint=https://ACCOUNT_ID.eu.r2.cloudflarestorage.com \
+        access_key_id=KEY secret_access_key=SECRET
+      ```
+
+   d. Add a second connection, `patchplanner-backup`, on top of the first. It
+      encrypts file names and contents before `r2` uploads them. The scripts use
+      this one. Replace `FIRST` and `SECOND` with the two passwords from step 4.
+      `--obscure` stores them in the scrambled form rclone expects. That form is
+      easy to reverse, so the file must stay private.
+
+      ```bash
+      rclone config create patchplanner-backup crypt remote=r2:patchplanner-backup \
+        password=FIRST password2=SECOND --obscure
+      ```
+
+   e. Let only root read the settings file. It holds the Cloudflare key and both
+      passwords.
+
+      ```bash
+      chmod 600 /etc/patchplanner/rclone.conf
+      ```
+
+   f. Test the connection. An empty bucket prints nothing. An error here means a
+      wrong key, account id or bucket name.
+
+      ```bash
+      rclone lsf patchplanner-backup:
+      ```
+
+   g. Clear this session's command history, because the commands above contain the
+      key and the passwords. Clear the terminal window too: rclone prints the
+      Cloudflare secret when it saves the connection.
+
+      ```bash
+      history -c
+      clear
+      ```
 
 ## 2. Nightly backup
 

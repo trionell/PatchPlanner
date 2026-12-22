@@ -2,7 +2,7 @@
 
 - [x] 1.1 Untrack the committed database backup and ignore copies like it
 - [x] 1.2 Purge both database files from the history and force-push, with the user's approval
-- [ ] 1.3 Dependabot's branches on the old history are gone from GitHub
+- [x] 1.3 Dependabot's branches on the old history are gone from GitHub
 
 ## 2. Backend
 

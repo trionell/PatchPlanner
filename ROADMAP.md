@@ -363,6 +363,25 @@ one is a migration, not a bump. None had an advisory on 2026-12-21.
 - **Vite 6 → 8**, with `@vitejs/plugin-react` 6 and Vitest 5.
 - **TypeScript 5 → 7.** Check that `tsc -b` still does what the gate relies on.
 - **lucide-react 0.474 → 1.** Check for renamed icons.
+- **`@types/node` 22 → 26**, added 2026-12-22; the first list missed it. CI and
+  the deploy run Node 24, so decide first: go to 24 to match what runs, or move
+  Node and the types to 26 together.
+
+**Dependabot will not remind us of these.** Its five open major PRs were closed
+2026-12-22, because their branches kept the purged database file reachable
+(Slice 63). Dependabot does not offer a closed version again, only a newer one. So
+until a newer release comes out, this list is the only record of:
+
+| Closed PR | Version it offered |
+|---|---|
+| #4 | `@types/node` 26.6.12 |
+| #5 | `react-router` 8.5.5 |
+| #6 | `@vitejs/plugin-react` 6.3.1 |
+| #7 | `vite` 8.4.4 |
+| #8 | `react-dom` and `@types/react-dom` |
+
+Do not reopen them or restore their branches: they are built on the old history.
+Start each bump from `main`, and look up the latest version then.
 
 Each can be its own change. Order: React first (Router 8 follows it), then
 Tailwind on its own, since it is the one that can move pixels.
