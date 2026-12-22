@@ -2,17 +2,16 @@
 
 ## What remains
 
-**Slices 0–43 and 46–62 are delivered.** This file is a per-slice record written
+**Slices 0–43 and 46–63 are delivered.** This file is a per-slice record written
 after delivery; everything below this section is history. Two defects are open: D7 and D11.
 Slice 46 — the stage plot icon set redrawn by hand — is on
 `redraw-stage-plot-icons` and awaiting the user's decision to merge. Slice 53 —
 device jacks — merged 2026-12-16, and Slice 54 — duplicate in the Rig drawer —
-merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21. Slice 60 — the admin console — merged 2026-12-21. Slice 61 — terms, privacy, export and self-delete — merged 2026-12-21. Slice 62 — invites by link — merged 2026-12-22.
+merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21. Slice 60 — the admin console — merged 2026-12-21. Slice 61 — terms, privacy, export and self-delete — merged 2026-12-21. Slice 62 — invites by link — merged 2026-12-22. Slice 63 — operations — merged 2026-12-22, and sign-up is open.
 
 | | |
 |---|---|
 | **D7** — Resizing an element leaves the third dimension behind | open |
-| **Slice 63** — Operations, and opening sign-up | merged; server setup and opening sign-up remain |
 | **Slice 64** — Dependency major versions | planned |
 | **D11** — Loading the audio patch can fail with SQLITE_BUSY | open |
 
@@ -310,10 +309,11 @@ privacy policy URL. **63** is last.
   rate card, charged days and VAT, which it left out before. An unused inventory
   with items in it can be deleted: `DeleteInventory` removed only the inventory
   row, so every catalog that was not empty failed on a foreign key (D12).
-- **Slice 63 — Operations, and opening sign-up** (`openspec/changes/operations`).
-  **Merged to main 2026-12-22.** The server setup in
-  `deploy/OPERATIONS.md` is the operator's and has not been done; sign-up is still
-  closed.
+- **Slice 63 — Operations, and opening sign-up** (`openspec/changes/archive/2026-12-23-operations`).
+  **Merged to main 2026-12-22; archived 2026-12-23, its specs synced into
+  `data-backup` and `service-monitoring`.** The user reported the server setup in
+  `deploy/OPERATIONS.md` done 2026-12-23, sign-up included. The restore drill from
+  the real store ran 2026-12-22.
 
   **The user's decisions (2026-12-22):** backups go to Cloudflare R2 in its EU
   jurisdiction; metrics, logs, the uptime check and alerts to Discord are Grafana

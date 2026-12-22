@@ -15,6 +15,9 @@ __pycache__/
 *.emo-shm
 *.emo-wal
 
+# Used for local-only files. For example testing backups
+.local/
+
 # Local project files
 showfiles/
 screenshots/

@@ -32,8 +32,8 @@
 
 ## 6. Operator, after the merge
 
-- [ ] 6.1 R2 bucket, first real backup, and the restore drill written down
-- [ ] 6.2 Grafana Cloud stack, Alloy, uptime check, and one test alert seen in Discord
-- [ ] 6.3 Log rotation installed
-- [ ] 6.4 Google OAuth client in Production
-- [ ] 6.5 Sign-up opened
+- [x] 6.1 R2 bucket, first real backup, and the restore drill written down
+- [x] 6.2 Grafana Cloud stack, Alloy, uptime check, and one test alert seen in Discord
+- [x] 6.3 Log rotation installed
+- [x] 6.4 Google OAuth client in Production
+- [x] 6.5 Sign-up opened

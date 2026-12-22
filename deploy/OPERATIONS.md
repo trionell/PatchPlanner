@@ -126,7 +126,7 @@ that is the case that matters: the server is gone.
 
 | Date | Backup restored | Accounts / events | Time it took | By |
 |---|---|---|---|---|
-| | | | | |
+| 2026-12-22 | patchplanner-2026-12-22T210858Z.db.gz | 2 accounts, 3 events | <1s | Gustav |
 
 ### Restoring for real
 
@@ -233,12 +233,12 @@ A logo starts Google's brand review, which can take days. Leave it out at first.
 
 Check first:
 
-- [ ] The restore drill table has a line.
-- [ ] A test alert has reached Discord.
-- [ ] The uptime check is green, and `BackupMissing` is quiet.
-- [ ] The nginx log files are rotated by the new rule.
-- [ ] Google shows the app as In production.
-- [ ] Privacy policy version 2 is in effect.
+- [x] The restore drill table has a line.
+- [x] A test alert has reached Discord.
+- [x] The uptime check is green, and `BackupMissing` is quiet.
+- [x] The nginx log files are rotated by the new rule.
+- [x] Google shows the app as In production.
+- [x] Privacy policy version 2 is in effect.
 
 Then turn on the switch on the Admin page, and sign in once with a new account.
 Close it with the same switch. Accounts made in between stay.
