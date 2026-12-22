@@ -121,7 +121,12 @@ func CreateConsole(db *sql.DB, console domain.Console) (domain.Console, error) {
 	if console.InputPositionX == 0 && console.InputPositionY == 0 {
 		console.InputPositionX, console.InputPositionY = channelRailDefaultX, railDefaultY
 	}
-	result, err := db.Exec(`INSERT INTO event_consoles
+	tx, err := db.Begin()
+	if err != nil {
+		return domain.Console{}, fmt.Errorf("create console: %w", err)
+	}
+	defer tx.Rollback()
+	result, err := tx.Exec(`INSERT INTO event_consoles
 		(event_id, name, role, inventory_item_id, owned_item_id, input_count, output_count, local_input_count, local_output_count,
 		 position_x, position_y, input_position_x, input_position_y,
 		 local_position_x, local_position_y, local_input_position_x, local_input_position_y,
@@ -135,16 +140,16 @@ func CreateConsole(db *sql.DB, console domain.Console) (domain.Console, error) {
 	if err != nil {
 		return domain.Console{}, fmt.Errorf("create console: %w", err)
 	}
-	id, _ := result.LastInsertId()
-	created, err := GetConsole(db, id)
-	if err != nil {
+	console.ID, _ = result.LastInsertId()
+	// Every desk has its mains from the moment it exists (Slice 48 D3), in the
+	// same transaction: nothing adds them later (D11).
+	if err := ensureDeskMains(tx, console); err != nil {
 		return domain.Console{}, err
 	}
-	// Every desk has its mains from the moment it exists (Slice 48 D3).
-	if err := EnsureDeskMains(db, created); err != nil {
-		return domain.Console{}, err
+	if err := tx.Commit(); err != nil {
+		return domain.Console{}, fmt.Errorf("create console: %w", err)
 	}
-	return created, nil
+	return GetConsole(db, console.ID)
 }
 
 func UpdateConsole(db *sql.DB, id int64, console domain.Console) (domain.Console, error) {

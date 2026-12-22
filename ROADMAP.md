@@ -3,7 +3,7 @@
 ## What remains
 
 **Slices 0–43 and 46–63 are delivered.** This file is a per-slice record written
-after delivery; everything below this section is history. Three defects are open: D7, D11 and D13.
+after delivery; everything below this section is history. Two defects are open: D7 and D13.
 Slice 46 — the stage plot icon set redrawn by hand — is on
 `redraw-stage-plot-icons` and awaiting the user's decision to merge. Slice 53 —
 device jacks — merged 2026-12-16, and Slice 54 — duplicate in the Rig drawer —
@@ -13,7 +13,6 @@ merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56
 |---|---|
 | **D7** — Resizing an element leaves the third dimension behind | open |
 | **Slice 64** — Dependency major versions | planned |
-| **D11** — Loading the audio patch can fail with SQLITE_BUSY | open |
 | **D13** — Server errors show users the internal error text | open |
 
 The table is empty because the roadmap is **asking**, not because the tool is
@@ -2946,7 +2945,7 @@ item writes are checked against the event's catalog. So `DeleteInventory` delete
 items, then categories, then the inventory in one transaction; a bound catalog is
 still refused with 409. `TestDeleteInventoryWithContents` fails on the old code.
 
-### D11 — Loading the audio patch can fail with SQLITE_BUSY
+### D11 — Loading the audio patch can fail with SQLITE_BUSY ✅ fixed 2026-12-23
 
 **Found:** 2026-12-21, by the browser walk for Slice 59. Roughly one walk run in
 ten, `GET /events/{id}/audio-patch` answered 500 with
@@ -2986,6 +2985,27 @@ exclusive:
   transaction with the same latent fault. The cost: every transaction
   serialises, read-only ones included. Before choosing (b), check whether any
   transaction that only reads goes through `Begin`.
+
+**Fixed** 2026-12-23 with (a). It needed a migration, and the user approved the
+plain defect route for it. Under the same load (six audio patch loads at a time
+while desks were added), the old binary failed 906 of 1,710 loads and the new one
+none of 3,762.
+
+**Decisions worth keeping:**
+- Loading the audio patch only reads. Migration 068 does the repair once, with the
+  mains of all seventeen models. Its test compares them with `MainSlots()`.
+- **`CreateConsole` is one transaction now.** It used to add the desk and its mains
+  in two, so a failure between them left a desk that only the next load repaired.
+  `CreateEvent` and a model switch already wrote the mains in their own
+  transaction.
+- `ensureDeskMains` reads before it writes, so call it only in a transaction that
+  has already written.
+- The regression test holds the write lock while the patch loads. That fails on the
+  old code every time, not one run in ten.
+- **Not covered:** other transactions that read first, such as `ApplyCableBatch`,
+  `ApplyRouteBatch`, `CreateStagePlot`, `BulkCreateLightingFixtures` and
+  `CreateInvite`. Two of those at the same moment can still collide. Option (b)
+  would cover them.
 
 ### D10 — Clicking a free jack starts a cable and cancels it ✅ fixed 2026-12-15
 
