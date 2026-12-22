@@ -16,17 +16,18 @@ planned slice. Re-check them before publishing:
   - cookies: session cookie + short-lived OAuth state cookie, both HttpOnly
   - localStorage: view state only (plot zoom/pan, dismissed notes)
   - no analytics, no third-party scripts; the profile picture is loaded from Google
-  - backups kept 30 days (deploy/backup.sh.example)
+  - backups kept 28 days off the server and 7 on it (deploy/backup.sh)
   - rate limits: Slice 59
   - audit log and terms acceptance: Slices 60 and 61
-  - backups on separate storage: Slice 63
-  - server log retention 14 days: Slice 63 must configure it
+  - backups encrypted at Cloudflare R2, EU jurisdiction: deploy/OPERATIONS.md
+  - web server logs 14 days, never sent off the server: deploy/logrotate-nginx
+  - what Grafana Labs gets: deploy/config.alloy; the scrubbing is internal/logscrub
   - an owned event is deleted with its owner's account, shared or not (user's ruling 2026-12-21)
 -->
 
 # Privacy Policy
 
-**Version 1 · Effective 2026-12-21**
+**Version 2 · Effective 2026-12-29**
 
 This policy explains what personal data PatchPlanner (patchplanner.net) collects, why, and
 what you can do about it.
@@ -90,8 +91,13 @@ decisions about you.
   administrator does not view your events or inventories unless you invite the
   administrator to one. The administrator has technical access to the database and
   uses it only as described in section 5 of the Terms of Service.
-- **Yelles AB** runs the server the Service and its backups are stored on.
-  It processes data on our behalf.
+- **Yelles AB** runs the server the Service is stored on. It processes data on our
+  behalf.
+- **Cloudflare, Inc.** stores the backups, in the EU. They are encrypted before they
+  leave our server, and Cloudflare does not have the key.
+- **Grafana Labs** receives the technical log and measurements that tell us when
+  something is broken. We remove IP addresses and email addresses from them
+  first, and they do not say who made a request.
 - **Google** provides the sign-in, under Google's own privacy policy. Your profile
   picture is loaded from Google's servers, so Google sees your IP address when the
   picture is shown.
@@ -102,7 +108,8 @@ when the law requires it.
 ## 4. Where your data is stored
 
 Your data is stored on a server in Sweden, operated by
-Yelles AB. Sign-in goes through Google, which may process data outside the
+Yelles AB. Encrypted backups are stored by Cloudflare in data centres in the EU.
+Cloudflare and Grafana Labs are American companies. Sign-in goes through Google, which may process data outside the
 EU/EEA under its own safeguards.
 
 ## 5. How long we keep it
@@ -111,7 +118,7 @@ EU/EEA under its own safeguards.
 |---|---|
 | Account and your content | until you delete it or your account |
 | Sessions | until you sign out or the session expires |
-| Server logs | 14 days |
+| Server logs, on our server and at Grafana Labs | 14 days |
 | Security records | 12 months; after an account is deleted they are kept without the email address |
 | Backups | 30 days. Data deleted from the Service disappears from the backups within 30 days |
 
@@ -152,7 +159,8 @@ one month.
 
 Connections are encrypted (HTTPS). Session keys are stored only in hashed form.
 Every request is checked against your access to the event or inventory it
-concerns, and access is rate-limited. Backups are kept on separate storage. If a
+concerns, and access is rate-limited. Backups are encrypted and kept with a
+different provider than the server. If a
 breach puts your data at risk, we tell you and the supervisory authority as the
 law requires.
 

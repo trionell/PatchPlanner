@@ -1,0 +1,54 @@
+# promtool test rules deploy/alerts_test.yml
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+tests:
+  - name: a healthy server is quiet
+    interval: 1m
+    input_series:
+      - {series: 'up{job="patchplanner"}', values: '1x60'}
+      - {series: 'probe_success{job="patchplanner",probe="a"}', values: '1x60'}
+      - {series: 'patchplanner_http_server_errors_total', values: '0x60'}
+      - {series: 'patchplanner_backup_last_success_timestamp_seconds', values: '0x60'}
+    promql_expr_test:
+      - {expr: 'count(ALERTS) or vector(0)', eval_time: 60m, exp_samples: [{labels: '{}', value: 0}]}
+
+  - name: one failing location is not the site down, all of them are
+    interval: 1m
+    input_series:
+      - {series: 'probe_success{job="patchplanner",probe="a"}', values: '0x30'}
+      - {series: 'probe_success{job="patchplanner",probe="b"}', values: '1x9 0x20'}
+    promql_expr_test:
+      - {expr: 'count(ALERTS{alertname="SiteDown"}) or vector(0)', eval_time: 9m, exp_samples: [{labels: '{}', value: 0}]}
+      - {expr: 'count(ALERTS{alertname="SiteDown",alertstate="firing"})', eval_time: 14m, exp_samples: [{labels: '{}', value: 1}]}
+
+  - name: two errors are quiet, a third within ten minutes alerts
+    interval: 1m
+    input_series:
+      - {series: 'patchplanner_http_server_errors_total', values: '0x20 2x20 5x20'}
+    promql_expr_test:
+      - {expr: 'count(ALERTS{alertname="ServerErrors"}) or vector(0)', eval_time: 25m, exp_samples: [{labels: '{}', value: 0}]}
+      - {expr: 'count(ALERTS{alertname="ServerErrors",alertstate="firing"})', eval_time: 44m, exp_samples: [{labels: '{}', value: 1}]}
+
+  - name: a backup that stopped
+    interval: 10m
+    input_series:
+      - {series: 'patchplanner_backup_last_success_timestamp_seconds', values: '0x200'}
+    promql_expr_test:
+      - {expr: 'count(ALERTS{alertname="BackupMissing"}) or vector(0)', eval_time: 25h, exp_samples: [{labels: '{}', value: 0}]}
+      - {expr: 'count(ALERTS{alertname="BackupMissing",alertstate="firing"})', eval_time: 27h, exp_samples: [{labels: '{}', value: 1}]}
+
+  - name: a backup that never ran
+    interval: 1m
+    input_series:
+      - {series: 'up{job="patchplanner"}', values: '1x60'}
+    promql_expr_test:
+      - {expr: 'count(ALERTS{alertname="BackupMissing",alertstate="firing"})', eval_time: 20m, exp_samples: [{labels: '{}', value: 1}]}
+
+  - name: the server goes silent, and the app alone goes down
+    interval: 1m
+    input_series:
+      - {series: 'up{job="patchplanner"}', values: '1x10 _x30 1x10 0x20'}
+    promql_expr_test:
+      - {expr: 'count(ALERTS{alertname="NoData"}) or vector(0)', eval_time: 10m, exp_samples: [{labels: '{}', value: 0}]}
+      - {expr: 'count(ALERTS{alertname="NoData",alertstate="firing"})', eval_time: 21m, exp_samples: [{labels: '{}', value: 1}]}
+      - {expr: 'count(ALERTS{alertname="NoData",alertstate="firing"})', eval_time: 60m, exp_samples: [{labels: '{}', value: 1}]}

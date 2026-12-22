@@ -14,6 +14,7 @@ import (
 	"github.com/trionell/patchplanner/internal/api/middleware"
 	"github.com/trionell/patchplanner/internal/db"
 	"github.com/trionell/patchplanner/internal/legal"
+	"github.com/trionell/patchplanner/internal/logscrub"
 	"github.com/trionell/patchplanner/internal/service"
 )
 
@@ -21,13 +22,24 @@ import (
 var frontendFS embed.FS
 
 func main() {
-	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	logger := slog.New(logscrub.NewHandler(os.Stdout))
+	slog.SetDefault(logger)
 
 	addr := envOr("PATCHPLANNER_ADDR", ":7331")
 	dbPath := envOr("PATCHPLANNER_DB", "./patchplanner.db")
 	migrationsPath := envOr("PATCHPLANNER_MIGRATIONS", "./migrations")
 	corsOrigin := envOr("PATCHPLANNER_CORS_ORIGIN", "http://localhost:5173")
 	frontendURL := envOr("PATCHPLANNER_FRONTEND_URL", "http://localhost:5173")
+
+	// Empty means no metrics. nginx proxies the whole public port, so metrics get
+	// a listener of their own that only this machine can reach.
+	metricsAddr := os.Getenv("PATCHPLANNER_METRICS_ADDR")
+	if metricsAddr != "" {
+		if err := middleware.CheckLoopback(metricsAddr); err != nil {
+			logger.Error("invalid PATCHPLANNER_METRICS_ADDR", slog.Any("error", err))
+			os.Exit(1)
+		}
+	}
 
 	sessionTTL, err := time.ParseDuration(envOr("PATCHPLANNER_SESSION_TTL", "720h"))
 	if err != nil {
@@ -98,9 +110,11 @@ func main() {
 	}
 
 	r := chi.NewRouter()
-	// Outermost first: headers so every refusal carries them, then the
+	observer := middleware.NewObserver(logger)
+	// Outermost first: the observer so it sees every answer, headers so every refusal carries them, then the
 	// cross-origin check so a forged request is refused before its body is
 	// looked at, then the body limit.
+	r.Use(observer.Handler)
 	r.Use(middleware.SecurityHeaders)
 	r.Use(crossOrigin)
 	r.Use(middleware.BodyLimit)
@@ -111,10 +125,7 @@ func main() {
 		AllowCredentials: true,
 	}))
 
-	r.Get("/health", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"status":"ok"}`))
-	})
+	r.Get("/health", api.NewHealthHandler(database))
 	r.Mount("/api/v1", api.NewRouter(database, authConfig, api.DefaultLimits()))
 
 	staticFS, err := fs.Sub(frontendFS, "dist")
@@ -123,6 +134,17 @@ func main() {
 		os.Exit(1)
 	}
 	r.NotFound(api.NewStaticHandler(staticFS).ServeHTTP)
+
+	if metricsAddr != "" {
+		mux := http.NewServeMux()
+		mux.Handle("GET /metrics", observer.MetricsHandler())
+		metricsServer := &http.Server{Addr: metricsAddr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+		go func() {
+			// Losing metrics is no reason to stop serving users; the no-data
+			// alert reports it.
+			logger.Error("metrics server stopped", slog.Any("error", metricsServer.ListenAndServe()))
+		}()
+	}
 
 	logger.Info("starting server", slog.String("addr", addr), slog.String("db", dbPath))
 	server := &http.Server{

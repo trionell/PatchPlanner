@@ -1,0 +1,192 @@
+# Operating PatchPlanner
+
+Backups, monitoring, logs and opening sign-up. Do the setup in this order, as root
+on the server unless a step says otherwise. `specs/018-deployment/quickstart.md`
+covers the first installation.
+
+Deploys copy only the binary and the migrations. When a file in `deploy/`
+changes, copy it to the server again by hand.
+
+## 1. Backup storage (Cloudflare R2)
+
+1. In the Cloudflare dashboard, create an R2 bucket named `patchplanner-backup`.
+   Set its jurisdiction to **European Union**. This cannot be changed later.
+2. Create an R2 API token with **Object Read & Write**, limited to that bucket.
+   Note the access key, the secret and the account id.
+3. Accept Cloudflare's data processing addendum if the account has not already.
+4. On your own machine, make two long passwords and save both in your password
+   manager. **Without them no backup can ever be read**, and the server must not
+   be the only place that has them.
+5. On the server:
+
+   ```bash
+   apt install rclone sqlite3
+   install -d -m 700 /etc/patchplanner
+   export RCLONE_CONFIG=/etc/patchplanner/rclone.conf
+   rclone config create r2 s3 provider=Cloudflare region=auto no_check_bucket=true \
+     endpoint=https://ACCOUNT_ID.eu.r2.cloudflarestorage.com \
+     access_key_id=KEY secret_access_key=SECRET
+   rclone config create patchplanner-backup crypt remote=r2:patchplanner-backup \
+     password=FIRST password2=SECOND --obscure
+   chmod 600 /etc/patchplanner/rclone.conf
+   history -c
+   ```
+
+   The `.eu.` in the endpoint is required for an EU bucket.
+
+## 2. Nightly backup
+
+```bash
+install -m 755 backup.sh  /usr/local/sbin/patchplanner-backup
+install -m 755 restore.sh /usr/local/sbin/patchplanner-restore
+install -m 644 patchplanner-backup.service patchplanner-backup.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl start patchplanner-backup            # one run now
+journalctl -u patchplanner-backup -n 20        # ends with "backed up ..."
+systemctl enable --now patchplanner-backup.timer
+```
+
+Then remove the old backup from cron (`crontab -l`, for root and for `deploy`) and
+delete its folder, `/opt/patchplanner/backups`, once the drill below has passed.
+
+Copies are kept 28 days at Cloudflare and 7 days in `/var/backups/patchplanner`.
+
+## 3. Restore drill
+
+Do this once before sign-up opens, and again after any change to the backup. Do it
+**on your own machine**, with the passwords from your password manager, because
+that is the case that matters: the server is gone.
+
+1. Install rclone and sqlite3, and create the two remotes as in part 1 with a
+   config file of your own. Set `RCLONE_CONFIG` to it.
+2. `deploy/restore.sh /tmp/drill.db`. It prints the number of accounts and events.
+   Compare them with the Admin page.
+3. Start the app on the copy, from the repository root after `make build`:
+
+   ```bash
+   cd backend && PATCHPLANNER_DB=/tmp/drill.db PATCHPLANNER_ADDR=127.0.0.1:7399 ./patchplanner
+   curl -i http://127.0.0.1:7399/health       # 200
+   ```
+4. Delete `/tmp/drill.db` and the config file. Both hold other people's data or the
+   keys to it.
+5. Write a line in the table.
+
+| Date | Backup restored | Accounts / events | Time it took | By |
+|---|---|---|---|---|
+| | | | | |
+
+### Restoring for real
+
+```bash
+patchplanner-restore --list
+patchplanner-restore /opt/patchplanner/restored.db        # or add a name from the list
+systemctl stop patchplanner
+cd /opt/patchplanner
+mkdir before-restore
+mv patchplanner.db before-restore/
+[ -e patchplanner.db-journal ] && mv patchplanner.db-journal before-restore/
+mv restored.db patchplanner.db
+chown --reference=before-restore/patchplanner.db patchplanner.db
+systemctl start patchplanner && curl -i http://127.0.0.1:7331/health
+```
+
+Move the `-journal` file away together with the old database: SQLite would apply it
+to the restored one. Everything since the backup is lost, and accounts deleted
+since then are back, so delete those again. Delete `before-restore` when you are
+sure.
+
+## 4. Web server logs
+
+```bash
+install -m 644 logrotate-nginx /etc/logrotate.d/nginx
+logrotate -d /etc/logrotate.d/nginx            # a dry run; must show no error
+ls -la /var/log/nginx                          # delete any file older than 14 days
+```
+
+The app's own log is in the systemd journal. Keep that to 14 days too, with
+`MaxRetentionSec=14day` in `/etc/systemd/journald.conf`, then
+`systemctl restart systemd-journald`. It applies to the whole server's journal.
+
+## 5. Grafana Cloud
+
+1. Create a free account and a stack in **EU Sweden**. The region cannot be changed
+   later. If a free stack cannot be there, choose another EU region.
+2. Sign Grafana's [data processing agreement](https://grafana.com/legal/data-processing-agreement)
+   and ask whether it covers a free account.
+3. From the stack's details, note the Prometheus and Loki URLs and user ids. Create
+   an access policy token with `metrics:write` and `logs:write` only.
+4. Turn on the app's metrics: add this to `/opt/patchplanner/patchplanner.env`, then
+   `systemctl restart patchplanner`.
+
+   ```
+   PATCHPLANNER_METRICS_ADDR=127.0.0.1:9101
+   ```
+5. Install Alloy from [Grafana's apt repository](https://grafana.com/docs/alloy/latest/set-up/install/linux/), then:
+
+   ```bash
+   usermod -aG adm,systemd-journal alloy       # without this it reads no log, and says nothing
+   install -m 644 config.alloy /etc/alloy/config.alloy
+   install -d -m 755 /var/lib/patchplanner-metrics
+   cat >> /etc/default/alloy <<'EOF'
+   GRAFANA_METRICS_URL=https://.../api/prom/push
+   GRAFANA_METRICS_USER=...
+   GRAFANA_LOGS_URL=https://.../loki/api/v1/push
+   GRAFANA_LOGS_USER=...
+   GRAFANA_TOKEN=...
+   EOF
+   chmod 600 /etc/default/alloy
+   systemctl enable --now alloy && systemctl restart alloy
+   ```
+6. In Explore, check that `up{job="patchplanner"}` is 1 and that
+   `{app="patchplanner"}` shows lines without addresses.
+7. **Uptime check:** Testing & synthetics > Synthetics > new HTTP check. Job name
+   `patchplanner`, target `https://patchplanner.net/health`, two European
+   locations, every 60 seconds. That is about 88,000 of the 100,000 free runs a
+   month, so do not add a third location at that frequency.
+8. **Discord:** in the channel's settings, create a webhook. In Grafana, add a
+   Discord contact point with its URL, press Test, and make it the default
+   notification policy's contact point. Treat the URL as a password.
+9. **Alert rules:** import `alerts.yml` under Alerting > Alert rules, against the
+   stack's Prometheus data source.
+10. **See one alert arrive.** `systemctl stop alloy`, wait 12 minutes for *NoData*
+    in Discord, then start it again.
+
+## 6. Google sign-in in Production
+
+In the [Google Cloud console](https://console.cloud.google.com/auth/overview), under
+Google Auth Platform:
+
+1. **Branding:** app name PatchPlanner, support email, home page
+   `https://patchplanner.net`, privacy policy `https://patchplanner.net/privacy`,
+   terms `https://patchplanner.net/terms`, authorised domain `patchplanner.net`,
+   developer contact.
+2. If Google asks for it, prove that you own the domain in Search Console.
+3. **Data access:** only `openid`, `email` and `profile`. These need no review.
+4. **Audience:** Publish app.
+5. Sign in with a Google account that was never a test user. With sign-up still
+   closed, it must reach our not-on-the-list message and not a Google error.
+
+A logo starts Google's brand review, which can take days. Leave it out at first.
+
+## 7. Open sign-up
+
+Check first:
+
+- [ ] The restore drill table has a line.
+- [ ] A test alert has reached Discord.
+- [ ] The uptime check is green, and `BackupMissing` is quiet.
+- [ ] The nginx log files are rotated by the new rule.
+- [ ] Google shows the app as In production.
+- [ ] Privacy policy version 2 is in effect.
+
+Then turn on the switch on the Admin page, and sign in once with a new account.
+Close it with the same switch. Accounts made in between stay.
+
+## When an alert fires
+
+| Alert | Look at |
+|---|---|
+| SiteDown | `systemctl status patchplanner nginx`, then the VPS provider's status page |
+| ServerErrors | In Explore: `{app="patchplanner", level="ERROR"}`. Each line has the route and the cause |
+| BackupMissing | `journalctl -u patchplanner-backup`, then `systemctl start patchplanner-backup` |
+| NoData | `systemctl status patchplanner alloy`. If the site is up, it is Alloy or Grafana |

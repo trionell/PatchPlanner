@@ -1,0 +1,12 @@
+# Copy to /etc/systemd/system/, together with patchplanner-backup.timer.
+# See deploy/OPERATIONS.md.
+
+[Unit]
+Description=PatchPlanner off-site backup
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/patchplanner-backup
+TimeoutStartSec=30min

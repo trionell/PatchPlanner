@@ -1,0 +1,90 @@
+// Grafana Alloy on the VPS: copy to /etc/alloy/config.alloy. The addresses and
+// the token come from /etc/default/alloy. See deploy/OPERATIONS.md.
+//
+// The web server's logs are left out on purpose: they hold IP addresses and
+// invite links, and the privacy policy says they stay on this server.
+
+// ---- metrics ----
+
+prometheus.scrape "patchplanner" {
+	targets         = [{"__address__" = "127.0.0.1:9101", "instance" = "patchplanner"}]
+	job_name        = "patchplanner"
+	scrape_interval = "60s"
+	forward_to      = [prometheus.remote_write.cloud.receiver]
+}
+
+prometheus.exporter.unix "host" {
+	set_collectors = ["cpu", "filesystem", "loadavg", "meminfo", "textfile"]
+
+	textfile {
+		// backup.sh writes the time of its last success here.
+		directory = "/var/lib/patchplanner-metrics"
+	}
+}
+
+prometheus.scrape "host" {
+	targets         = prometheus.exporter.unix.host.targets
+	job_name        = "host"
+	scrape_interval = "60s"
+	forward_to      = [prometheus.remote_write.cloud.receiver]
+}
+
+prometheus.remote_write "cloud" {
+	endpoint {
+		url = sys.env("GRAFANA_METRICS_URL")
+
+		basic_auth {
+			username = sys.env("GRAFANA_METRICS_USER")
+			password = sys.env("GRAFANA_TOKEN")
+		}
+	}
+}
+
+// ---- logs ----
+
+loki.source.journal "patchplanner" {
+	matches    = "_SYSTEMD_UNIT=patchplanner.service"
+	labels     = {app = "patchplanner"}
+	forward_to = [loki.process.scrub.receiver]
+}
+
+loki.source.journal "backup" {
+	matches    = "_SYSTEMD_UNIT=patchplanner-backup.service"
+	labels     = {app = "patchplanner-backup"}
+	forward_to = [loki.process.scrub.receiver]
+}
+
+// The binary scrubs its own log. This catches what does not go through its
+// logger, such as a crash of the runtime.
+loki.process "scrub" {
+	forward_to = [loki.write.cloud.receiver]
+
+	stage.replace {
+		expression = "([\\w.%+'-]+@[\\w-]+(?:\\.[\\w-]+)+)"
+		replace    = "[email]"
+	}
+
+	stage.replace {
+		expression = "(\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b)"
+		replace    = "[ip]"
+	}
+
+	stage.logfmt {
+		mapping = {level = ""}
+	}
+
+	stage.labels {
+		values = {level = ""}
+	}
+}
+
+loki.write "cloud" {
+	endpoint {
+		url = sys.env("GRAFANA_LOGS_URL")
+
+		basic_auth {
+			username = sys.env("GRAFANA_LOGS_USER")
+			password = sys.env("GRAFANA_TOKEN")
+		}
+	}
+}

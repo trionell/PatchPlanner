@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly PatchPlanner off-site backup
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+# A night the server was off is made up for at the next start.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

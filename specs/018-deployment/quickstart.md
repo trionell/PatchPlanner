@@ -145,16 +145,7 @@ exits unexpectedly.
 
 ## Setting up backups
 
-Copy `deploy/backup.sh.example` to the server, adjust its paths, and add
-it to `cron` (e.g. daily at 3am):
-
-```bash
-0 3 * * * /opt/patchplanner/backup.sh
-```
-
-The script uses SQLite's own `.backup` command (safe to run against a
-live database), not a raw file copy, to avoid ever capturing a
-mid-write, corrupted snapshot.
+See [`deploy/OPERATIONS.md`](../../deploy/OPERATIONS.md), parts 1 to 3.
 
 ## Deploying a new version
 
