@@ -1,5 +1,8 @@
 # Example systemd unit for PatchPlanner.
 #
+# Needs the `patchplanner` user: specs/018-deployment/quickstart.md for a new
+# server, deploy/OPERATIONS.md part 8 for one that still runs the app as root.
+#
 # Copy to /etc/systemd/system/patchplanner.service, adjust the paths
 # below if you didn't use /opt/patchplanner, then:
 #   systemctl daemon-reload
@@ -11,11 +14,44 @@ After=network.target
 
 [Service]
 Type=simple
+User=patchplanner
+Group=patchplanner
 ExecStart=/opt/patchplanner/patchplanner
 WorkingDirectory=/opt/patchplanner
-EnvironmentFile=/opt/patchplanner/patchplanner.env
+# systemd reads this as root and follows links, so it must not be in a folder the
+# `deploy` user can write: a link there could name any secret on the server.
+EnvironmentFile=/etc/patchplanner/patchplanner.env
 Restart=on-failure
 RestartSec=2
+
+# /var/lib/patchplanner holds the database and is the only folder the app can
+# write, apart from a /tmp of its own. A PATCHPLANNER_DB outside it fails at the
+# start instead of making an empty database there.
+StateDirectory=patchplanner
+StateDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
 
 [Install]
 WantedBy=multi-user.target

@@ -8,7 +8,7 @@
 # time and the backup alert fires once it is too old.
 set -euo pipefail
 
-DB_PATH="${DB_PATH:-/opt/patchplanner/patchplanner.db}"
+DB_PATH="${DB_PATH:-/var/lib/patchplanner/patchplanner.db}"
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/patchplanner}"
 # An rclone "crypt" remote: names and contents are encrypted before they leave.
 REMOTE="${REMOTE:-patchplanner-backup:}"

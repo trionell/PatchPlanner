@@ -15,7 +15,7 @@ merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56
 | **Slice 64** — Dependency major versions | planned |
 | **D11** — Loading the audio patch can fail with SQLITE_BUSY | open |
 | **D13** — Server errors show users the internal error text | open |
-| **D14** — The app runs as root on the server | open |
+| **D14** — The app runs as root on the server | fixed in the repository; the server move remains |
 
 The table is empty because the roadmap is **asking**, not because the tool is
 finished. Slices 40 and 41 — the audio plan and the stage plot as generated
@@ -2839,6 +2839,25 @@ that root then runs.
 - **(b) Leave it, and run as `deploy`.** One line in the unit and a `chown`. The app
   is no longer root, but it could replace its own binary, and it shares a user with
   the deploy key.
+
+**Fixed in the repository** 2026-12-23 with (a), on `d14-service-user`. It is closed
+when the user has moved the live server with `deploy/OPERATIONS.md` part 8, which
+includes the checks on the VPS. The move was rehearsed with the runbook's own
+commands in an Ubuntu 24.04 container with systemd: the move, the backup, a CI
+deploy, a restore, going back and a reboot. A complete Google sign-in was not part
+of it.
+
+**Decisions worth keeping:**
+- **The env file moved as well**, to `/etc/patchplanner`, which only root can open.
+  systemd reads `EnvironmentFile=` as root and follows links. In a folder `deploy`
+  owns, the deploy key could have put a link to the backup keys there and read them
+  out of the app's environment. The review found this.
+- So the deploy script can no longer read the port from that file. It is `PORT` in
+  the script.
+- The deploy script makes the new files readable for everyone. Root ignored file
+  modes; the new user does not.
+- A `PATCHPLANNER_DB` left at the old path stops the app at the start, because the
+  folder is read-only to it. It does not start on an empty database.
 
 ### D13 — Server errors show users the internal error text
 

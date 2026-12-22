@@ -132,15 +132,15 @@ that is the case that matters: the server is gone.
 
 ```bash
 patchplanner-restore --list
-patchplanner-restore /opt/patchplanner/restored.db        # or add a name from the list
+patchplanner-restore /var/lib/patchplanner/restored.db    # or add a name from the list
 systemctl stop patchplanner
-cd /opt/patchplanner
+cd /var/lib/patchplanner
 mkdir before-restore
 mv patchplanner.db before-restore/
 [ -e patchplanner.db-journal ] && mv patchplanner.db-journal before-restore/
 mv restored.db patchplanner.db
 chown --reference=before-restore/patchplanner.db patchplanner.db
-systemctl start patchplanner && curl -i http://127.0.0.1:7331/health
+systemctl start patchplanner && sleep 2 && curl -i http://127.0.0.1:7331/health
 ```
 
 Move the `-journal` file away together with the old database: SQLite would apply it
@@ -176,7 +176,7 @@ file is otherwise written to for a month.
    and ask whether it covers a free account.
 3. From the stack's details, note the Prometheus and Loki URLs and user ids. Create
    an access policy token with `metrics:write` and `logs:write` only.
-4. Turn on the app's metrics: add this to `/opt/patchplanner/patchplanner.env`, then
+4. Turn on the app's metrics: add this to `/etc/patchplanner/patchplanner.env`, then
    `systemctl restart patchplanner`.
 
    ```
@@ -242,6 +242,121 @@ Check first:
 
 Then turn on the switch on the Admin page, and sign in once with a new account.
 Close it with the same switch. Accounts made in between stay.
+
+## 8. Moving the app off root (once)
+
+For a server set up before 2026-12-23, where the app runs as root and the database
+and the settings are in `/opt/patchplanner`. The site is down for a few seconds during step 4. No
+deploy may run meanwhile.
+
+1. From the repository on your own machine, copy the changed files to the
+   server:
+
+   ```bash
+   scp deploy/patchplanner.service deploy/backup.sh root@your-server:/root/
+   scp deploy/remote-deploy.sh deploy@your-server:/opt/patchplanner/deploy.sh
+   ```
+
+   If root cannot sign in over SSH, copy them as another user and move them to
+   `/root`.
+2. On the server, as root, make a backup and keep the old files. Go on only if the
+   log ends with "backed up".
+
+   ```bash
+   systemctl start patchplanner-backup
+   journalctl -u patchplanner-backup -n 3 --no-pager
+   mkdir -m 700 /root/before-move
+   cp -p /etc/systemd/system/patchplanner.service /opt/patchplanner/patchplanner.env /usr/local/sbin/patchplanner-backup /root/before-move/
+   ```
+3. Compare your setup with what the next step assumes:
+
+   ```bash
+   systemctl cat patchplanner | diff - /root/patchplanner.service
+   grep -E 'PATCHPLANNER_(DB|ADDR)=' /opt/patchplanner/patchplanner.env
+   ls -ld /opt/patchplanner /opt/patchplanner/patchplanner.db*
+   id patchplanner; id deploy
+   sudo -l -U patchplanner
+   ps -u patchplanner -o pid,cmd
+   ls -lA ~patchplanner ~patchplanner/.ssh
+   ```
+
+   - The first shows lines you added yourself with a `<`. Put those in the new
+     file; old comments (`< #`) and the old `EnvironmentFile` line can go. If it names a second file under `patchplanner.service.d`, that file still
+     applies after the move, so check that it does not undo the new unit.
+   - The second must print `PATCHPLANNER_DB=/opt/patchplanner/patchplanner.db`
+     exactly, and an address that ends in `:7331`. With another database path, stop:
+     the steps below do not fit, and the block in step 4 refuses to run. With another
+     port, change `PORT` in `/opt/patchplanner/deploy.sh`.
+   - If there is no `patchplanner` user, the rest prints errors and step 4 makes the
+     user. If there is one, step 4 uses it, and the app gets every right it has. So
+     `id` must show only its own group, `sudo -l` must say it may not run sudo, and
+     nothing else may run as it. A normal home folder is fine: the unit hides
+     `/home` from the app. If nobody signs in as this user, close the login:
+
+     ```bash
+     usermod --lock --expiredate 1 --shell /usr/sbin/nologin patchplanner
+     ```
+4. Move. This block stops at the first error:
+
+   ```bash
+   bash -e <<'EOF'
+   grep -qx 'PATCHPLANNER_DB=/opt/patchplanner/patchplanner.db' /opt/patchplanner/patchplanner.env
+   id patchplanner >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir /var/lib/patchplanner --shell /usr/sbin/nologin patchplanner
+   install -d -o patchplanner -g patchplanner -m 700 /var/lib/patchplanner
+   systemctl stop patchplanner
+   mv /opt/patchplanner/patchplanner.db* /var/lib/patchplanner/
+   chown -R patchplanner:patchplanner /var/lib/patchplanner
+   sed -i 's#^PATCHPLANNER_DB=.*#PATCHPLANNER_DB=/var/lib/patchplanner/patchplanner.db#' /opt/patchplanner/patchplanner.env
+   install -d -m 700 /etc/patchplanner
+   install -m 600 /opt/patchplanner/patchplanner.env /etc/patchplanner/patchplanner.env
+   rm /opt/patchplanner/patchplanner.env
+   chown -R deploy:deploy /opt/patchplanner
+   chmod 755 /opt/patchplanner
+   chmod -R a+rX /opt/patchplanner/patchplanner /opt/patchplanner/migrations
+   install -m 644 /root/patchplanner.service /etc/systemd/system/patchplanner.service
+   install -m 755 /root/backup.sh /usr/local/sbin/patchplanner-backup
+   systemctl daemon-reload
+   systemctl start patchplanner
+   EOF
+   ```
+
+   The settings move too, because systemd reads them as root. In a folder that
+   `deploy` owns, whoever has the deploy key could put a link to the backup keys in
+   their place.
+5. Check:
+
+   ```bash
+   curl -i http://127.0.0.1:7331/health                    # 200
+   ps -o user:20=,cmd= -C patchplanner                     # patchplanner, not root
+   ls -la /var/lib/patchplanner                            # owned by patchplanner
+   systemctl start patchplanner-backup
+   journalctl -u patchplanner-backup -n 3 --no-pager       # "backed up ..."
+   ```
+
+   In the browser: sign out and in, change something in an event, and export an LV1
+   session. Then run the Deploy workflow by hand on GitHub (Actions > Deploy > Run
+   workflow), and reboot the server when it suits you.
+6. When all of that works, delete `/root/before-move`, `/root/patchplanner.service`
+   and `/root/backup.sh`. The old env file holds the Google secret.
+
+**Going back**, if the app does not start:
+
+```bash
+journalctl -u patchplanner -n 30 --no-pager             # why; keep this
+systemctl stop patchplanner
+mv /var/lib/patchplanner/patchplanner.db* /opt/patchplanner/
+chown root:root /opt/patchplanner/patchplanner.db*
+cp -p /root/before-move/patchplanner.env /opt/patchplanner/
+rm -f /etc/patchplanner/patchplanner.env
+cp -p /root/before-move/patchplanner.service /etc/systemd/system/
+cp -p /root/before-move/patchplanner-backup /usr/local/sbin/
+systemctl daemon-reload
+systemctl reset-failed patchplanner                     # or systemd may refuse after many failed starts
+systemctl start patchplanner && sleep 2
+curl -i http://127.0.0.1:7331/health
+```
+
+To try again later, run step 4 again.
 
 ## When an alert fires
 

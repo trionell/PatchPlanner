@@ -18,7 +18,9 @@ APP_DIR="/opt/patchplanner"
 BINARY="$APP_DIR/patchplanner"
 PREV_BINARY="$APP_DIR/patchplanner.prev"
 MIGRATIONS_DIR="$APP_DIR/migrations"
-ENV_FILE="$APP_DIR/patchplanner.env"
+# The port in PATCHPLANNER_ADDR. The env file that sets it is readable by root
+# only, so change it here too if you use another one.
+PORT=7331
 SERVICE="patchplanner"
 HEALTH_RETRIES=10
 HEALTH_DELAY_SECONDS=1
@@ -36,19 +38,12 @@ if [ ! -d "$STAGED_MIGRATIONS" ]; then
 fi
 chmod +x "$STAGED_BINARY"
 
-# The service's own env file is the source of truth for which port to
-# health-check — falls back to this project's documented default port if
-# the file or the variable is missing.
-port=7331
-if [ -f "$ENV_FILE" ]; then
-  addr=$(grep -E '^PATCHPLANNER_ADDR=' "$ENV_FILE" | tail -n1 | cut -d= -f2-)
-  if [ -n "$addr" ]; then
-    port="${addr##*:}"
-  fi
-fi
+# The app's user is not the one that runs this script, and scp may have dropped
+# the read bits.
+chmod -R a+rX "$STAGED_BINARY" "$STAGED_MIGRATIONS"
 
 health_check() {
-  curl -sf -o /dev/null "http://127.0.0.1:${port}/health"
+  curl -sf -o /dev/null "http://127.0.0.1:${PORT}/health"
 }
 
 restart_and_wait_healthy() {
@@ -74,7 +69,7 @@ mv "$STAGED_BINARY" "$BINARY"
 rm -rf "$MIGRATIONS_DIR"
 mv "$STAGED_MIGRATIONS" "$MIGRATIONS_DIR"
 
-echo "restarting $SERVICE and waiting for a healthy response on port $port"
+echo "restarting $SERVICE and waiting for a healthy response on port $PORT"
 if restart_and_wait_healthy; then
   echo "deploy succeeded"
   rm -rf "$STAGING_DIR"

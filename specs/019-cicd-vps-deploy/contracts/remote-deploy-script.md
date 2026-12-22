@@ -41,8 +41,8 @@ The script MUST fail fast (exit non-zero, no changes made) if:
    moment where the live path is empty or a partial file.
 3. **Replace `migrations/`** with the staged copy.
 4. **Restart the service**: `sudo systemctl restart patchplanner`.
-5. **Health-check**: poll `http://127.0.0.1:<port>/health` (port read from
-   the same env file the service uses) up to N times with a short delay
+5. **Health-check**: poll `http://127.0.0.1:<port>/health` (the port is
+   `PORT` in the script; only root can read the service's env file) up to N times with a short delay
    between attempts.
    - **On success** (a `200` response within the retry budget): clean up
      the staging directory, exit `0`.
