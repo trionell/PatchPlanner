@@ -62,6 +62,7 @@ Configuration (all optional, via environment variables):
 | `PATCHPLANNER_ADDR` | `:7331` | HTTP listen address |
 | `PATCHPLANNER_DB` | `./patchplanner.db` | SQLite database file |
 | `PATCHPLANNER_MIGRATIONS` | `./migrations` | Migrations directory |
+| `PATCHPLANNER_METRICS_ADDR` | *(empty: off)* | Loopback address that serves Prometheus metrics at `/metrics`, e.g. `127.0.0.1:9101`. Any other kind of address stops the start |
 | `PATCHPLANNER_CORS_ORIGIN` | `http://localhost:5173` | Allowed dev-server origin |
 | `INVENTORY_PATH` | `../LL.xlsx` | One-time-only: read on first startup after upgrading to per-inventory ownership, to seed the legacy shared catalog's template into its new owner-less bootstrap inventory row. Not used by ongoing imports, which are per-inventory file uploads through the UI. |
 
@@ -353,7 +354,9 @@ that does not send it, every visitor shares one sign-in bucket.
 See [`specs/018-deployment/quickstart.md`](specs/018-deployment/quickstart.md)
 for the full runbook: server/domain prerequisites, building, configuring
 the environment, setting up nginx + Certbot, the systemd service,
-verifying the deployment, and setting up backups.
+and verifying the deployment. [`deploy/OPERATIONS.md`](deploy/OPERATIONS.md)
+covers backups and restoring, monitoring and alerts, log retention, and opening
+sign-up.
 
 Once that initial setup is done, deploys happen automatically: a GitHub
 Actions workflow (`.github/workflows/deploy.yml`) builds, tests, and

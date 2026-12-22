@@ -1,0 +1,37 @@
+# Alert rules, imported into Grafana Cloud (deploy/OPERATIONS.md). Test a change:
+#   promtool test rules deploy/alerts_test.yml
+groups:
+  - name: patchplanner
+    interval: 1m
+    rules:
+      # Every probe location fails, so one location's own trouble does not alert.
+      - alert: SiteDown
+        expr: max(probe_success{job="patchplanner"}) == 0
+        for: 3m
+        annotations:
+          summary: patchplanner.net does not answer its outside check.
+          action: systemctl status patchplanner nginx
+
+      - alert: ServerErrors
+        expr: sum(increase(patchplanner_http_server_errors_total[10m])) > 2.5
+        annotations:
+          summary: The server answered 5xx at least 3 times in 10 minutes.
+          action: 'Explore > Logs: {app="patchplanner", level="ERROR"}'
+
+      # The age of the last success, so a backup that never ran alerts as well.
+      - alert: BackupMissing
+        expr: |
+          time() - max(patchplanner_backup_last_success_timestamp_seconds) > 26 * 3600
+            or absent(patchplanner_backup_last_success_timestamp_seconds)
+        for: 15m
+        annotations:
+          summary: No off-site backup has succeeded for 26 hours.
+          action: journalctl -u patchplanner-backup
+
+      # Prometheus itself drops a silent series after 5 minutes; 5 more makes 10.
+      - alert: NoData
+        expr: absent(up{job="patchplanner"} == 1)
+        for: 5m
+        annotations:
+          summary: No metrics have arrived from the app for 10 minutes.
+          action: systemctl status patchplanner alloy

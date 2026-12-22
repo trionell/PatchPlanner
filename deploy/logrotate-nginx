@@ -1,0 +1,21 @@
+# Replaces /etc/logrotate.d/nginx. The privacy policy promises that web server
+# logs are gone within 14 days. Ubuntu's default (rotate 14, notifempty) keeps a
+# line for 15 days, and longer when a day without traffic skips a rotation.
+/var/log/nginx/*.log {
+	daily
+	missingok
+	ifempty
+	rotate 12
+	compress
+	delaycompress
+	create 0640 www-data adm
+	sharedscripts
+	prerotate
+		if [ -d /etc/logrotate.d/httpd-prerotate ]; then \
+			run-parts /etc/logrotate.d/httpd-prerotate; \
+		fi \
+	endscript
+	postrotate
+		invoke-rc.d nginx rotate >/dev/null 2>&1
+	endscript
+}

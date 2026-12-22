@@ -1,3 +1,6 @@
 *.db
 .env
 /patchplanner
+# Copies of a database hold people's emails, and this repository is public.
+*.db-*
+*.db.*
