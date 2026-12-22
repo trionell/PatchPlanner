@@ -7,11 +7,13 @@ import (
 	"log/slog"
 	"net/netip"
 	"regexp"
+	"strings"
 )
 
 var (
-	email = regexp.MustCompile(`[\p{L}\p{N}._%+'-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+`)
-	ipv4  = regexp.MustCompile(`\b\d{1,3}(?:\.\d{1,3}){3}\b`)
+	email = regexp.MustCompile(`[\p{L}\p{N}._%+'-]+(?:@|%40)[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+`)
+	// No \b: an escape such as \n puts a letter right before the address.
+	ipv4 = regexp.MustCompile(`\d{1,3}(?:\.\d{1,3}){3}`)
 	// Only candidates: a clock time looks the same, so each one is parsed.
 	ipv6 = regexp.MustCompile(`[0-9A-Fa-f]*:[0-9A-Fa-f]*:[0-9A-Fa-f:.]*`)
 )
@@ -20,10 +22,13 @@ var (
 func Text(s string) string {
 	s = email.ReplaceAllString(s, "[email]")
 	s = ipv6.ReplaceAllStringFunc(s, func(match string) string {
-		if _, err := netip.ParseAddr(match); err != nil {
-			return match
+		// The colon or full stop around an address belongs to the sentence.
+		for _, candidate := range []string{match, strings.TrimRight(match, ":."), strings.TrimLeft(match, ":"), strings.Trim(match, ":.")} {
+			if _, err := netip.ParseAddr(candidate); err == nil {
+				return strings.Replace(match, candidate, "[ip]", 1)
+			}
 		}
-		return "[ip]"
+		return match
 	})
 	return ipv4.ReplaceAllString(s, "[ip]")
 }

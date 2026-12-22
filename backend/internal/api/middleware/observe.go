@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net"
@@ -114,7 +115,7 @@ func (o *Observer) record(r *http.Request, rec *recorder, took time.Duration) {
 	switch {
 	case status >= 500:
 		o.failures.Inc()
-		o.logger.Error("request failed", append(attrs, slog.String("error", strings.TrimSpace(string(rec.failure))))...)
+		o.logger.Error("request failed", append(attrs, slog.String("error", rec.cause()))...)
 	case strings.HasPrefix(route, "/api/"):
 		o.logger.Info("request", attrs...)
 	}
@@ -123,6 +124,10 @@ func (o *Observer) record(r *http.Request, rec *recorder, took time.Duration) {
 func routeLabel(r *http.Request) string {
 	if pattern := chi.RouteContext(r.Context()).RoutePattern(); pattern != "" {
 		return pattern
+	}
+	// Refused before routing: another site's write, or a body over the limit.
+	if strings.HasPrefix(r.URL.Path, "/api/") {
+		return "/api/*"
 	}
 	return "static"
 }
@@ -160,6 +165,18 @@ func (rec *recorder) Write(b []byte) (int, error) {
 		rec.failure = append(rec.failure, b[:min(room, len(b))]...)
 	}
 	return rec.ResponseWriter.Write(b)
+}
+
+// cause is the message inside the JSON error, or the body as it is. Decoding
+// matters for more than looks: JSON escapes hide addresses from the scrubber.
+func (rec *recorder) cause() string {
+	var body struct {
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(rec.failure, &body) == nil && body.Error != "" {
+		return body.Error
+	}
+	return strings.TrimSpace(string(rec.failure))
 }
 
 // Unwrap lets http.ResponseController reach the real writer.

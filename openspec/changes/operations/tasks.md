@@ -26,9 +26,9 @@
 
 ## 5. Verification
 
-- [ ] 5.1 All Gates and `golangci-lint`
-- [ ] 5.2 `reviewer` agent; fix what it finds
-- [ ] 5.3 ROADMAP.md
+- [x] 5.1 All Gates and `golangci-lint`
+- [x] 5.2 `reviewer` agent; fix what it finds
+- [x] 5.3 ROADMAP.md
 
 ## 6. Operator, after the merge
 

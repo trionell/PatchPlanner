@@ -14,6 +14,11 @@ func TestText(t *testing.T) {
 		"dial 203.0.113.7:443: refused":          "dial [ip]:443: refused",
 		"dial [2001:db8::7]:443: refused":        "dial [[ip]]:443: refused",
 		"från åsa@exempel.se":                    "från [email]",
+		"lookup 2001:db8::7: no such host":       "lookup [ip]: no such host",
+		"peer 2001:db8::7.":                      "peer [ip].",
+		"ip:2001:db8::7 left":                    "ip:[ip] left",
+		`bad\n203.0.113.7`:                       `bad\n[ip]`,
+		"to=anna%40example.com&x=1":              "to=[email]&x=1",
 		"at 12:34:56 in main.go:12:3":            "at 12:34:56 in main.go:12:3",
 		"database is locked (5) (SQLITE_BUSY)":   "database is locked (5) (SQLITE_BUSY)",
 	} {

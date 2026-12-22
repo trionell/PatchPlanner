@@ -21,6 +21,8 @@ KEEP_LOCAL_DAYS=7
 
 umask 077
 mkdir -p "$BACKUP_DIR"
+# A run that was killed cannot clean up, and what it leaves is a whole database.
+find "$BACKUP_DIR" -maxdepth 1 -type d -name '.work.*' -mmin +120 -exec rm -rf {} +
 work="$(mktemp -d "$BACKUP_DIR/.work.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 

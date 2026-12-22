@@ -12,7 +12,7 @@ merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56
 | | |
 |---|---|
 | **D7** — Resizing an element leaves the third dimension behind | open |
-| **Slice 63** — Operations, and opening sign-up | planned |
+| **Slice 63** — Operations, and opening sign-up | built, not merged; server setup and opening remain |
 | **Slice 64** — Dependency major versions | planned |
 | **D11** — Loading the audio patch can fail with SQLITE_BUSY | open |
 
@@ -310,15 +310,42 @@ privacy policy URL. **63** is last.
   rate card, charged days and VAT, which it left out before. An unused inventory
   with items in it can be deleted: `DeleteInventory` removed only the inventory
   row, so every catalog that was not empty failed on a foreign key (D12).
-- **Slice 63 — Operations, and opening sign-up.** No UI beyond the switch from
-  Slice 60.
-  - Backups copied off the VPS (`deploy/backup.sh.example` keeps them on the same
-    disk), and a restore drill done once and written down.
-  - Uptime check and alerting on 5xx errors.
-  - Nginx access log retention to match the privacy policy.
-  - The Google OAuth client moves from Testing to Production: brand details,
-    privacy policy URL, terms URL, authorised domain.
-  - Then the admin flips sign-up to open.
+- **Slice 63 — Operations, and opening sign-up** (`openspec/changes/operations`).
+  **Built on `operations` 2026-12-22, not merged.** The server setup in
+  `deploy/OPERATIONS.md` is the operator's and has not been done; sign-up is still
+  closed.
+
+  **The user's decisions (2026-12-22):** backups go to Cloudflare R2 in its EU
+  jurisdiction; metrics, logs, the uptime check and alerts to Discord are Grafana
+  Cloud's free tier, in EU Sweden; web server logs stay on the VPS, and only the
+  app's own scrubbed log is sent.
+
+  **What it delivers:**
+  - A nightly backup that is checked, encrypted, uploaded and compared before it
+    counts, kept 28 days there and 7 on the server, and a restore script that never
+    overwrites a file.
+  - One log line per API request, by route pattern and never by path. A 5xx is
+    logged with its cause. Emails and IP addresses are removed in the log handler
+    and again in Alloy.
+  - Prometheus metrics on a loopback listener (`PATCHPLANNER_METRICS_ADDR`).
+  - A panic answers 500, and `/health` queries the database.
+  - Four alert rules with `promtool` tests: site down, 5xx, no backup, no data.
+  - nginx logs gone within 14 days. Ubuntu's default kept them 15, or longer.
+  - Privacy policy version 2, in effect 2026-12-29. Everyone accepts it once.
+
+  **Decisions worth keeping:**
+  - `increase()` cannot see a labelled counter's first step, because the series
+    appears at 1. The 5xx alert reads an unlabelled counter that starts at 0.
+  - The backup alert is on the age of the last success, so a job that never ran
+    alerts like one that failed.
+  - `find -mtime +30` keeps files until they are 31 days old. Age is read from the
+    file name instead.
+
+  **The committed database.** `backend/patchplanner.db.bak-20260809-192643`, with
+  two people's Google emails and account ids, had been in this public repository
+  since 2026-08-09. It and an older database were purged from the whole history
+  2026-12-22 and the branches force-pushed. **Every commit hash changed**: a hash
+  quoted in this file or in `specs/` from before that date no longer resolves.
 
 ## Slice 64 — Dependency major versions
 

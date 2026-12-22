@@ -21,6 +21,7 @@ changes, copy it to the server again by hand.
 
    ```bash
    apt install rclone sqlite3
+   rclone version          # must be 1.59 or newer; if not, install it from rclone.org/install
    install -d -m 700 /etc/patchplanner
    export RCLONE_CONFIG=/etc/patchplanner/rclone.conf
    rclone config create r2 s3 provider=Cloudflare region=auto no_check_bucket=true \
@@ -65,8 +66,10 @@ that is the case that matters: the server is gone.
 
    ```bash
    cd backend && PATCHPLANNER_DB=/tmp/drill.db PATCHPLANNER_ADDR=127.0.0.1:7399 ./patchplanner
-   curl -i http://127.0.0.1:7399/health       # 200
    ```
+
+   In a second terminal, `curl -i http://127.0.0.1:7399/health` must answer 200.
+   Stop the app with Ctrl+C.
 4. Delete `/tmp/drill.db` and the config file. Both hold other people's data or the
    keys to it.
 5. Write a line in the table.
@@ -103,9 +106,17 @@ logrotate -d /etc/logrotate.d/nginx            # a dry run; must show no error
 ls -la /var/log/nginx                          # delete any file older than 14 days
 ```
 
-The app's own log is in the systemd journal. Keep that to 14 days too, with
-`MaxRetentionSec=14day` in `/etc/systemd/journald.conf`, then
-`systemctl restart systemd-journald`. It applies to the whole server's journal.
+The app's own log is in the systemd journal. Keep that within 14 days too: set
+both lines in `/etc/systemd/journald.conf`, then
+`systemctl restart systemd-journald`. They apply to the whole server's journal.
+
+```
+MaxFileSec=1day
+MaxRetentionSec=12day
+```
+
+The first line is needed because only finished journal files are deleted, and a
+file is otherwise written to for a month.
 
 ## 5. Grafana Cloud
 

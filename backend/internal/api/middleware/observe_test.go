@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/trionell/patchplanner/internal/logscrub"
 )
 
 // observed is a router shaped like cmd/main.go's: the observer outermost, an
@@ -84,6 +85,39 @@ func TestObserverLogsTheCauseOfAServerError(t *testing.T) {
 	}
 	if !strings.Contains(metrics(o), "patchplanner_http_server_errors_total 1") {
 		t.Error("the error was not counted")
+	}
+}
+
+func TestObserverScrubsAddressesInsideAJSONError(t *testing.T) {
+	var log bytes.Buffer
+	o := NewObserver(slog.New(logscrub.NewHandler(&log)))
+	r := chi.NewRouter()
+	r.Use(o.Handler)
+	r.Get("/api/v1/broken", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSONError(w, http.StatusInternalServerError, "read tcp 10.0.0.1:7331->203.0.113.7:5000: reset\n198.51.100.4 anna@example.com")
+	})
+	get(r, http.MethodGet, "/api/v1/broken")
+	for _, leak := range []string{"10.0.0.1", "203.0.113.7", "198.51.100.4", "example.com"} {
+		if strings.Contains(log.String(), leak) {
+			t.Errorf("%s reached the log: %s", leak, log.String())
+		}
+	}
+	if !strings.Contains(log.String(), "read tcp") {
+		t.Errorf("the cause is missing: %s", log.String())
+	}
+}
+
+func TestObserverLogsARefusalFromBeforeRouting(t *testing.T) {
+	var log bytes.Buffer
+	o := NewObserver(slog.New(slog.NewTextHandler(&log, nil)))
+	r := chi.NewRouter()
+	r.Use(o.Handler, func(http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) })
+	})
+	r.Get("/", okHandler)
+	get(r, http.MethodPost, "/api/v1/invites/s3cret")
+	if !strings.Contains(log.String(), "route=/api/* status=403") || strings.Contains(log.String(), "s3cret") {
+		t.Errorf("got %q", log.String())
 	}
 }
 

@@ -123,7 +123,7 @@ func (h AccountHandler) export(w http.ResponseWriter, r *http.Request) {
 	}
 	var buf bytes.Buffer
 	if err := write(h.DB, user.ID, now, &buf); err != nil {
-		slog.Error("account export failed", slog.Int64("user", user.ID), slog.Any("error", err))
+		slog.Error("account export failed", slog.Any("error", err))
 		writeError(w, http.StatusInternalServerError, "The export could not be built. Nothing was downloaded; try again.")
 		return
 	}

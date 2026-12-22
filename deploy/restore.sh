@@ -26,7 +26,8 @@ if [ -e "$target" ]; then
   exit 1
 fi
 
-name="${2:-$(list | tail -n1)}"
+# || true: an empty store must reach the message below.
+name="${2:-$(list | tail -n1 || true)}"
 if [ -z "$name" ]; then
   echo "error: no backup found in $REMOTE" >&2
   exit 1

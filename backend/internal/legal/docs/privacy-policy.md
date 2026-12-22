@@ -159,8 +159,9 @@ one month.
 
 Connections are encrypted (HTTPS). Session keys are stored only in hashed form.
 Every request is checked against your access to the event or inventory it
-concerns, and access is rate-limited. Backups are encrypted and kept with a
-different provider than the server. If a
+concerns, and access is rate-limited. Backups are kept with a different
+provider than the server, encrypted. Copies from the last 7 days are also on the
+server itself. If a
 breach puts your data at risk, we tell you and the supervisory authority as the
 law requires.
 
