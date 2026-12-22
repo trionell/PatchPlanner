@@ -3,7 +3,7 @@
 ## What remains
 
 **Slices 0–43 and 46–63 are delivered.** This file is a per-slice record written
-after delivery; everything below this section is history. Two defects are open: D7 and D11.
+after delivery; everything below this section is history. Four defects are open: D7, D11, D13 and D14.
 Slice 46 — the stage plot icon set redrawn by hand — is on
 `redraw-stage-plot-icons` and awaiting the user's decision to merge. Slice 53 —
 device jacks — merged 2026-12-16, and Slice 54 — duplicate in the Rig drawer —
@@ -14,6 +14,8 @@ merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56
 | **D7** — Resizing an element leaves the third dimension behind | open |
 | **Slice 64** — Dependency major versions | planned |
 | **D11** — Loading the audio patch can fail with SQLITE_BUSY | open |
+| **D13** — Server errors show users the internal error text | open |
+| **D14** — The app runs as root on the server | open |
 
 The table is empty because the roadmap is **asking**, not because the tool is
 finished. Slices 40 and 41 — the audio plan and the stage plot as generated
@@ -2795,6 +2797,95 @@ of a traced fault; neither is yours to grant. Once it is approved, an open defec
 also takes a row in **What remains** at the top of this file, and loses that row
 when it is fixed. The section stays either way: the index is the worklist, the
 sections are the record.
+
+### D14 — The app runs as root on the server
+
+**Found:** 2026-12-22, while writing the operations runbook (Slice 63). The user
+confirmed on the VPS 2026-12-23 that the running service is root.
+
+**Cause.** `deploy/patchplanner.service` sets no `User=`, and systemd runs a system
+service without one as root. The unit has no sandboxing either.
+
+**What it means.** A flaw in the app or in one of its dependencies that lets someone
+run code or write a file gives them the whole server: the backup keys in
+`/etc/patchplanner/rclone.conf`, the Grafana token and the TLS keys. It also makes
+the CI deploy key worth root. The `deploy` user's `sudo` is limited to restarting
+the service (`specs/019-cicd-vps-deploy/quickstart.md`), but it owns the binary
+that root then runs.
+
+**What a fix has to cover:**
+- The service runs as a user with no login and no `sudo`, and can write only the
+  database's folder. It needs no root right: 7331 and 9101 are both above 1024.
+- That user can write the folder, not only the file, because SQLite creates its
+  `-journal` file beside the database. Today that folder is `/opt/patchplanner`,
+  which also holds the binary and the env file with the Google secret.
+- `lv1.go` writes a temporary file for the console export, so `/tmp` must still
+  work. `PrivateTmp=` allows it.
+- CI deploys keep working: `deploy` replaces the binary and the migrations, and
+  the service user only reads them.
+- The backup still finds the database (`DB_PATH` in `deploy/backup.sh`), and the
+  restore steps in `deploy/OPERATIONS.md` name the right path and owner.
+- `deploy/OPERATIONS.md` gets the steps for moving the live server, with a backup
+  first and a way back. The unit is installed by hand, so a merge alone changes
+  nothing on the VPS.
+- Checked on the VPS after the move: sign-in, a write, an LV1 export, a backup
+  run, a CI deploy and a reboot.
+
+**The decision a fix makes first.** Where the database lives:
+- **(a) Move it to `/var/lib/patchplanner`**, owned by a new `patchplanner` user
+  through `StateDirectory=`, with `ProtectSystem=strict`. The app then cannot
+  change its own binary or settings. The cost is a short stop to move the file,
+  and a new path in the env file, the backup and the runbook. Recommended.
+- **(b) Leave it, and run as `deploy`.** One line in the unit and a `chown`. The app
+  is no longer root, but it could replace its own binary, and it shares a user with
+  the deploy key.
+
+### D13 — Server errors show users the internal error text
+
+**Found:** 2026-12-22, while building the request log (Slice 63). D11 is what it
+looks like: the audio page showed
+`adopt waiting desk_mixes: database is locked (5) (SQLITE_BUSY)`.
+
+**Cause.** 306 of the 330 places in `backend/internal/api` that answer 500 pass
+`err.Error()` to `writeError` (`backend/internal/api/common.go:41`), which sends it
+as it is. The client makes it the error's message
+(`frontend/src/api/client.ts:25`), so any page that shows the message shows table
+names, constraint names and SQLite codes. It helps nobody who reads it, and it
+describes the schema to anyone who can cause an error.
+
+Two related faults:
+- **Four writes answer 400 for any store error**, a full disk or a locked database
+  included: creating and updating a stage plot element
+  (`backend/internal/api/stage_plots.go:496`, `:597`) and a measurement
+  (`backend/internal/api/stage_plot_measurements.go:198`, `:262`). They leak the
+  same text, and as a 400 they are neither logged as an error nor counted by the
+  5xx alert.
+- **The other 24 send a fixed text and lose the cause.** Most are in `auth.go`:
+  a failed sign-in logs `look up user` and never why.
+
+**What a fix has to cover:**
+- A 500 carries a sentence written for the user and nothing from the error.
+- **The log keeps the cause.** Today the request log reads it out of the response
+  body (`cause()` in `backend/internal/api/middleware/observe.go`), so cleaning the
+  response alone would blind the log and the Grafana alerts' only explanation. The
+  cause has to reach the log another way first.
+- Texts written for the user stay, such as the account export's "Nothing was
+  downloaded; try again." (`backend/internal/api/account.go:127`).
+- The four 400s separate a refused value from a failed write.
+- 4xx refusals that carry a named error, such as `ErrInUse`, are meant to be read
+  and do not change.
+- A test that makes the database fail, and checks that the response has none of
+  the error and the log has all of it.
+
+**The decision a fix makes first.** Where the text is replaced:
+- **(a) In `writeError`,** for any 500: hand the message to the log and send a
+  generic sentence. A second function sends the few texts meant for users. Small,
+  and a new handler is safe without knowing the rule. Recommended.
+- **(b) At each call,** with a `writeServerError(w, err)`. Clearer to read and it
+  recovers the 24 lost causes, but it touches some 330 lines, and the next
+  `err.Error()` brings the fault back.
+
+With (a), the 24 fixed texts still need their error passed along, by hand.
 
 ### D12 — A catalog with anything in it cannot be deleted ✅ fixed 2026-12-22
 
