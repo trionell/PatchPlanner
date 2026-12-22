@@ -3,7 +3,7 @@
 ## What remains
 
 **Slices 0–43 and 46–63 are delivered.** This file is a per-slice record written
-after delivery; everything below this section is history. Four defects are open: D7, D11, D13 and D14.
+after delivery; everything below this section is history. Three defects are open: D7, D11 and D13.
 Slice 46 — the stage plot icon set redrawn by hand — is on
 `redraw-stage-plot-icons` and awaiting the user's decision to merge. Slice 53 —
 device jacks — merged 2026-12-16, and Slice 54 — duplicate in the Rig drawer —
@@ -15,7 +15,6 @@ merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56
 | **Slice 64** — Dependency major versions | planned |
 | **D11** — Loading the audio patch can fail with SQLITE_BUSY | open |
 | **D13** — Server errors show users the internal error text | open |
-| **D14** — The app runs as root on the server | fixed in the repository; the server move remains |
 
 The table is empty because the roadmap is **asking**, not because the tool is
 finished. Slices 40 and 41 — the audio plan and the stage plot as generated
@@ -2798,7 +2797,7 @@ also takes a row in **What remains** at the top of this file, and loses that row
 when it is fixed. The section stays either way: the index is the worklist, the
 sections are the record.
 
-### D14 — The app runs as root on the server
+### D14 — The app runs as root on the server ✅ fixed 2026-12-23
 
 **Found:** 2026-12-22, while writing the operations runbook (Slice 63). The user
 confirmed on the VPS 2026-12-23 that the running service is root.
@@ -2840,9 +2839,8 @@ that root then runs.
   is no longer root, but it could replace its own binary, and it shares a user with
   the deploy key.
 
-**Fixed in the repository** 2026-12-23 with (a), on `d14-service-user`. It is closed
-when the user has moved the live server with `deploy/OPERATIONS.md` part 8, which
-includes the checks on the VPS. The move was rehearsed with the runbook's own
+**Fixed** 2026-12-23 with (a). The user moved the live server the same day with
+`deploy/OPERATIONS.md` part 8 and reported its checks passed. The move was rehearsed with the runbook's own
 commands in an Ubuntu 24.04 container with systemd: the move, the backup, a CI
 deploy, a restore, going back and a reboot. A complete Google sign-in was not part
 of it.
