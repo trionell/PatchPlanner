@@ -55,13 +55,21 @@ small VPS, matching this project's "no CI/CD pipeline yet" scope.)
 
 ## Configuring the environment
 
-Create `/opt/patchplanner/patchplanner.env` on the server (outside the
-repo, never committed) with production values for every variable listed
+Create `/etc/patchplanner/patchplanner.env` on the server (outside the
+repo, never committed), readable by root only, because it holds the Google
+secret:
+
+```bash
+install -d -m 700 /etc/patchplanner
+install -m 600 /dev/null /etc/patchplanner/patchplanner.env
+```
+
+Fill it with production values for every variable listed
 in the README's Configuration tables, at minimum:
 
 ```bash
 PATCHPLANNER_ADDR=127.0.0.1:7331
-PATCHPLANNER_DB=/opt/patchplanner/patchplanner.db
+PATCHPLANNER_DB=/var/lib/patchplanner/patchplanner.db
 PATCHPLANNER_MIGRATIONS=/opt/patchplanner/migrations
 PATCHPLANNER_FRONTEND_URL=https://patchplanner.example.com
 PATCHPLANNER_GOOGLE_CLIENT_ID=...
@@ -115,6 +123,13 @@ on its own) — if you write your own config instead of starting from
 the example, don't drop that line.
 
 ## Setting up the service (systemd)
+
+Create the user the app runs as. It has no login, and the unit lets it write only
+`/var/lib/patchplanner`, which systemd creates for the database:
+
+```bash
+useradd --system --user-group --no-create-home --home-dir /var/lib/patchplanner --shell /usr/sbin/nologin patchplanner
+```
 
 Copy `deploy/patchplanner.service` to
 `/etc/systemd/system/patchplanner.service`, adjust paths if you didn't
