@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { JSX, PointerEvent as ReactPointerEvent } from 'react'
 import type { MeasurementType, PlotTruss, StagePlot, StagePlotElement, StagePlotLayer, StagePlotMeasurement, StagePlotView, TrussSide } from '../../types'
 import type { StagePlotElementPatch, StagePlotMeasurementCreate, StagePlotMeasurementPatch } from '../../api/stagePlots'
 import type { PlotViewState } from '../../hooks/usePlotView'

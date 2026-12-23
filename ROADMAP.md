@@ -2,16 +2,15 @@
 
 ## What remains
 
-**Slices 0–43 and 46–63 are delivered.** This file is a per-slice record written
+**Slices 0–43 and 46–64 are delivered.** This file is a per-slice record written
 after delivery; everything below this section is history. No defect is open.
 Slice 46 — the stage plot icon set redrawn by hand — is on
 `redraw-stage-plot-icons` and awaiting the user's decision to merge. Slice 53 —
 device jacks — merged 2026-12-16, and Slice 54 — duplicate in the Rig drawer —
-merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21. Slice 60 — the admin console — merged 2026-12-21. Slice 61 — terms, privacy, export and self-delete — merged 2026-12-21. Slice 62 — invites by link — merged 2026-12-22. Slice 63 — operations — merged 2026-12-22, and sign-up is open.
+merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21. Slice 60 — the admin console — merged 2026-12-21. Slice 61 — terms, privacy, export and self-delete — merged 2026-12-21. Slice 62 — invites by link — merged 2026-12-22. Slice 63 — operations — merged 2026-12-22, and sign-up is open. Slice 64 — dependency major versions — merged 2026-12-23.
 
 | | |
 |---|---|
-| **Slice 64** — Dependency major versions | planned |
 
 The table is empty because the roadmap is **asking**, not because the tool is
 finished. Slices 40 and 41 — the audio plan and the stage plot as generated
@@ -345,44 +344,47 @@ privacy policy URL. **63** is last.
   2026-12-22 and the branches force-pushed. **Every commit hash changed**: a hash
   quoted in this file or in `specs/` from before that date no longer resolves.
 
-## Slice 64 — Dependency major versions
+## Slice 64 — Dependency major versions (OpenSpec)
 
-Planned 2026-12-21, from Slice 59. The user's standing ruling is to keep
-dependencies current. Slice 59 took every package to the latest version within
-its major, and made the two major moves an advisory forced: React Router 7 and
-zod 4. Dependabot now opens one PR per major. These majors were left because each
-one is a migration, not a bump. None had an advisory on 2026-12-21.
+Built and merged 2026-12-23.
+The user's standing ruling is to keep dependencies current; these are the majors
+Slice 59 left. One commit per bump, so each can be reverted alone.
 
-- **React 18 → 19**, with `@types/react` and `@types/react-dom`. This also
-  unblocks React Router 8, which needs React ≥ 19.2.7.
-- **Tailwind 3 → 4**, with tailwind-merge 3. The config moves into CSS.
-  `design/tokens.md` values must come out pixel-identical: a token that changes
-  value is a design edit, and trips the Frontend Design Workflow.
-- **Vite 6 → 8**, with `@vitejs/plugin-react` 6 and Vitest 5.
-- **TypeScript 5 → 7.** Check that `tsc -b` still does what the gate relies on.
-- **lucide-react 0.474 → 1.** Check for renamed icons.
-- **`@types/node` 22 → 26**, added 2026-12-22; the first list missed it. CI and
-  the deploy run Node 24, so decide first: go to 24 to match what runs, or move
-  Node and the types to 26 together.
+| | From | To |
+|---|---|---|
+| React, React DOM | 18 | 19 |
+| React Router | 7 | 8 |
+| lucide-react | 0.474 | 1 |
+| Vite, plugin-react, Vitest | 6, 4, 4 | 8, 6, 5 |
+| Node in CI and deploy, `@types/node` | 24, 22 | 26 |
+| TypeScript | 5 | 7 |
+| Tailwind, tailwind-merge | 3, 2 | 4, 3 |
 
-**Dependabot will not remind us of these.** Its five open major PRs were closed
-2026-12-22, because their branches kept the purged database file reachable
-(Slice 63). Dependabot does not offer a closed version again, only a newer one. So
-until a newer release comes out, this list is the only record of:
+**User rulings, 2026-12-23:** take lucide's redrawn icons as they are; run
+TypeScript 7 with 6 beside it for eslint; move Node and its types to 26 together.
 
-| Closed PR | Version it offered |
-|---|---|
-| #4 | `@types/node` 26.6.12 |
-| #5 | `react-router` 8.5.5 |
-| #6 | `@vitejs/plugin-react` 6.3.1 |
-| #7 | `vite` 8.4.4 |
-| #8 | `react-dom` and `@types/react-dom` |
+**Decisions worth keeping**
 
-Do not reopen them or restore their branches: they are built on the old history.
-Start each bump from `main`, and look up the latest version then.
+- **Tailwind's scale is pinned to version 3's** in `frontend/src/theme.css`, and the
+  defaults version 4 changed are put back in `index.css`. `design/` names classes
+  such as `rounded-sm` (2 px), and version 4 gives the same names other values. Only
+  the colour families in use are pinned: **add a family there before using it**.
+- **Three Tailwind 4 changes fail quietly.** Line heights became ratios, which
+  shrank every table row with `text-[10px]` in it. `space-y-*` moved its margin to
+  the other side of the child. CSS outside a layer now beats every utility, so element
+  rules belong in `@layer base`.
+- **`strict` is on for the first time.** TypeScript 6 and later default to it. It
+  found 14 errors, none of them a bug.
+- **Checked by comparison, not by eye.** Pictures and computed styles of 716 screen
+  states, desktop and phone, before and after each visual bump. Tailwind ended at zero
+  style differences, with faint edge pixels on some rounded corners and icons.
 
-Each can be its own change. Order: React first (Router 8 follows it), then
-Tailwind on its own, since it is the one that can move pixels.
+**Left to watch**
+
+- **The TypeScript pair is updated by hand.** `package.json` aliases `typescript` to
+  6 (eslint reads it) and `@typescript/native` to 7 (`tsc`). When typescript-eslint
+  supports 7, drop the aliases and install `typescript` alone.
+- **Older browsers.** Tailwind 4 needs Safari 16.4, Chrome 111 or Firefox 128.
 
 ## Slices 47–49 — From a desk's model to a file the desk loads (OpenSpec)
 

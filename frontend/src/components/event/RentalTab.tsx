@@ -160,7 +160,7 @@ export function RentalTab({ eventId, readOnly = false }: { eventId: number; read
     const visible = items.filter(
       (item) =>
         (mobileFilter !== 'problems' || item.is_over_stock || item.is_discontinued) &&
-        (!q || item.inventory_item_name.toLowerCase().includes(q)),
+        (!q || item.inventory_item_name?.toLowerCase().includes(q)),
     )
     const editing = items.find((item) => item.inventory_item_id === editingId)
     return (

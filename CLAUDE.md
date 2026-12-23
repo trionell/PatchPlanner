@@ -19,7 +19,7 @@ dependencies) is in `ROADMAP.md` at the repository root.
 | | |
 |---|---|
 | Backend | Go 1.25+ — standard library + chi router, SQLite via `modernc.org/sqlite`, `golang-migrate` |
-| Frontend | React 18 + TypeScript 5 + Vite + Tailwind, TanStack React Query, react-hook-form + zod, react-router-dom |
+| Frontend | React 19 + TypeScript 7 + Vite 8 + Tailwind 4, TanStack React Query, react-hook-form + zod, react-router |
 | Tests (BE) | Go `testing` + `httptest` |
 | Tests (FE) | Vitest with `renderToStaticMarkup` from `react-dom/server`. **No DOM, no React Testing Library.** |
 | Phone | The branch is `useIsMobile()` — `(max-width: 767px)`. Tap targets ≥ 44 px |

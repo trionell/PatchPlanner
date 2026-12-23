@@ -1187,7 +1187,8 @@ export function aimAtAnchor(
   thresholdCm: number,
   pointThresholdCm = thresholdCm,
 ): AimedAnchor | null {
-  let best: (AimedAnchor & { score: number }) | null = null
+  // Only `take` assigns it, which control flow does not see: an annotated `null` would narrow to never.
+  let best = null as (AimedAnchor & { score: number }) | null
   const take = (elementId: number, feature: AnchorFeature, slide: boolean, at: PlaneVec, score: number) => {
     if (!best || score < best.score) best = { elementId, feature, slide, point: at, score }
   }

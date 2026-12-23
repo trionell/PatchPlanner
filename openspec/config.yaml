@@ -2,8 +2,8 @@ schema: spec-driven
 
 context: |
   PatchPlanner — AVL (audio/video/lighting) event planning. Go 1.25 + chi + SQLite
-  (modernc.org/sqlite, golang-migrate) behind `backend/`; React 18 + TypeScript 5 +
-  Vite + Tailwind + TanStack React Query behind `frontend/`. One Go binary in
+  (modernc.org/sqlite, golang-migrate) behind `backend/`; React 19 + TypeScript 7 +
+  Vite 8 + Tailwind 4 + TanStack React Query behind `frontend/`. One Go binary in
   production — `make build` embeds the frontend via `go:embed`.
 
   READ `CLAUDE.md` FIRST. It is the working brief for this repository and it

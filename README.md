@@ -29,7 +29,7 @@ An AVL (Audio, Video, Lighting) event planning tool for live productions. Plan p
 | Tool | Version |
 |------|---------|
 | Go   | 1.22+   |
-| Node | 18+     |
+| Node | 22.22+ (CI uses 26) |
 | npm  | 9+      |
 
 ---
@@ -483,9 +483,9 @@ Health check: `GET http://localhost:7331/health` (outside `/api/v1`).
 | Database | SQLite (`modernc.org/sqlite` — pure Go, no CGO) |
 | Migrations | golang-migrate v4 |
 | Excel parsing | excelize v2 |
-| Frontend | React 18 + TypeScript |
+| Frontend | React 19 + TypeScript 7 |
 | Build tool | Vite |
-| Styling | Tailwind CSS v3 |
+| Styling | Tailwind CSS v4 (scale pinned in `frontend/src/theme.css`) |
 | Data fetching | TanStack Query v5 |
-| Routing | React Router v6 |
+| Routing | React Router v8 |
 | Icons | Lucide React |

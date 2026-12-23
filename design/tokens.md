@@ -19,7 +19,7 @@ translucency, not by a palette of six greys.
 |---|---|---|
 | **Ground** | `bg-zinc-950` (`#09090b`) | The page. Set on `body` and `:root` in `index.css`. |
 | **Panel** | `bg-zinc-950/40` | A work panel's interior — barely lighter than the ground, so the border does the work. |
-| **Card** | `bg-zinc-850` (`#1f2028`) | A navigation-surface card, and a canvas node. The one custom colour in `tailwind.config.ts`. |
+| **Card** | `bg-zinc-850` (`#1f2028`) | A navigation-surface card, and a canvas node. The one custom colour in `frontend/src/theme.css`. |
 | **Inset** | `bg-zinc-950/60` | Anything recessed *within* a panel: sheet headers, note boxes, rail headers and footers, the status strip. |
 | **Control** | `bg-zinc-900` | Input, select, textarea, segmented-control trough. |
 | **Raised** | `bg-zinc-800` | A node badge, a secondary button, a hover state. |

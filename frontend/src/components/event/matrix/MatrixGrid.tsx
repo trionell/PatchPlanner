@@ -309,7 +309,7 @@ export function MatrixGrid({ m, search, itemLabel, onPickFor, onColumn, openColu
           tabIndex={0}
           onKeyDown={onKeyDown}
           onKeyUp={onKeyUp}
-          className="peer relative min-w-0 flex-1 overflow-auto overscroll-contain outline-none [color-scheme:dark]"
+          className="peer relative min-w-0 flex-1 overflow-auto overscroll-contain outline-hidden [color-scheme:dark]"
           style={{ '--s': `${LINE}px` } as CSSProperties}
         >
           <div className="relative" style={{ width: ROW_HEAD + cols.size * LINE }}>

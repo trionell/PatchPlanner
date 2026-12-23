@@ -93,7 +93,7 @@ export function Sheet({
           // while a long form is being read. `svh` is the smallest viewport and
           // can do neither (research.md R3).
           'flex max-h-[85svh] w-full flex-col rounded-t-xl border-t border-zinc-700 bg-zinc-900 shadow-2xl',
-          'focus:outline-none',
+          'focus:outline-hidden',
           !scrim && 'pointer-events-auto',
         )}
         onClick={(event) => event.stopPropagation()}

@@ -216,7 +216,7 @@ export function CatalogItemPicker({
             <div className="flex items-center gap-2 border-t border-zinc-800 px-3">
               <Search className="h-4 w-4 flex-none text-zinc-500" />
               <input
-                className="h-11 min-w-0 flex-1 bg-transparent text-sm text-zinc-100 outline-none placeholder:text-zinc-500"
+                className="h-11 min-w-0 flex-1 bg-transparent text-sm text-zinc-100 outline-hidden placeholder:text-zinc-500"
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search name and description…"
                 ref={searchRef}
@@ -264,7 +264,7 @@ export function CatalogItemPicker({
             <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-zinc-800 bg-zinc-900 px-2 py-1.5">
               <Search className="h-3.5 w-3.5 flex-none text-zinc-500" />
               <input
-                className="h-6 min-w-0 flex-1 bg-transparent text-xs text-zinc-100 outline-none placeholder:text-zinc-500"
+                className="h-6 min-w-0 flex-1 bg-transparent text-xs text-zinc-100 outline-hidden placeholder:text-zinc-500"
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search name and description…"
                 ref={searchRef}

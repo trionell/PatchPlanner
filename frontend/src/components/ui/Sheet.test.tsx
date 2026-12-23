@@ -113,7 +113,7 @@ describe('Sheet', () => {
   })
 
   it('adds the safe-area inset to the footer padding rather than absorbing it', () => {
-    // S7. `pb-[env(...)]` alone would replace the 0.75rem the footer already
+    // S7. A bare safe-area `pb-*` alone would replace the 0.75rem the footer already
     // needs, so on a device with no inset the confirm loses its padding and on
     // one with an inset it never had any of its own.
     const markup = render(

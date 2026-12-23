@@ -182,7 +182,7 @@ export function DeviceSection<T extends DeviceRow>({
       input_connector_type: merged.input_connector_type,
       output_port_count: merged.output_port_count,
       output_connector_type: merged.output_connector_type,
-      link_port_count: merged.link_port_count,
+      link_port_count: merged.link_port_count ?? 0,
       link_connector_type: merged.link_connector_type,
       profile: merged.profile,
       position_x: merged.position_x,
