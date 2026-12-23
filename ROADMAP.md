@@ -2,11 +2,11 @@
 
 ## What remains
 
-**Slices 0–43 and 46–65 are delivered.** This file is a per-slice record written
+**Slices 0–43 and 46–66 are delivered.** This file is a per-slice record written
 after delivery; everything below this section is history. No defect is open.
 Slice 46 — the stage plot icon set redrawn by hand — is merged. Slice 53 —
 device jacks — merged 2026-12-16, and Slice 54 — duplicate in the Rig drawer —
-merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21. Slice 60 — the admin console — merged 2026-12-21. Slice 61 — terms, privacy, export and self-delete — merged 2026-12-21. Slice 62 — invites by link — merged 2026-12-22. Slice 63 — operations — merged 2026-12-22, and sign-up is open. Slice 64 — dependency major versions — merged 2026-12-23. Slice 65 — the start page — merged 2026-12-23.
+merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21. Slice 60 — the admin console — merged 2026-12-21. Slice 61 — terms, privacy, export and self-delete — merged 2026-12-21. Slice 62 — invites by link — merged 2026-12-22. Slice 63 — operations — merged 2026-12-22, and sign-up is open. Slice 64 — dependency major versions — merged 2026-12-23. Slice 65 — the start page — merged 2026-12-23. Slice 66 — the signal flow on one page — merged 2026-12-23.
 
 | | |
 |---|---|
@@ -342,9 +342,9 @@ privacy policy URL. **63** is last.
   2026-12-22 and the branches force-pushed. **Every commit hash changed**: a hash
   quoted in this file or in `specs/` from before that date no longer resolves.
 
-## Slice 66 — A signal flow that can be followed (OpenSpec: `flow-sheets`)
+## Slice 66 — A signal flow that can be followed (OpenSpec: `flow-sheets`) ✅ merged 2026-12-23
 
-Built 2026-12-23 on `flow-sheets`. The user's own export put one event's signal flow
+Built and merged 2026-12-23. The user's own export put one event's signal flow
 on ten sheets, with cables 0.8 mm apart in one ink, and could not be followed. Each
 graph is now one page, A4 to A0 as it needs, and a grid router keeps every cable on a
 line of its own. Prototype approved 2026-12-23. Closes `device-jacks` 8.6: a stagebox's
