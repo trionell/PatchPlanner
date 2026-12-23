@@ -1,7 +1,9 @@
 package api
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -195,7 +197,7 @@ func (h StagePlotsHandler) createMeasurement(w http.ResponseWriter, r *http.Requ
 	}
 	created, err := dbstore.CreateStagePlotMeasurement(h.DB, measurement)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeLayerError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, created)
@@ -211,6 +213,10 @@ func (h StagePlotsHandler) updateMeasurement(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	existing, err := dbstore.GetStagePlotMeasurement(h.DB, plot.ID, measurementID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusNotFound, "measurement not found")
 		return
@@ -259,7 +265,7 @@ func (h StagePlotsHandler) updateMeasurement(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if err := dbstore.UpdateStagePlotMeasurement(h.DB, measurement); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeLayerError(w, err)
 		return
 	}
 	updated, err := dbstore.GetStagePlotMeasurement(h.DB, plot.ID, measurement.ID)

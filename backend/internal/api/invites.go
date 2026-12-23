@@ -170,7 +170,7 @@ func (h InvitesHandler) preview(w http.ResponseWriter, r *http.Request) {
 	if cookie, err := r.Cookie(middleware.SessionCookieName); err == nil {
 		found, err := dbstore.GetSessionUser(h.DB, cookie.Value, h.SessionIdle)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			writeError(w, http.StatusInternalServerError, "could not read the session")
+			writeError(w, http.StatusInternalServerError, "read the session: "+err.Error())
 			return
 		}
 		if err == nil {

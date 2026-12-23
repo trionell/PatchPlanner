@@ -12,6 +12,10 @@ import (
 // the API maps it to 409 (a plot always has at least one layer).
 var ErrLastStagePlotLayer = errors.New("a stage plot must keep at least one layer")
 
+// ErrLayerNotOnPlot is returned when an element or a measurement names a layer
+// its plot does not have; the API maps it to 400.
+var ErrLayerNotOnPlot = errors.New("the layer is not on this plot")
+
 const stagePlotColumns = `id, event_id, name, sort_order, grid_visible, grid_size_cm,
 	snap_grid, snap_objects, show_fixture_name, show_fixture_fid, show_fixture_dmx,
 	active_view, zoom, pan_x_cm, pan_y_cm`
@@ -273,12 +277,8 @@ func GetStagePlotElementWithLinks(db *sql.DB, eventID, plotID, elementID int64) 
 func CreateStagePlotElement(db *sql.DB, element domain.StagePlotElement) (domain.StagePlotElement, error) {
 	// The layer must belong to the element's plot — a cross-plot layer id
 	// would silently orphan the element from its own plot's cascade.
-	var layerPlot int64
-	if err := db.QueryRow(`SELECT plot_id FROM stage_plot_layers WHERE id = ?`, element.LayerID).Scan(&layerPlot); err != nil {
-		return domain.StagePlotElement{}, fmt.Errorf("resolve element layer: %w", err)
-	}
-	if layerPlot != element.PlotID {
-		return domain.StagePlotElement{}, fmt.Errorf("layer %d does not belong to plot %d", element.LayerID, element.PlotID)
+	if err := layerOnPlot(db, element.LayerID, element.PlotID); err != nil {
+		return domain.StagePlotElement{}, err
 	}
 	result, err := db.Exec(`INSERT INTO stage_plot_elements
 		(plot_id, layer_id, kind, shape_kind, icon, truss_id, fixture_id, name,
@@ -299,14 +299,8 @@ func CreateStagePlotElement(db *sql.DB, element domain.StagePlotElement) (domain
 }
 
 func UpdateStagePlotElement(db *sql.DB, element domain.StagePlotElement) error {
-	if element.LayerID != 0 {
-		var layerPlot int64
-		if err := db.QueryRow(`SELECT plot_id FROM stage_plot_layers WHERE id = ?`, element.LayerID).Scan(&layerPlot); err != nil {
-			return fmt.Errorf("resolve element layer: %w", err)
-		}
-		if layerPlot != element.PlotID {
-			return fmt.Errorf("layer %d does not belong to plot %d", element.LayerID, element.PlotID)
-		}
+	if err := layerOnPlot(db, element.LayerID, element.PlotID); err != nil {
+		return err
 	}
 	_, err := db.Exec(`UPDATE stage_plot_elements SET layer_id = ?, icon = ?, name = ?,
 		x_cm = ?, y_cm = ?, z_cm = ?, width_cm = ?, depth_cm = ?, height_cm = ?, rotation_deg = ?, tilt_deg = ?, notes = ?
@@ -647,21 +641,22 @@ func GetStagePlotMeasurement(db *sql.DB, plotID, measurementID int64) (domain.St
 	return measurement, nil
 }
 
-// measurementLayerBelongs repeats the check CreateStagePlotElement makes: a
+// layerOnPlot returns ErrLayerNotOnPlot unless the plot has the layer: a
 // cross-plot layer id would orphan the row from its own plot's cascade.
-func measurementLayerBelongs(db *sql.DB, layerID, plotID int64) error {
+func layerOnPlot(db *sql.DB, layerID, plotID int64) error {
 	var layerPlot int64
-	if err := db.QueryRow(`SELECT plot_id FROM stage_plot_layers WHERE id = ?`, layerID).Scan(&layerPlot); err != nil {
-		return fmt.Errorf("resolve measurement layer: %w", err)
+	err := db.QueryRow(`SELECT plot_id FROM stage_plot_layers WHERE id = ?`, layerID).Scan(&layerPlot)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("resolve layer: %w", err)
 	}
-	if layerPlot != plotID {
-		return fmt.Errorf("layer %d does not belong to plot %d", layerID, plotID)
+	if err != nil || layerPlot != plotID {
+		return ErrLayerNotOnPlot
 	}
 	return nil
 }
 
 func CreateStagePlotMeasurement(db *sql.DB, m domain.StagePlotMeasurement) (domain.StagePlotMeasurement, error) {
-	if err := measurementLayerBelongs(db, m.LayerID, m.PlotID); err != nil {
+	if err := layerOnPlot(db, m.LayerID, m.PlotID); err != nil {
 		return domain.StagePlotMeasurement{}, err
 	}
 	result, err := db.Exec(`INSERT INTO stage_plot_measurements
@@ -685,7 +680,7 @@ func CreateStagePlotMeasurement(db *sql.DB, m domain.StagePlotMeasurement) (doma
 }
 
 func UpdateStagePlotMeasurement(db *sql.DB, m domain.StagePlotMeasurement) error {
-	if err := measurementLayerBelongs(db, m.LayerID, m.PlotID); err != nil {
+	if err := layerOnPlot(db, m.LayerID, m.PlotID); err != nil {
 		return err
 	}
 	_, err := db.Exec(`UPDATE stage_plot_measurements SET layer_id = ?, view = ?, type = ?,

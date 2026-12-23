@@ -17,7 +17,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
-// maxLoggedError bounds how much of a failed response's body reaches the log.
+// maxLoggedError bounds how much of a cause, or of a failed response's body,
+// reaches the log.
 const maxLoggedError = 1 << 10
 
 // Observer logs and counts requests. Neither the log nor a metric label ever
@@ -82,7 +83,7 @@ func (o *Observer) Handler(next http.Handler) http.Handler {
 				o.logger.Error("panic", slog.String("panic", fmt.Sprint(recovered)),
 					slog.String("stack", string(debug.Stack())))
 				if !headersSent {
-					writeJSONError(rec, http.StatusInternalServerError, "Something went wrong on the server.")
+					writeJSONError(rec, http.StatusInternalServerError, ServerErrorMessage)
 				}
 				rec.status = http.StatusInternalServerError
 			}
@@ -141,12 +142,14 @@ func methodLabel(method string) string {
 	return "other"
 }
 
-// recorder notes the status, and the start of the body once the status is 5xx:
-// handlers send the cause to the client, so that is where the log gets it.
+// recorder notes the status and what the log says of a 5xx: the cause reported
+// through SetErrorCause, or else the start of the body, for an answer that
+// did not come through it.
 type recorder struct {
 	http.ResponseWriter
-	status  int
-	failure []byte
+	status   int
+	failure  []byte
+	reported string
 }
 
 func (rec *recorder) WriteHeader(status int) {
@@ -167,9 +170,13 @@ func (rec *recorder) Write(b []byte) (int, error) {
 	return rec.ResponseWriter.Write(b)
 }
 
-// cause is the message inside the JSON error, or the body as it is. Decoding
+// cause is the reported one, else the message inside the JSON error, else the
+// body as it is. Decoding
 // matters for more than looks: JSON escapes hide addresses from the scrubber.
 func (rec *recorder) cause() string {
+	if rec.reported != "" {
+		return rec.reported
+	}
 	var body struct {
 		Error string `json:"error"`
 	}

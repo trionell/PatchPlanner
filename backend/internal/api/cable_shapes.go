@@ -414,6 +414,10 @@ func (h AudioPatchHandler) landOutputCableLeg(w http.ResponseWriter, r *http.Req
 		return
 	}
 	first, err := dbstore.GetOutputCable(h.DB, cableID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	if err != nil || first.EventID != eventID {
 		writeError(w, http.StatusNotFound, "output cable not found")
 		return
@@ -483,6 +487,10 @@ func (h AudioPatchHandler) landInputCableLeg(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	first, err := dbstore.GetInputCable(h.DB, cableID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	if err != nil || first.EventID != eventID {
 		writeError(w, http.StatusNotFound, "input cable not found")
 		return

@@ -27,7 +27,7 @@ func RequireAcceptance(database *sql.DB, inForce func() (terms, privacy int)) fu
 			}
 			acceptance, err := db.LatestAcceptance(database, user.ID)
 			if err != nil {
-				writeSessionLookupFailed(w)
+				WriteServerError(w, http.StatusInternalServerError, "read acceptance: "+err.Error())
 				return
 			}
 			terms, privacy := inForce()

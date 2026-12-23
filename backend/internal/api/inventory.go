@@ -2,6 +2,7 @@ package api
 
 import (
 	"database/sql"
+	"errors"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -33,6 +34,10 @@ func (h EventInventoryHandler) getInventory(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	inventory, err := dbstore.GetInventory(h.DB, inventoryID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusNotFound, "inventory not found")
 		return
@@ -62,6 +67,10 @@ func resolveEventInventoryID(db *sql.DB, w http.ResponseWriter, r *http.Request)
 // own event_id) rather than needing to parse it fresh.
 func inventoryIDForEvent(db *sql.DB, w http.ResponseWriter, eventID int64) (int64, bool) {
 	event, err := dbstore.GetEvent(db, eventID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return 0, false
+	}
 	if err != nil {
 		writeError(w, http.StatusNotFound, "event not found")
 		return 0, false

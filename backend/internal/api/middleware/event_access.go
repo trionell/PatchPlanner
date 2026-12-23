@@ -41,7 +41,7 @@ func RequireEventAccess(database *sql.DB) func(http.Handler) http.Handler {
 
 			role, found, err := db.GetEventRole(database, eventID, user.ID)
 			if err != nil {
-				writeEventError(w, http.StatusInternalServerError, "check event access")
+				WriteServerError(w, http.StatusInternalServerError, "check event access: "+err.Error())
 				return
 			}
 			if !found {

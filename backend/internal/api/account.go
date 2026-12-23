@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"io"
-	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -42,7 +41,7 @@ func (h AccountHandler) summary(w http.ResponseWriter, r *http.Request) {
 	user, _ := middleware.UserFromContext(r.Context())
 	s, err := db.GetAccountSummary(h.DB, user)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "read account")
+		writeError(w, http.StatusInternalServerError, "read account: "+err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, s)
@@ -69,12 +68,12 @@ func (h AccountHandler) accept(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := db.AcceptTerms(h.DB, user.ID, terms, privacy); err != nil {
-		writeError(w, http.StatusInternalServerError, "accept terms")
+		writeError(w, http.StatusInternalServerError, "accept terms: "+err.Error())
 		return
 	}
 	acceptance, err := db.LatestAcceptance(h.DB, user.ID)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "read acceptance")
+		writeError(w, http.StatusInternalServerError, "read acceptance: "+err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, acceptance)
@@ -92,17 +91,17 @@ func (h AccountHandler) decline(w http.ResponseWriter, r *http.Request) {
 	user, _ := middleware.UserFromContext(r.Context())
 	deletable, err := db.DeletedOnDecline(h.DB, user)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "check account")
+		writeError(w, http.StatusInternalServerError, "check account: "+err.Error())
 		return
 	}
 	if deletable {
 		if err := db.DeleteAccount(h.DB, user.ID, user.Email, h.ownDeleteRecord(r, user)); err != nil {
-			writeError(w, http.StatusInternalServerError, "delete account")
+			writeError(w, http.StatusInternalServerError, "delete account: "+err.Error())
 			return
 		}
 	} else if cookie, err := r.Cookie(middleware.SessionCookieName); err == nil {
 		if err := db.DeleteSession(h.DB, cookie.Value); err != nil {
-			writeError(w, http.StatusInternalServerError, "sign out")
+			writeError(w, http.StatusInternalServerError, "sign out: "+err.Error())
 			return
 		}
 	}
@@ -123,8 +122,7 @@ func (h AccountHandler) export(w http.ResponseWriter, r *http.Request) {
 	}
 	var buf bytes.Buffer
 	if err := write(h.DB, user.ID, now, &buf); err != nil {
-		slog.Error("account export failed", slog.Any("error", err))
-		writeError(w, http.StatusInternalServerError, "The export could not be built. Nothing was downloaded; try again.")
+		writeFailure(w, "The export could not be built. Nothing was downloaded; try again.", err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/zip")
@@ -149,12 +147,12 @@ func (h AccountHandler) deleteAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	s, err := db.GetAccountSummary(h.DB, user)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "read account")
+		writeError(w, http.StatusInternalServerError, "read account: "+err.Error())
 		return
 	}
 	// Sessions and acceptances go with the user row by cascade.
 	if err := db.DeleteAccount(h.DB, user.ID, user.Email, h.ownDeleteRecord(r, user)); err != nil {
-		writeError(w, http.StatusInternalServerError, "delete account")
+		writeError(w, http.StatusInternalServerError, "delete account: "+err.Error())
 		return
 	}
 	clearSessionCookie(w)

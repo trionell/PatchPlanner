@@ -88,6 +88,10 @@ func (h EventsHandler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	inventory, err := dbstore.GetInventory(h.DB, event.InventoryID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	if err != nil || inventory.OwnerUserID != user.ID {
 		writeError(w, http.StatusBadRequest, "inventoryId must be an inventory you own")
 		return

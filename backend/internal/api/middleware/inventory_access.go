@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"database/sql"
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -26,6 +27,10 @@ func RequireInventoryOwner(database *sql.DB) func(http.Handler) http.Handler {
 			}
 
 			inventory, err := db.GetInventory(database, inventoryID)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				WriteServerError(w, http.StatusInternalServerError, "check inventory access: "+err.Error())
+				return
+			}
 			if err != nil {
 				writeInventoryNotFound(w)
 				return
