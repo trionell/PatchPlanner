@@ -3,7 +3,7 @@
 ## What remains
 
 **Slices 0–43 and 46–63 are delivered.** This file is a per-slice record written
-after delivery; everything below this section is history. Two defects are open: D7 and D13.
+after delivery; everything below this section is history. Three defects are open: D7, D13 and D15.
 Slice 46 — the stage plot icon set redrawn by hand — is on
 `redraw-stage-plot-icons` and awaiting the user's decision to merge. Slice 53 —
 device jacks — merged 2026-12-16, and Slice 54 — duplicate in the Rig drawer —
@@ -14,6 +14,7 @@ merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56
 | **D7** — Resizing an element leaves the third dimension behind | open |
 | **Slice 64** — Dependency major versions | planned |
 | **D13** — Server errors show users the internal error text | open |
+| **D15** — A save can fail with SQLITE_BUSY while a page loads | open |
 
 The table is empty because the roadmap is **asking**, not because the tool is
 finished. Slices 40 and 41 — the audio plan and the stage plot as generated
@@ -2796,6 +2797,48 @@ also takes a row in **What remains** at the top of this file, and loses that row
 when it is fixed. The section stays either way: the index is the worklist, the
 sections are the record.
 
+### D15 — A save can fail with SQLITE_BUSY while a page loads
+
+**Found:** 2026-12-23, while fixing D11. Reproduced on a copy of the development
+database with one signed-in user: creating stage plots while three audio patch
+loads ran each time, 16 of 312 creates answered 500 with
+`create stage plot: database is locked (5) (SQLITE_BUSY)`. The save is lost and the
+user has to repeat it.
+
+**Cause.** Two faults that meet.
+- **Eight transactions read before they write.** `db.Begin()` is deferred, so the
+  read takes a read lock and the first write has to upgrade it. If any other
+  connection holds the write lock at that moment, SQLite fails the upgrade at once
+  and does not use the `busy_timeout(5000)`. They are, in `backend/internal/db`:
+  `CreateStagePlot` (`stage_plots.go:66`), `ApplyCableBatch` (`cable_batch.go:70`),
+  `ApplyRouteBatch` (`route_batch.go:53`), `BulkCreateLightingFixtures`
+  (`lighting.go:230`), `CreateInvite` (`invites.go:94`), `TransferEventOwnership`
+  (`transfer.go:80`), the catalog import (`inventory.go:153`) and the catalog copy
+  (`inventories.go:249`).
+- **Every signed-in request takes the write lock.** `TouchSession`
+  (`sessions.go:57`) is meant to write once an hour, but its `UPDATE` runs on every
+  request, and SQLite takes the write lock even when no row matches. So a page load
+  is enough to break one of the eight. It also makes a page load wait, up to 5
+  seconds, while a long write runs. It cannot fail the request: the middleware logs
+  the error and goes on.
+
+**What a fix has to cover:**
+- None of the eight answers 500 because another request holds the write lock. It
+  waits its turn.
+- `ApplyCableBatch`, `ApplyRouteBatch` and `CreateInvite` keep their check and their
+  write in one transaction. The check is what stops a stale batch or a
+  twenty-first link.
+- A request whose session was used within the hour writes nothing.
+
+**The decision a fix makes first.** `TouchSession` has one answer: read
+`last_seen_at` first and update only when it is stale. That makes collisions rarer
+but does not remove them. For the eight there are two:
+- **(a) `_txlock=immediate` on the DSN**, option (b) of D11. Every `Begin` takes the
+  write lock first and waits. It is one line and covers transactions written later.
+  The cost is that every transaction serialises. Check first that none only reads.
+- **(b) Make the first statement of each of the eight a write**, as `JoinInvite`
+  does. The rule then has to be remembered for every new transaction.
+
 ### D14 — The app runs as root on the server ✅ fixed 2026-12-23
 
 **Found:** 2026-12-22, while writing the operations runbook (Slice 63). The user
@@ -3002,10 +3045,7 @@ none of 3,762.
   has already written.
 - The regression test holds the write lock while the patch loads. That fails on the
   old code every time, not one run in ten.
-- **Not covered:** other transactions that read first, such as `ApplyCableBatch`,
-  `ApplyRouteBatch`, `CreateStagePlot`, `BulkCreateLightingFixtures` and
-  `CreateInvite`. Two of those at the same moment can still collide. Option (b)
-  would cover them.
+- **Not covered:** eight other transactions read before they write. They are D15.
 
 ### D10 — Clicking a free jack starts a cable and cancels it ✅ fixed 2026-12-15
 
