@@ -110,7 +110,7 @@ Start with the simplest solution that solves the problem. Avoid speculative infr
 | Backend            | Go 1.25+ (standard library + chi router)                                 |
 | Database           | SQLite via `modernc.org/sqlite` (pure Go)                                |
 | Migrations         | `golang-migrate/migrate`                                                 |
-| Frontend           | React 18 + TypeScript + Vite                                             |
+| Frontend           | React 19 + TypeScript + Vite                                             |
 | Server state (FE)  | TanStack React Query (`useQuery`/`useMutation`)                          |
 | Forms/validation   | react-hook-form + zod                                                    |
 | Routing (FE)       | react-router-dom                                                         |
@@ -177,7 +177,7 @@ migration.
 - Complexity violations (e.g., adding a new runtime dependency, adding a second database)
   MUST be documented in the relevant plan.md with rationale.
 
-**Version**: 0.4.0 | **Ratified**: 2026-06-25 | **Last Amended**: 2026-07-25
+**Version**: 0.4.1 | **Ratified**: 2026-06-25 | **Last Amended**: 2026-12-23
 
 ---
 
@@ -188,6 +188,17 @@ this is kept inline so the rationale travels with the document.
 
 <!--
 SYNC IMPACT REPORT
+==================
+Version change: 0.4.0 → 0.4.1
+Modified principles: none
+Technology Stack: the Frontend row names React 19 instead of React 18
+  (Slice 64). A version correction, not a technology replacement.
+Templates checked: none name a React version
+Deferred TODOs: none
+-->
+
+<!--
+PRIOR SYNC IMPACT REPORT (0.3.1 → 0.4.0)
 ==================
 Version change: 0.3.1 → 0.4.0
 Modified principles:
