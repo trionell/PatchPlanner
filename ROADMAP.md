@@ -3,7 +3,7 @@
 ## What remains
 
 **Slices 0–43 and 46–63 are delivered.** This file is a per-slice record written
-after delivery; everything below this section is history. Three defects are open: D7, D13 and D15.
+after delivery; everything below this section is history. Two defects are open: D7 and D13.
 Slice 46 — the stage plot icon set redrawn by hand — is on
 `redraw-stage-plot-icons` and awaiting the user's decision to merge. Slice 53 —
 device jacks — merged 2026-12-16, and Slice 54 — duplicate in the Rig drawer —
@@ -14,7 +14,6 @@ merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56
 | **D7** — Resizing an element leaves the third dimension behind | open |
 | **Slice 64** — Dependency major versions | planned |
 | **D13** — Server errors show users the internal error text | open |
-| **D15** — A save can fail with SQLITE_BUSY while a page loads | open |
 
 The table is empty because the roadmap is **asking**, not because the tool is
 finished. Slices 40 and 41 — the audio plan and the stage plot as generated
@@ -2797,7 +2796,7 @@ also takes a row in **What remains** at the top of this file, and loses that row
 when it is fixed. The section stays either way: the index is the worklist, the
 sections are the record.
 
-### D15 — A save can fail with SQLITE_BUSY while a page loads
+### D15 — A save can fail with SQLITE_BUSY while a page loads ✅ fixed 2026-12-23
 
 **Found:** 2026-12-23, while fixing D11. Reproduced on a copy of the development
 database with one signed-in user: creating stage plots while three audio patch
@@ -2838,6 +2837,19 @@ but does not remove them. For the eight there are two:
   The cost is that every transaction serialises. Check first that none only reads.
 - **(b) Make the first statement of each of the eight a write**, as `JoinInvite`
   does. The rule then has to be remembered for every new transaction.
+
+**Fixed** 2026-12-23 with (a), and `TouchSession` reads before it updates. Under the
+same load (three page loads, two new stage plots and a new desk at a time), the old
+binary failed 8 of the 117 stage plot saves that the rate limit let through, and
+the new one none of 117. No request took longer than 0.02 s.
+
+**Decisions worth keeping:**
+- **`Begin` is for writes only.** It takes the write lock at once, so a transaction
+  that just reads would queue behind every writer. All transactions in the app
+  write today.
+- A save still fails if another write holds the lock for more than the 5 seconds of
+  `busy_timeout`. No write here comes near that.
+- The console export opens its own temporary database and is not affected.
 
 ### D14 — The app runs as root on the server ✅ fixed 2026-12-23
 
@@ -3041,8 +3053,6 @@ none of 3,762.
   in two, so a failure between them left a desk that only the next load repaired.
   `CreateEvent` and a model switch already wrote the mains in their own
   transaction.
-- `ensureDeskMains` reads before it writes, so call it only in a transaction that
-  has already written.
 - The regression test holds the write lock while the patch loads. That fails on the
   old code every time, not one run in ten.
 - **Not covered:** eight other transactions read before they write. They are D15.

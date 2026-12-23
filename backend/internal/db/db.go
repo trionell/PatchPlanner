@@ -37,6 +37,12 @@ func Open(databasePath string, migrationsPath string, logger *slog.Logger) (*sql
 	// race each other on every drag. Five seconds is far longer than any write
 	// here takes; it is a ceiling, not a delay.
 	dsn += "&_pragma=busy_timeout(5000)"
+	// Every transaction takes the write lock when it begins. A deferred one that
+	// reads first has to upgrade its read lock at the first write, and SQLite
+	// fails that at once when another connection holds the write lock, without
+	// asking the busy handler (D11, D15). So Begin is for writes only: a
+	// transaction that just reads would queue behind every writer.
+	dsn += "&_txlock=immediate"
 
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {

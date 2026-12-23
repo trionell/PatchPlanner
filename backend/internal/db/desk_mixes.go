@@ -113,9 +113,7 @@ func clearPortRoutes(tx routeTx, kind string, id int64) error {
 
 // ensureDeskMains gives a desk the mains its model always has and adopts the
 // mixes and routes an event with no desk was holding, when this is its first
-// desk. Idempotent: it only ever adds what is missing. It reads before it
-// writes, so tx must already have written: two transactions upgrading from a
-// read at once fail with SQLITE_BUSY, whatever the busy timeout (D11).
+// desk. Idempotent: it only ever adds what is missing.
 func ensureDeskMains(tx routeTx, console domain.Console) error {
 	var desks int
 	if err := tx.QueryRow(`SELECT COUNT(*) FROM event_consoles WHERE event_id = ?`, console.EventID).Scan(&desks); err != nil {
