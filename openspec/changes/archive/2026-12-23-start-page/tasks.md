@@ -17,4 +17,4 @@
 - [x] 3.2 Browser walk on the production binary, desktop and phone: click, drag, keyboard, touch, views, pause, reduced motion, CSP, no outside request, compared with the mockup
 - [x] 3.3 Review the diff against the spec
 - [x] 3.4 Slice 65 in `ROADMAP.md`
-- [ ] 3.5 Merge and push on the user's word; archive
+- [x] 3.5 Merge and push on the user's word; archive
