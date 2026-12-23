@@ -3,7 +3,7 @@
 ## What remains
 
 **Slices 0–43 and 46–63 are delivered.** This file is a per-slice record written
-after delivery; everything below this section is history. One defect is open: D7.
+after delivery; everything below this section is history. No defect is open.
 Slice 46 — the stage plot icon set redrawn by hand — is on
 `redraw-stage-plot-icons` and awaiting the user's decision to merge. Slice 53 —
 device jacks — merged 2026-12-16, and Slice 54 — duplicate in the Rig drawer —
@@ -11,7 +11,6 @@ merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56
 
 | | |
 |---|---|
-| **D7** — Resizing an element leaves the third dimension behind | open |
 | **Slice 64** — Dependency major versions | planned |
 
 The table is empty because the roadmap is **asking**, not because the tool is
@@ -3131,6 +3130,7 @@ cancels, a drag connects, a drag released on its own dot does nothing, a connect
 jack opens its info, a source fans out, and hiding a pending jack drops the cable.
 No unit test: the canvases' tests render static markup, with no events to fire.
 
+### D7 — Resizing an element leaves the third dimension behind ✅ fixed 2026-12-23
 
 **Found:** 2026-08-16, while reviewing the redrawn stage plot icons. The report
 was that scaling an element in one view distorts it in another, worst on the
@@ -3187,6 +3187,27 @@ this change must leave alone.
 **Not in scope.** `preserveAspectRatio="none"` stays. Stretching a glyph onto
 its footprint is what makes a 6 m truss draw as a 6 m truss, and once the three
 dimensions move together there is nothing left for it to distort.
+
+**Fixed** 2026-12-23. The maths is `resizeElement` in `frontend/src/lib/stagePlot.ts`.
+Checked in a headless browser on a copy of the database: plan, front and side, and
+the front view of a kit turned 45° and 90°.
+
+**Decisions worth keeping:**
+- **The drag gives a factor, not a size.** The brief above was wrong that rotation
+  does not matter. An elevation draws a turned element's silhouette, and the old
+  handler stored that as the width: a 200×150 kit turned 90° became 150×150 at the
+  first movement. The stored dimensions take the drawn size's factor instead.
+- **The handle stays under the pointer,** which the user asked for with the fix. The
+  element used to grow from its centre, so the handle moved half as far. Now the
+  opposite corner stays still, and a resize also writes the position.
+- **In the front and side views the handle is at the top right.** Gear stands on the
+  floor and grows upwards, so a handle at the bottom could not follow the pointer.
+- A basic shape changes only in the dimensions the view draws of it. A line keeps
+  its zero depth.
+- A truss still takes only its bar's depth, from the plan, and stays in place.
+- On an element that is tilted, the handle can drift a little from the pointer: the
+  tilt mixes height into the drawn width. It does not jump.
+- Elements that were distorted before keep their sizes; the inspector corrects them.
 
 ### D9 — An X32 · M32's aux input sockets cannot be patched in the graph ✅ fixed 2026-10-21
 
