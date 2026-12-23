@@ -56,9 +56,18 @@ const SessionTouchInterval = time.Hour
 // SessionTouchInterval.
 func TouchSession(database *sql.DB, token string) error {
 	now := time.Now().UTC()
-	_, err := database.Exec(`UPDATE sessions SET last_seen_at = ? WHERE token_hash = ? AND last_seen_at < ?`,
-		now.Format(time.RFC3339), hashToken(token), now.Add(-SessionTouchInterval).Format(time.RFC3339))
-	if err != nil {
+	hash, staleBefore := hashToken(token), now.Add(-SessionTouchInterval).Format(time.RFC3339)
+	// Asked first, because an UPDATE takes the write lock even when it matches
+	// no row, and this runs on every request (D15).
+	var stale bool
+	if err := database.QueryRow(`SELECT EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND last_seen_at < ?)`, hash, staleBefore).Scan(&stale); err != nil {
+		return fmt.Errorf("check session use: %w", err)
+	}
+	if !stale {
+		return nil
+	}
+	if _, err := database.Exec(`UPDATE sessions SET last_seen_at = ? WHERE token_hash = ? AND last_seen_at < ?`,
+		now.Format(time.RFC3339), hash, staleBefore); err != nil {
 		return fmt.Errorf("touch session: %w", err)
 	}
 	return nil
