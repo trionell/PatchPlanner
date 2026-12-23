@@ -41,4 +41,4 @@
 - [x] 7.3 Run all gates, backend included; `npm audit`; `npm outdated` shows only the TypeScript 6 alias
 - [x] 7.4 Review the diff against the proposal
 - [x] 7.5 Close Slice 64 in `ROADMAP.md`: outcome, the TypeScript pair and when to drop it, the browser floor
-- [ ] 7.6 Merge and push on the user's word; confirm CI, the deploy and `/health`; the user checks the phone
+- [x] 7.6 Merge and push on the user's word; confirm CI, the deploy and `/health`; the user checks the phone
