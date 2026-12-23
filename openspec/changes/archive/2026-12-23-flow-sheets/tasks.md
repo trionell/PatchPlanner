@@ -22,4 +22,4 @@
 - [x] 4.3 PDFs of real data looked at, in colour and grey
 - [x] 4.4 Gates, golangci-lint
 - [x] 4.5 ROADMAP.md
-- [ ] 4.6 Merge and push on the user's word; archive
+- [x] 4.6 Merge and push on the user's word; archive
