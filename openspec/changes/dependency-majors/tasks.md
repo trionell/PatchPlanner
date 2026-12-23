@@ -16,9 +16,9 @@
 
 ## 4. Vite 8, Vitest 5, Node 26
 
-- [ ] 4.1 Reword the `pb-[env(...)]` comment in `Sheet.test.tsx` so Tailwind 3 does not read it as a class
-- [ ] 4.2 Bump `vite`, `@vitejs/plugin-react`, `vitest` and `@types/node`; set Node 26 in `ci.yml` and `deploy.yml`
-- [ ] 4.3 Run the gates, under Node 26 as well if it can be had without changing the user's installation; check the dev server's proxy and `make build`; compare; commit
+- [x] 4.1 Reword the `pb-[env(...)]` comment in `Sheet.test.tsx` so Tailwind 3 does not read it as a class
+- [x] 4.2 Bump `vite`, `@vitejs/plugin-react`, `vitest` and `@types/node`; set Node 26 in `ci.yml` and `deploy.yml`
+- [x] 4.3 Run the gates, under Node 26 as well if it can be had without changing the user's installation; check the dev server's proxy and `make build`; compare; commit
 
 ## 5. TypeScript 7
 
