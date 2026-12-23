@@ -12,7 +12,7 @@
 
 ## 3. Icons
 
-- [ ] 3.1 Bump `lucide-react`; run the gates; confirm that only icons differ from the previous capture; commit
+- [x] 3.1 Bump `lucide-react`; run the gates; confirm that only icons differ from the previous capture; commit
 
 ## 4. Vite 8, Vitest 5, Node 26
 
