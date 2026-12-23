@@ -1116,25 +1116,38 @@ to appear on white, this is the crossing.
 
 A graph on paper is drawn from the same stored node positions the canvas reads, at
 the document's own metrics — it is a second rendering of one model, as a table is,
-not a copy of the screen. The arrangement is scaled to fit and the scale is stated;
-below the legibility floor for a jack label the drawing divides across pages instead,
-cut between boxes and never through one.
+not a copy of the screen. The arrangement is kept: what stands left of or above
+something still does. The space between boxes follows what the cables need, and
+boxes the planner left on top of each other are moved apart.
 
-Every cable is the same hairline, so two parallel runs that touch stop being two
-runs. **Lines may cross; lines may never share a line.**
+**One graph, one page.** The drawing takes the smallest of A4 to A0 it reads on with
+jack labels at 5 pt or more, states that size, and is never divided. A cable that
+continues on another page cannot be followed, and following one is what the drawing
+is for.
 
-- **R1** Orthogonal only — horizontal and vertical runs, right-angle corners.
-- **R2** Every vertical run owns a lane inside the channel it crosses.
-- **R3** A lane is reused only when the two runs cannot touch.
-- **R4** A horizontal run sits at its own jack's height.
-- **R5** Two cables meeting at one jack share only the stub, and it is staggered so
-  the split is visible. Nothing else shares anything.
-- **R6** A line never passes beneath a box; it routes to the gutter and back.
-- **R7** Crossings are drawn plain — no hop arcs, no gap breaks. A second convention
-  to learn is worse than a clean intersection.
+**Lines may cross; lines may never share a line, and never turn on one another.**
+Two cables that turn at one point look exactly like two that cross.
 
-The invariant these hold is checkable, and is checked: `CollinearOverlaps` reports
-any two runs sharing a line, and every routing test calls it.
+- **R1** Horizontal and vertical runs only, with rounded corners. A round corner is a
+  turn, a square meeting is a crossing.
+- **R2** Lines sit on a grid half a jack row wide, 2 mm at full size and never under
+  1.6 mm. The gap between two boxes is as wide as the lines turning in it need.
+- **R3** A grid point holds one horizontal run and one vertical run. A turn takes both.
+- **R4** A line meets its jack at the jack's own height.
+- **R5** Lines of one jack may share a stretch, since they carry one signal. A dot marks
+  where they part or join.
+- **R6** A line never passes beneath a box.
+- **R7** Where two lines cross, the horizontal is whole and the vertical has a small gap.
+  Always that way round, and the key under the drawing says so.
+- **R8** A line is drawn in its signal's strip colour, crossed to paper by the rule above,
+  and in the document's ink where there is none. The jacks at both ends are named, so a
+  grey print loses speed and nothing else.
+
+A stagebox's desk side is routing, not jacks. Opposite a stereo jack it keeps two mono
+rows, led into the jack by two grey lines inside the box, as on the canvas.
+
+The rules are checked from the finished lines, not from the router's own records:
+`checkDrawing` holds every routing test to them.
 
 ### 8b · A drawn plan
 

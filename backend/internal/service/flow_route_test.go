@@ -4,14 +4,10 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
-	"sort"
 	"testing"
-)
+	"time"
 
-// The A4 landscape text block the flow sections are drawn into.
-const (
-	testBlockW = 273.0
-	testBlockH = 140.0
+	"github.com/go-pdf/fpdf"
 )
 
 // box builds a node with n jacks on each side at a canvas position.
@@ -33,431 +29,302 @@ func edge(fromKey string, fromPort int, toKey string, toPort int) FlowEdge {
 	}
 }
 
-// assertNoOverlap is the whole point of this file: run the invariant and report
-// every pair that shares a line.
-func assertNoOverlap(t *testing.T, routing FlowRouting) {
+// drawGraph is the path the document takes, with the document's own margins.
+func drawGraph(graph FlowGraph) FlowDrawing {
+	return DrawFlow(graph, audioMarginLeft+audioMarginRight,
+		audioMarginTop+flowHeadMM+flowKeyMM+audioMarginBottom)
+}
+
+// stretch is one straight run of a drawn cable, in millimetres.
+type stretch struct {
+	cable          int
+	x1, y1, x2, y2 float64
+}
+
+func (s stretch) level() bool { return s.y1 == s.y2 }
+
+// checkDrawing holds a finished drawing to the rules, from its lines alone. It
+// asks the router nothing: a check that shares the router's bookkeeping would
+// share its mistakes.
+func checkDrawing(t *testing.T, graph FlowGraph, drawing FlowDrawing) {
 	t.Helper()
-	overlaps := CollinearOverlaps(routing.Segments())
-	for _, overlap := range overlaps {
-		t.Errorf("cables %d and %d share ink: %s", overlap.A.Edge, overlap.B.Edge, overlap.Message)
+	if len(drawing.Cables) != len(graph.Edges) {
+		t.Fatalf("drew %d of %d cables", len(drawing.Cables), len(graph.Edges))
 	}
-}
 
-// assertOrthogonal is R1.
-func assertOrthogonal(t *testing.T, routing FlowRouting) {
-	t.Helper()
-	for _, segment := range routing.Segments() {
-		if !segment.horizontal() && !segment.vertical() {
-			t.Errorf("cable %d has a diagonal run (%.2f,%.2f)-(%.2f,%.2f)",
-				segment.Edge, segment.X1, segment.Y1, segment.X2, segment.Y2)
+	var runs []stretch
+	corners := make([][][2]float64, len(drawing.Cables))
+	for i, cable := range drawing.Cables {
+		for _, p := range cable.Corners() {
+			corners[i] = append(corners[i], [2]float64{float64(p.X) * drawing.Pitch, float64(p.Y) * drawing.Pitch})
+		}
+		for j := 1; j < len(corners[i]); j++ {
+			a, b := corners[i][j-1], corners[i][j]
+			if a[0] != b[0] && a[1] != b[1] {
+				t.Errorf("cable %d has a diagonal run %v-%v", i, a, b)
+			}
+			runs = append(runs, stretch{i, math.Min(a[0], b[0]), math.Min(a[1], b[1]), math.Max(a[0], b[0]), math.Max(a[1], b[1])})
+		}
+		// It starts and ends on its own two jacks.
+		from, _ := drawing.Box(cable.Edge.From.NodeKey)
+		to, _ := drawing.Box(cable.Edge.To.NodeKey)
+		first, last := corners[i][0], corners[i][len(corners[i])-1]
+		if math.Hypot(first[0]-from.X-from.W, first[1]-from.PortY(SideOut, cable.Edge.From.Port)) > 0.01 {
+			t.Errorf("cable %d leaves %v, not its jack", i, first)
+		}
+		if math.Hypot(last[0]-to.X, last[1]-to.PortY(SideIn, cable.Edge.To.Port)) > 0.01 {
+			t.Errorf("cable %d arrives at %v, not its jack", i, last)
 		}
 	}
-}
 
-// The path the document actually takes: placed, routed, then framed with its
-// cables included.
-func routeGraph(graph FlowGraph) (FlowLayout, FlowRouting) {
-	return LayoutAndRouteFlow(graph, testBlockW, testBlockH)
-}
-
-func TestOneCableIsTwoCornersAndNoOverlap(t *testing.T) {
-	graph := FlowGraph{
-		Nodes: []FlowNode{
-			testNode("a", 0, 0, 0, 4),
-			testNode("b", 600, 100, 4, 0),
-		},
-		Edges: []FlowEdge{edge("a", 0, "b", 2)},
-	}
-	_, routing := routeGraph(graph)
-
-	assertOrthogonal(t, routing)
-	assertNoOverlap(t, routing)
-	if len(routing.Edges) != 1 {
-		t.Fatalf("routed %d cables, want 1", len(routing.Edges))
-	}
-	if got := len(routing.Edges[0].Segments); got != 3 {
-		t.Errorf("segments = %d, want 3 (stub, drop, run-in)", got)
-	}
-}
-
-// R2 and R3, on the case the mockup calls out: eight cables fanning into one
-// box across one channel. Drawn the obvious way, six of them share ink.
-func TestFanIntoOneBoxGivesEveryCableItsOwnLane(t *testing.T) {
-	graph := FlowGraph{
-		Nodes: []FlowNode{
-			testNode("sources", 0, 30, 0, 8),
-			testNode("stagebox", 700, 0, 8, 8),
-		},
-	}
-	for i := 0; i < 8; i++ {
-		graph.Edges = append(graph.Edges, edge("sources", i, "stagebox", i))
-	}
-	_, routing := routeGraph(graph)
-
-	assertOrthogonal(t, routing)
-	assertNoOverlap(t, routing)
-
-	// The lanes actually used are spread far enough apart to read as separate
-	// lines. R2 is worth nothing if it hands out lanes a quarter of a
-	// millimetre apart — that is the failure design.md flags as its own risk.
-	var lanes []float64
-	seen := map[float64]bool{}
-	for _, segment := range routing.Segments() {
-		if !segment.vertical() {
-			continue
-		}
-		x := math.Round(segment.X1*100) / 100
-		if !seen[x] {
-			seen[x] = true
-			lanes = append(lanes, x)
-		}
-	}
-	if len(lanes) < 2 {
-		t.Fatalf("lanes = %d — eight cables did not fan out at all", len(lanes))
-	}
-	sort.Float64s(lanes)
-	for i := 0; i+1 < len(lanes); i++ {
-		if gap := lanes[i+1] - lanes[i]; gap < minLaneGapMM {
-			t.Errorf("lanes %.2f and %.2f are %.2f mm apart, closer than the %.2f mm floor",
-				lanes[i], lanes[i+1], gap, minLaneGapMM)
-		}
-	}
-}
-
-// R3's other half: a lane may serve twice when the two runs cannot touch.
-func TestALaneIsReusedWhenTheRunsCannotTouch(t *testing.T) {
-	graph := FlowGraph{
-		Nodes: []FlowNode{
-			testNode("upper", 0, 0, 0, 2),
-			testNode("lower", 0, 900, 0, 2),
-			testNode("boxUpper", 700, 40, 2, 0),
-			testNode("boxLower", 700, 940, 2, 0),
-		},
-		Edges: []FlowEdge{
-			edge("upper", 0, "boxUpper", 0),
-			edge("upper", 1, "boxUpper", 1),
-			edge("lower", 0, "boxLower", 0),
-			edge("lower", 1, "boxLower", 1),
-		},
-	}
-	_, routing := routeGraph(graph)
-
-	assertNoOverlap(t, routing)
-
-	lanes := map[float64]bool{}
-	for _, segment := range routing.Segments() {
-		if segment.vertical() {
-			lanes[math.Round(segment.X1*100)/100] = true
-		}
-	}
-	// Four cables, but only two lanes are needed: the lower pair's runs start
-	// well below where the upper pair's end.
-	if len(lanes) > 2 {
-		t.Errorf("lanes = %d, want at most 2 — a lane should be reused when the runs cannot touch", len(lanes))
-	}
-}
-
-// R5: one jack feeding two destinations shares only the stub, and the stubs are
-// staggered so the split is visible.
-func TestOneJackFeedingTwoPlacesSplitsVisibly(t *testing.T) {
-	graph := FlowGraph{
-		Nodes: []FlowNode{
-			testNode("src", 0, 200, 0, 1),
-			testNode("up", 700, 0, 1, 0),
-			testNode("down", 700, 500, 1, 0),
-		},
-		Edges: []FlowEdge{
-			edge("src", 0, "up", 0),
-			edge("src", 0, "down", 0),
-		},
-	}
-	_, routing := routeGraph(graph)
-
-	assertOrthogonal(t, routing)
-	// The shared stub is permitted; anything else is not.
-	assertNoOverlap(t, routing)
-
-	// The two runs leaving the shared jack, as opposed to the two arriving at
-	// their separate destinations.
-	var stubs []Segment
-	for _, segment := range routing.Segments() {
-		if segment.Stub && segment.Anchor.NodeKey == "src" {
-			stubs = append(stubs, segment)
-		}
-	}
-	if len(stubs) != 2 {
-		t.Fatalf("stubs off the shared jack = %d, want 2", len(stubs))
-	}
-	// Staggered: the two cables turn at different distances from the jack, so
-	// a reader can see where they part.
-	if math.Abs(stubs[0].X2-stubs[1].X2) < epsilon {
-		t.Error("both cables turn at the same point — the split is invisible")
-	}
-}
-
-// R6: a box in the way is routed around, never under.
-func TestACableRoutesAroundABoxInTheWay(t *testing.T) {
-	graph := FlowGraph{
-		Nodes: []FlowNode{
-			testNode("left", 0, 200, 0, 1),
-			testNode("middle", 500, 150, 4, 4),
-			testNode("right", 1000, 200, 1, 0),
-		},
-		Edges: []FlowEdge{edge("left", 0, "right", 0)},
-	}
-	layout, routing := routeGraph(graph)
-
-	assertOrthogonal(t, routing)
-	assertNoOverlap(t, routing)
-
-	middle, ok := layout.Box("middle")
-	if !ok {
-		t.Fatal("middle box not placed")
-	}
-	for _, segment := range routing.Segments() {
-		if !segment.horizontal() {
-			continue
-		}
-		crossesX := math.Min(segment.X1, segment.X2) < middle.X+middle.W &&
-			math.Max(segment.X1, segment.X2) > middle.X
-		insideY := segment.Y1 > middle.Y+epsilon && segment.Y1 < middle.Y+middle.H-epsilon
-		if crossesX && insideY {
-			t.Errorf("a run passes beneath the box in the way at y=%.2f (box spans %.2f-%.2f)",
-				segment.Y1, middle.Y, middle.Y+middle.H)
-		}
-	}
-}
-
-// R7: crossings are legal, and are left as plain intersections — no hop arcs,
-// no gap breaks, nothing added at the meeting point.
-//
-// A swap is the expensive kind of crossing. Out 1 to in 2 and out 2 to in 1
-// cannot be drawn with one corner each: whichever lane order suits one cable's
-// horizontals is wrong for the other's, and equal lanes put both verticals on
-// the same line. So the two cables drop to a carrier row between the columns.
-// That is not a cable dodging another — it is the only orthogonal route a swap
-// has.
-func TestCrossingCablesAreLeftAlone(t *testing.T) {
-	graph := FlowGraph{
-		Nodes: []FlowNode{
-			testNode("a", 0, 0, 0, 2),
-			testNode("b", 700, 0, 2, 0),
-		},
-		// Deliberately swapped, so the two cables must cross.
-		Edges: []FlowEdge{
-			edge("a", 0, "b", 1),
-			edge("a", 1, "b", 0),
-		},
-	}
-	_, routing := routeGraph(graph)
-
-	assertOrthogonal(t, routing)
-	assertNoOverlap(t, routing)
-
-	// The two cables do cross, and nothing is drawn at the crossing: every run
-	// is one straight line from end to end, with no break and no third
-	// coordinate inserted where they meet.
-	if !segmentsCross(routing) {
-		t.Error("the two cables never cross, but their endpoints are swapped")
-	}
-	for _, routed := range routing.Edges {
-		if len(routed.Segments) > 5 {
-			t.Errorf("a swapped cable has %d runs, want at most 5", len(routed.Segments))
-		}
-	}
-}
-
-// segmentsCross reports whether any horizontal run of one cable meets a
-// vertical run of another at a right angle.
-func segmentsCross(routing FlowRouting) bool {
-	segments := routing.Segments()
-	for _, a := range segments {
-		if !a.horizontal() {
-			continue
-		}
-		for _, b := range segments {
-			if b.Edge == a.Edge || !b.vertical() {
+	oneJack := func(a, b int) bool { return drawing.Cables[a].SharesJack(drawing.Cables[b]) }
+	least := 2 * minPortLabelPt / portLabelPt // half a row at the floor
+	for i, a := range runs {
+		for _, b := range runs[i+1:] {
+			if a.cable == b.cable || a.level() != b.level() || oneJack(a.cable, b.cable) {
 				continue
 			}
-			withinX := b.X1 > math.Min(a.X1, a.X2)+epsilon && b.X1 < math.Max(a.X1, a.X2)-epsilon
-			withinY := a.Y1 > math.Min(b.Y1, b.Y2)+epsilon && a.Y1 < math.Max(b.Y1, b.Y2)-epsilon
-			if withinX && withinY {
-				return true
+			apart, along := math.Abs(a.y1-b.y1), math.Min(a.x2, b.x2)-math.Max(a.x1, b.x1)
+			if !a.level() {
+				apart, along = math.Abs(a.x1-b.x1), math.Min(a.y2, b.y2)-math.Max(a.y1, b.y1)
+			}
+			if along > 0.01 && apart < least-0.01 {
+				t.Errorf("cables %d and %d run %.2f mm apart over %.1f mm", a.cable, b.cable, apart, along)
 			}
 		}
 	}
-	return false
-}
-
-// The mockup's own graph, at the size it was drawn.
-func TestTheMockupGraphRoutesClean(t *testing.T) {
-	graph := FlowGraph{
-		Nodes: []FlowNode{
-			testNode("sources", 0, 80, 0, 10),
-			testNode("vocals", 0, 330, 0, 4),
-			testNode("sb1", 330, 55, 8, 8),
-			testNode("sb3", 330, 380, 5, 5),
-			testNode("multi", 640, 130, 8, 8),
-			testNode("desk", 940, 85, 5, 0),
-		},
+	for i := range corners {
+		for j := 1; j+1 < len(corners[i]); j++ {
+			p := corners[i][j]
+			for _, run := range runs {
+				if run.cable == i || oneJack(run.cable, i) {
+					continue
+				}
+				if p[0] > run.x1-0.01 && p[0] < run.x2+0.01 && p[1] > run.y1-0.01 && p[1] < run.y2+0.01 {
+					t.Errorf("cable %d turns on cable %d at %v", i, run.cable, p)
+				}
+			}
+		}
 	}
-	for i := 0; i < 8; i++ {
-		graph.Edges = append(graph.Edges, edge("sources", i, "sb1", i))
+
+	width := drawing.Sheet.W - audioMarginLeft - audioMarginRight
+	height := drawing.Sheet.H - audioMarginTop - flowHeadMM - flowKeyMM - audioMarginBottom
+	for i, box := range drawing.Boxes {
+		if box.X < 0 || box.Y < 0 || box.X+box.W > width || box.Y+box.H > height {
+			t.Errorf("%s runs off the sheet", box.Node.Key)
+		}
+		for _, other := range drawing.Boxes[i+1:] {
+			if box.X < other.X+other.W && other.X < box.X+box.W && box.Y < other.Y+other.H && other.Y < box.Y+box.H {
+				t.Errorf("%s and %s overlap", box.Node.Key, other.Node.Key)
+			}
+		}
+		for _, run := range runs {
+			if run.x1 < box.X+box.W-0.01 && run.x2 > box.X+0.01 && run.y1 < box.Y+box.H-0.01 && run.y2 > box.Y+0.01 {
+				t.Errorf("cable %d runs under %s", run.cable, box.Node.Key)
+			}
+		}
 	}
-	graph.Edges = append(graph.Edges,
-		edge("sources", 8, "sb3", 0),
-		edge("sources", 9, "sb3", 1),
-		edge("vocals", 0, "sb3", 2),
-		edge("vocals", 1, "sb3", 3),
-		edge("vocals", 2, "sb3", 4),
-		edge("sb1", 0, "multi", 0),
-		edge("sb1", 1, "multi", 1),
-		edge("sb1", 2, "multi", 2),
-		edge("sb1", 3, "multi", 3),
-		edge("sb3", 0, "multi", 4),
-		edge("sb3", 1, "multi", 5),
-		edge("sb3", 2, "multi", 6),
-		edge("sb1", 7, "desk", 3), // the skip that must route around the multi
-		edge("multi", 0, "desk", 0),
-		edge("multi", 1, "desk", 1),
-		edge("multi", 2, "desk", 2),
-	)
-
-	_, routing := routeGraph(graph)
-	assertOrthogonal(t, routing)
-	assertNoOverlap(t, routing)
-
-	// 3.8 — every cable drawn exactly once.
-	if len(routing.Edges) != len(graph.Edges) {
-		t.Errorf("routed %d cables, want %d", len(routing.Edges), len(graph.Edges))
+	for _, run := range runs {
+		if run.x1 < 0 || run.y1 < 0 || run.x2 > width || run.y2 > height {
+			t.Errorf("cable %d runs off the sheet", run.cable)
+		}
 	}
 }
 
-// The dense-channel case design.md flags as the risk R2 could defeat: many
-// cables between two boxes that sit close together.
-func TestADenseChannelStillGivesEveryCableItsOwnLane(t *testing.T) {
-	graph := FlowGraph{
-		Nodes: []FlowNode{
-			testNode("a", 0, 0, 0, 30),
-			testNode("b", 260, 0, 30, 0),
-		},
+// The checker itself has to be right, or every test here is worthless.
+func TestTheCheckerCatchesASharedLineAndASharedTurn(t *testing.T) {
+	path := func(points ...GridPoint) []GridPoint { return points }
+	graph := FlowGraph{Edges: []FlowEdge{edge("a", 0, "b", 0), edge("a", 1, "b", 1)}}
+	for name, second := range map[string][]GridPoint{
+		"shared line": path(GridPoint{1, 0}, GridPoint{2, 0}, GridPoint{3, 0}),
+		"shared turn": path(GridPoint{2, 4}, GridPoint{2, 3}, GridPoint{2, 2}, GridPoint{3, 2}),
+	} {
+		drawing := FlowDrawing{Sheet: flowSheets[0], Pitch: 2, Cables: []RoutedCable{
+			{graph.Edges[0], path(GridPoint{0, 0}, GridPoint{1, 0}, GridPoint{2, 0}, GridPoint{2, 1}, GridPoint{2, 2}, GridPoint{1, 2})},
+			{graph.Edges[1], second},
+		}}
+		inner := &testing.T{}
+		done := make(chan bool)
+		go func() { defer close(done); checkDrawing(inner, graph, drawing) }()
+		<-done
+		if !inner.Failed() {
+			t.Errorf("%s was not caught", name)
+		}
 	}
+}
+
+func TestOneCableTurnsTwice(t *testing.T) {
+	graph := FlowGraph{
+		Nodes: []FlowNode{testNode("a", 0, 0, 0, 4), testNode("b", 600, 100, 4, 0)},
+		Edges: []FlowEdge{edge("a", 0, "b", 2)},
+	}
+	drawing := drawGraph(graph)
+	checkDrawing(t, graph, drawing)
+	if got := len(drawing.Cables[0].Corners()); got != 4 {
+		t.Errorf("corners = %d, want 4 (two jacks and two turns)", got)
+	}
+}
+
+// One jack feeding two places: the lines may run together, and a dot marks
+// where they part.
+func TestOneJackFeedingTwoPlacesHasADotWhereItSplits(t *testing.T) {
+	graph := FlowGraph{
+		Nodes: []FlowNode{testNode("src", 0, 200, 0, 1), testNode("up", 700, 0, 1, 0), testNode("down", 700, 500, 1, 0)},
+		Edges: []FlowEdge{edge("src", 0, "up", 0), edge("src", 0, "down", 0)},
+	}
+	drawing := drawGraph(graph)
+	checkDrawing(t, graph, drawing)
+	if got := len(drawing.forks()); got != 1 {
+		t.Errorf("dots = %d, want 1", got)
+	}
+}
+
+func TestACableRoutesAroundABoxInTheWay(t *testing.T) {
+	graph := FlowGraph{
+		Nodes: []FlowNode{testNode("left", 0, 200, 0, 1), testNode("middle", 500, 150, 4, 4), testNode("right", 1000, 200, 1, 0)},
+		Edges: []FlowEdge{edge("left", 0, "right", 0)},
+	}
+	checkDrawing(t, graph, drawGraph(graph))
+}
+
+// A swap: the two cables have to cross, and neither may turn where they do.
+func TestSwappedCablesCrossCleanly(t *testing.T) {
+	graph := FlowGraph{
+		Nodes: []FlowNode{testNode("a", 0, 0, 0, 2), testNode("b", 700, 0, 2, 0)},
+		Edges: []FlowEdge{edge("a", 0, "b", 1), edge("a", 1, "b", 0)},
+	}
+	checkDrawing(t, graph, drawGraph(graph))
+}
+
+// Thirty cables reversed between two boxes that stand close together: the gap
+// opens to hold them, and none goes round the outside.
+func TestADenseGapOpens(t *testing.T) {
+	graph := FlowGraph{Nodes: []FlowNode{testNode("a", 0, 0, 0, 30), testNode("b", 210, 0, 30, 0)}}
 	for i := 0; i < 30; i++ {
 		graph.Edges = append(graph.Edges, edge("a", i, "b", 29-i))
 	}
-	_, routing := routeGraph(graph)
-
-	assertOrthogonal(t, routing)
-	assertNoOverlap(t, routing)
-}
-
-// A sweep over randomly arranged graphs. The invariant is not a property of the
-// fixtures — it has to hold for whatever a planner drags onto the canvas.
-//
-// Nodes are placed on a jittered grid rather than at free random coordinates,
-// because free coordinates produce boxes sitting on top of each other. A
-// drawing whose boxes overlap has cables that share ink and nothing can be done
-// about it: the document reproduces the arrangement it was given rather than
-// inventing a better one, which flow_layout.go says in as many words. What is
-// under test here is every arrangement in which the boxes are apart.
-func TestRandomGraphsHoldTheInvariant(t *testing.T) {
-	for seed := int64(1); seed <= 12; seed++ {
-		random := rand.New(rand.NewSource(seed))
-		runRandomTrials(t, random, seed)
-	}
-}
-
-func runRandomTrials(t *testing.T, random *rand.Rand, seed int64) {
-	t.Helper()
-	for trial := 0; trial < 120; trial++ {
-		nodeCount := 2 + random.Intn(8)
-		graph := FlowGraph{}
-		for i := 0; i < nodeCount; i++ {
-			column := i % 4
-			row := i / 4
-			graph.Nodes = append(graph.Nodes, testNode(
-				fmt.Sprintf("n%d", i),
-				float64(column*600+random.Intn(120)),
-				float64(row*700+random.Intn(250)),
-				1+random.Intn(14),
-				1+random.Intn(14),
-			))
-		}
-		edgeCount := random.Intn(40)
-		for i := 0; i < edgeCount; i++ {
-			from := random.Intn(nodeCount)
-			to := random.Intn(nodeCount)
-			if from == to {
-				continue
-			}
-			fromNode := graph.Nodes[from]
-			toNode := graph.Nodes[to]
-			graph.Edges = append(graph.Edges, edge(
-				fromNode.Key, random.Intn(len(fromNode.Outputs)),
-				toNode.Key, random.Intn(len(toNode.Inputs)),
-			))
-		}
-
-		_, routing := routeGraph(graph)
-		if overlaps := CollinearOverlaps(routing.Segments()); len(overlaps) > 0 {
-			t.Fatalf("seed %d trial %d: %d cables share ink, first: %s",
-				seed, trial, len(overlaps), overlaps[0].Message)
-		}
-		for _, segment := range routing.Segments() {
-			if !segment.horizontal() && !segment.vertical() {
-				t.Fatalf("seed %d trial %d: diagonal run", seed, trial)
+	drawing := drawGraph(graph)
+	checkDrawing(t, graph, drawing)
+	a, _ := drawing.Box("a")
+	b, _ := drawing.Box("b")
+	for i, cable := range drawing.Cables {
+		for _, p := range cable.Points {
+			if x := float64(p.X) * drawing.Pitch; x < a.X+a.W-0.01 || x > b.X+0.01 {
+				t.Fatalf("cable %d leaves the gap", i)
 			}
 		}
-		// 3.8 — every cable is drawn, exactly once.
-		if len(routing.Edges) != len(graph.Edges) {
-			t.Fatalf("seed %d trial %d: routed %d of %d cables",
-				seed, trial, len(routing.Edges), len(graph.Edges))
-		}
 	}
 }
 
-// The checker itself has to be right, or every test above is worthless.
-func TestCollinearOverlapsCatchesWhatItShould(t *testing.T) {
-	shared := []Segment{
-		{X1: 0, Y1: 10, X2: 50, Y2: 10, Edge: 1},
-		{X1: 20, Y1: 10, X2: 70, Y2: 10, Edge: 2},
+// A sweep over randomly arranged graphs: whatever a planner drags onto the
+// canvas, boxes on top of each other and cables running backwards included.
+func TestRandomGraphsHoldTheRules(t *testing.T) {
+	for seed := int64(1); seed <= 8; seed++ {
+		t.Run(fmt.Sprint(seed), func(t *testing.T) {
+			t.Parallel()
+			random := rand.New(rand.NewSource(seed))
+			for trial := 0; trial < 25; trial++ {
+				count := 2 + random.Intn(9)
+				graph := FlowGraph{}
+				for i := 0; i < count; i++ {
+					graph.Nodes = append(graph.Nodes, testNode(fmt.Sprintf("n%d", i),
+						float64(random.Intn(2200)), float64(random.Intn(1200)), 1+random.Intn(14), 1+random.Intn(14)))
+				}
+				for i := random.Intn(40); i > 0; i-- {
+					from, to := graph.Nodes[random.Intn(count)], graph.Nodes[random.Intn(count)]
+					graph.Edges = append(graph.Edges, edge(from.Key, random.Intn(len(from.Outputs)), to.Key, random.Intn(len(to.Inputs))))
+				}
+				checkDrawing(t, graph, drawGraph(graph))
+				if t.Failed() {
+					t.Fatalf("seed %d trial %d", seed, trial)
+				}
+			}
+		})
 	}
-	if got := CollinearOverlaps(shared); len(got) != 1 {
-		t.Errorf("overlapping horizontals reported %d times, want 1", len(got))
-	}
+}
 
-	crossing := []Segment{
-		{X1: 0, Y1: 10, X2: 50, Y2: 10, Edge: 1},
-		{X1: 25, Y1: 0, X2: 25, Y2: 40, Edge: 2},
+// campGraph is the shape of the event that brought this drawing about: a wide
+// sources rail, a snake and DIs in between, a 32-way box and a desk of 42 rows.
+func campGraph() FlowGraph {
+	graph := FlowGraph{Nodes: []FlowNode{
+		testNode("sources", 0, 910, 0, 39),
+		testNode("drums", 628, 163, 9, 9),
+		testNode("big", 1317, 345, 30, 30),
+		testNode("bass", 627, 960, 1, 1),
+		testNode("synth", 627, 1023, 2, 2),
+		testNode("di", 390, 1115, 1, 1),
+		testNode("snake", 625, 1115, 8, 8),
+		testNode("radio", 624, 1335, 4, 4),
+		testNode("small", 995, 1453, 6, 6),
+		testNode("pc", 788, 1588, 2, 2),
+		testNode("desk", 1700, 910, 42, 0),
+		testNode("local", 1337, 1581, 5, 5),
+	}}
+	add := func(from string, first int, to string, at, count int) {
+		for i := 0; i < count; i++ {
+			graph.Edges = append(graph.Edges, edge(from, first+i, to, at+i))
+		}
 	}
-	if got := CollinearOverlaps(crossing); len(got) != 0 {
-		t.Errorf("a crossing was reported as an overlap: %v", got)
-	}
+	add("sources", 0, "drums", 0, 9)
+	add("drums", 0, "big", 0, 9)
+	add("sources", 9, "bass", 0, 1)
+	add("bass", 0, "big", 9, 1)
+	add("sources", 10, "synth", 0, 2)
+	add("synth", 0, "big", 10, 2)
+	add("sources", 12, "di", 0, 1)
+	add("di", 0, "snake", 0, 1)
+	add("sources", 13, "snake", 1, 5)
+	add("sources", 27, "snake", 6, 1)
+	add("sources", 33, "snake", 7, 1)
+	add("snake", 0, "big", 12, 6)
+	add("sources", 18, "big", 18, 5)
+	add("sources", 23, "radio", 0, 4)
+	add("radio", 0, "big", 23, 4)
+	add("snake", 6, "big", 27, 1)
+	add("sources", 32, "big", 28, 1)
+	add("snake", 7, "big", 29, 1)
+	add("sources", 28, "small", 0, 4)
+	add("sources", 34, "small", 4, 2)
+	add("sources", 36, "pc", 0, 1)
+	add("sources", 36, "pc", 1, 1)
+	add("pc", 0, "local", 0, 2)
+	add("sources", 37, "local", 2, 1)
+	add("sources", 37, "local", 3, 1)
+	add("sources", 38, "local", 4, 1)
+	add("big", 0, "desk", 0, 10)
+	add("big", 9, "desk", 10, 1)
+	add("big", 10, "desk", 11, 18)
+	add("small", 0, "desk", 29, 6)
+	add("local", 0, "desk", 35, 4)
+	add("big", 28, "desk", 39, 2)
+	add("local", 4, "desk", 41, 1)
+	return graph
+}
 
-	touching := []Segment{
-		{X1: 0, Y1: 10, X2: 50, Y2: 10, Edge: 1},
-		{X1: 50, Y1: 10, X2: 90, Y2: 10, Edge: 2},
+func TestAFullEventFitsOneSheet(t *testing.T) {
+	graph := campGraph()
+	start := time.Now()
+	drawing := drawGraph(graph)
+	took := time.Since(start)
+	checkDrawing(t, graph, drawing)
+	if drawing.Sheet.W > 594 {
+		t.Errorf("drawn on %s, want A2 or smaller", drawing.Sheet.Name)
 	}
-	if got := CollinearOverlaps(touching); len(got) != 0 {
-		t.Errorf("two runs meeting end to end were reported as an overlap: %v", got)
+	// Generous: it takes about a second, and the export waits for it.
+	if took > 15*time.Second {
+		t.Errorf("took %v", took)
 	}
+	t.Logf("%s at %.2f in %v", drawing.Sheet.Name, drawing.Shrink, took)
+}
 
-	jack := FlowEndpoint{NodeKey: "a", Side: SideOut, Port: 0}
-	stubs := []Segment{
-		{X1: 0, Y1: 10, X2: 30, Y2: 10, Edge: 1, Stub: true, Anchor: jack},
-		{X1: 0, Y1: 10, X2: 50, Y2: 10, Edge: 2, Stub: true, Anchor: jack},
-	}
-	if got := CollinearOverlaps(stubs); len(got) != 0 {
-		t.Errorf("two stubs off one jack were reported as an overlap: %v", got)
-	}
-
-	otherJack := jack
-	otherJack.Port = 1
-	notStubs := []Segment{
-		{X1: 0, Y1: 10, X2: 30, Y2: 10, Edge: 1, Stub: true, Anchor: jack},
-		{X1: 0, Y1: 10, X2: 50, Y2: 10, Edge: 2, Stub: true, Anchor: otherJack},
-	}
-	if got := CollinearOverlaps(notStubs); len(got) != 1 {
-		t.Errorf("stubs off different jacks reported %d times, want 1", len(got))
+// The drawing never starts a page of its own accord. A label past the page's
+// bottom margin once did, and a box printed on a sheet away from its cables.
+func TestADrawingStaysOnItsPage(t *testing.T) {
+	pdf := fpdf.New("P", "mm", "A4", "")
+	tr := pdf.UnicodeTranslatorFromDescriptor("cp1252")
+	doc := &audioDoc{pdf: pdf, tr: tr, paper: paperDoc{pdf: pdf, tr: tr, width: 210}}
+	doc.writeFlowSection(4, "Signal flow - inputs", campGraph())
+	if got := pdf.PageCount(); got != 1 {
+		t.Errorf("pages = %d, want 1", got)
 	}
 }

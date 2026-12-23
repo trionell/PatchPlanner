@@ -33,8 +33,7 @@ const (
 	audioMarginBottom = paperMarginBottom
 
 	// The text block: A4 less both margins, portrait and landscape.
-	audioBlockW          = 210.0 - audioMarginLeft - audioMarginRight
-	audioLandscapeBlockW = 297.0 - audioMarginLeft - audioMarginRight
+	audioBlockW = 210.0 - audioMarginLeft - audioMarginRight
 
 	audioRowHeight  = 4.2
 	audioNoteHeight = 3.4
