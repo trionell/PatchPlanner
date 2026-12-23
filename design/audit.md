@@ -979,9 +979,10 @@ deferred, and it could have been asked four phases earlier.
 **The signed-out start page (`pages/StartPage.tsx`) is exempt**, recorded here in
 Wave 5 rather than left as a permanently open finding.
 
-It shares the brand mark, the amber accent and the type families with the
-application, and nothing else: its `rounded-2xl` cards, radial-gradient grounds,
-44 px mono display heading and animated patch bay are a different brief. A landing
+It shares the brand mark, the amber accent and the dark ground with the
+application, and nothing else: its own display typeface (Familjen Grotesk),
+headings up to 76 px, line drawings behind the text and constant motion are a
+different brief. A landing
 page must be memorable to someone who has never seen the product; the application
 must disappear behind the patch. One language cannot serve both without one of
 them losing.

@@ -2,12 +2,12 @@
 
 ## What remains
 
-**Slices 0–43 and 46–64 are delivered.** This file is a per-slice record written
+**Slices 0–43 and 46–65 are delivered.** This file is a per-slice record written
 after delivery; everything below this section is history. No defect is open.
 Slice 46 — the stage plot icon set redrawn by hand — is on
 `redraw-stage-plot-icons` and awaiting the user's decision to merge. Slice 53 —
 device jacks — merged 2026-12-16, and Slice 54 — duplicate in the Rig drawer —
-merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21. Slice 60 — the admin console — merged 2026-12-21. Slice 61 — terms, privacy, export and self-delete — merged 2026-12-21. Slice 62 — invites by link — merged 2026-12-22. Slice 63 — operations — merged 2026-12-22, and sign-up is open. Slice 64 — dependency major versions — merged 2026-12-23.
+merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21. Slice 60 — the admin console — merged 2026-12-21. Slice 61 — terms, privacy, export and self-delete — merged 2026-12-21. Slice 62 — invites by link — merged 2026-12-22. Slice 63 — operations — merged 2026-12-22, and sign-up is open. Slice 64 — dependency major versions — merged 2026-12-23. Slice 65 — the start page — merged 2026-12-23.
 
 | | |
 |---|---|
@@ -343,6 +343,28 @@ privacy policy URL. **63** is last.
   since 2026-08-09. It and an older database were purged from the whole history
   2026-12-22 and the branches force-pushed. **Every commit hash changed**: a hash
   quoted in this file or in `specs/` from before that date no longer resolves.
+
+## Slice 65 — The start page says what is true (OpenSpec: `start-page`) ✅ merged 2026-12-23
+
+Built and merged 2026-12-23. The signed-out page still called itself an
+invite-only beta and promised video tools. It now says sign-up is open and the
+service is free right now, and shows the work: a small patch the visitor finishes,
+a stage plot that turns, a rig with its addresses, an order priced by the day, and
+the desk files. Mockup approved 2026-12-23.
+
+**Decisions worth keeping**
+
+- **The page may only claim what exists**, and "free right now" follows section 7 of
+  the terms. A render test holds the stale words out.
+- **Never a light panel.** The first mockup set the plot and the order on white
+  paper; the user read it as a light mode the app does not have.
+- **Pausing freezes loops and skips one-shots.** A draw-in frozen at its first frame
+  is an invisible cable.
+- **Its styles are a plain stylesheet prefixed `sp-`**, and its heading typeface is
+  its own, both under the exemption in `design/audit.md` Part 2b.
+
+**Left open:** if an admin closes sign-up, the page still says it is open; `/login`
+explains the refusal.
 
 ## Slice 64 — Dependency major versions (OpenSpec)
 

@@ -38,7 +38,7 @@ dialogs, drawer forms.
 
 > The **signed-out start page is outside this language entirely** — exempted in
 > writing in [audit.md](audit.md) Part 2b. It shares the brand mark, the accent
-> and the type families, and nothing else. It used to be listed here, which
+> and the dark ground, and nothing else. It used to be listed here, which
 > settled its density and was read as a claim that it was inside the system.
 
 A work surface earns its density: a technician reading a 200-row patch needs the
