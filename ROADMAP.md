@@ -3,7 +3,7 @@
 ## What remains
 
 **Slices 0–43 and 46–63 are delivered.** This file is a per-slice record written
-after delivery; everything below this section is history. Two defects are open: D7 and D13.
+after delivery; everything below this section is history. One defect is open: D7.
 Slice 46 — the stage plot icon set redrawn by hand — is on
 `redraw-stage-plot-icons` and awaiting the user's decision to merge. Slice 53 —
 device jacks — merged 2026-12-16, and Slice 54 — duplicate in the Rig drawer —
@@ -13,7 +13,6 @@ merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56
 |---|---|
 | **D7** — Resizing an element leaves the third dimension behind | open |
 | **Slice 64** — Dependency major versions | planned |
-| **D13** — Server errors show users the internal error text | open |
 
 The table is empty because the roadmap is **asking**, not because the tool is
 finished. Slices 40 and 41 — the audio plan and the stage plot as generated
@@ -2911,7 +2910,7 @@ of it.
 - A `PATCHPLANNER_DB` left at the old path stops the app at the start, because the
   folder is read-only to it. It does not start on an empty database.
 
-### D13 — Server errors show users the internal error text
+### D13 — Server errors show users the internal error text ✅ fixed 2026-12-23
 
 **Found:** 2026-12-22, while building the request log (Slice 63). D11 is what it
 looks like: the audio page showed
@@ -2957,6 +2956,23 @@ Two related faults:
   `err.Error()` brings the fault back.
 
 With (a), the 24 fixed texts still need their error passed along, by hand.
+
+**Fixed** 2026-12-23 with (a). A 5xx now says "Something went wrong on the server.
+Try again." and the request log holds the whole error.
+
+**Decisions worth keeping:**
+- **`writeError` is safe for any status.** For a 5xx it hands the message to the log
+  and sends the general sentence, so `writeError(w, 500, err.Error())` is right.
+- `writeFailure` is for a failure with a sentence of its own. Only the account
+  export has one.
+- The cause reaches the log through `middleware.SetErrorCause`, which finds the
+  observer's writer through `Unwrap`. A middleware that wraps the writer without
+  an `Unwrap` would lose it. An answer that reports no cause is logged with its
+  body, as before.
+- The fixed texts carry their error now, so a failed sign-in says why in the log.
+- Saving a stage plot element or measurement answers 400 only for a layer that is
+  not on the plot (`ErrLayerNotOnPlot`). Any other store error is a 500, so the
+  alert counts it.
 
 ### D12 — A catalog with anything in it cannot be deleted ✅ fixed 2026-12-22
 

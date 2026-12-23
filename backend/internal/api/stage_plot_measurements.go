@@ -195,7 +195,7 @@ func (h StagePlotsHandler) createMeasurement(w http.ResponseWriter, r *http.Requ
 	}
 	created, err := dbstore.CreateStagePlotMeasurement(h.DB, measurement)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeLayerError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, created)
@@ -259,7 +259,7 @@ func (h StagePlotsHandler) updateMeasurement(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if err := dbstore.UpdateStagePlotMeasurement(h.DB, measurement); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeLayerError(w, err)
 		return
 	}
 	updated, err := dbstore.GetStagePlotMeasurement(h.DB, plot.ID, measurement.ID)

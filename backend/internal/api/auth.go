@@ -76,7 +76,7 @@ func (h AuthHandler) RegisterMe(r chi.Router) {
 func (h AuthHandler) login(w http.ResponseWriter, r *http.Request) {
 	state, err := randomToken(16)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "generate state")
+		writeError(w, http.StatusInternalServerError, "generate state: "+err.Error())
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
@@ -158,7 +158,7 @@ func (h AuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 	existing, err := db.GetUserByGoogleSub(h.DB, profile.Sub)
 	isNew := errors.Is(err, sql.ErrNoRows)
 	if err != nil && !isNew {
-		writeError(w, http.StatusInternalServerError, "look up user")
+		writeError(w, http.StatusInternalServerError, "look up user: "+err.Error())
 		return
 	}
 	if !isNew && existing.Status == domain.StatusSuspended {
@@ -175,7 +175,7 @@ func (h AuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 	if isNew && invite != "" {
 		mismatch, err := db.InviteLockMismatch(h.DB, invite, profile.Email, !profile.EmailUnverified, h.now())
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, "check invite")
+			writeError(w, http.StatusInternalServerError, "check invite: "+err.Error())
 			return
 		}
 		if mismatch {
@@ -187,7 +187,7 @@ func (h AuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 	if isNew && !isAdminEmail {
 		allowed, err := h.mayCreateAccount(profile.Email, !profile.EmailUnverified)
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, "check sign-up")
+			writeError(w, http.StatusInternalServerError, "check sign-up: "+err.Error())
 			return
 		}
 		if !allowed {
@@ -205,17 +205,17 @@ func (h AuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 
 	user, err := db.UpsertUserByGoogleSub(h.DB, profile.Sub, profile.Email, profile.Name, profile.PictureURL)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "create user")
+		writeError(w, http.StatusInternalServerError, "create user: "+err.Error())
 		return
 	}
 	if err := db.SetEmailVerified(h.DB, user.ID, !profile.EmailUnverified); err != nil {
-		writeError(w, http.StatusInternalServerError, "record email verified")
+		writeError(w, http.StatusInternalServerError, "record email verified: "+err.Error())
 		return
 	}
 	// Set, never cleared: the env var names admins, the DB keeps them.
 	if isAdminEmail && !user.IsAdmin {
 		if err := db.MarkAdmin(h.DB, user.ID); err != nil {
-			writeError(w, http.StatusInternalServerError, "mark admin")
+			writeError(w, http.StatusInternalServerError, "mark admin: "+err.Error())
 			return
 		}
 	}
@@ -230,7 +230,7 @@ func (h AuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 	// cleared: rare enough to need no scheduler.
 	if previous, err := r.Cookie(middleware.SessionCookieName); err == nil {
 		if err := db.DeleteSession(h.DB, previous.Value); err != nil {
-			writeError(w, http.StatusInternalServerError, "replace session")
+			writeError(w, http.StatusInternalServerError, "replace session: "+err.Error())
 			return
 		}
 	}
@@ -245,7 +245,7 @@ func (h AuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 
 	token, err := db.CreateSession(h.DB, user.ID, h.Config.SessionTTL)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "create session")
+		writeError(w, http.StatusInternalServerError, "create session: "+err.Error())
 		return
 	}
 
@@ -254,7 +254,7 @@ func (h AuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 	// in first after this ships claims every such event, and this call is
 	// a no-op for everyone after that — no separate "am I first" check.
 	if _, err := db.ClaimOwnerlessEvents(h.DB, user.ID); err != nil {
-		writeError(w, http.StatusInternalServerError, "claim ownerless events")
+		writeError(w, http.StatusInternalServerError, "claim ownerless events: "+err.Error())
 		return
 	}
 
@@ -264,13 +264,13 @@ func (h AuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 	// until they create or import one, or reach one through a shared event
 	// (2026-07-30 decision; ROADMAP.md D1 for what the old rule cost).
 	if _, err := db.ClaimInventoriesForOwnedEvents(h.DB, user.ID); err != nil {
-		writeError(w, http.StatusInternalServerError, "claim inventories for owned events")
+		writeError(w, http.StatusInternalServerError, "claim inventories for owned events: "+err.Error())
 		return
 	}
 	// Idempotent copy-from-seed, not a claim — every user gets their own
 	// personal vocabulary template (Slice 17 research.md R5).
 	if err := db.EnsureUserHasReferenceTemplate(h.DB, user.ID); err != nil {
-		writeError(w, http.StatusInternalServerError, "ensure user reference template")
+		writeError(w, http.StatusInternalServerError, "ensure user reference template: "+err.Error())
 		return
 	}
 
@@ -353,7 +353,7 @@ func (h AuthHandler) me(w http.ResponseWriter, r *http.Request) {
 	}
 	acceptance, err := db.LatestAcceptance(h.DB, user.ID)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "read acceptance")
+		writeError(w, http.StatusInternalServerError, "read acceptance: "+err.Error())
 		return
 	}
 	terms, privacy := h.Terms.InForce()

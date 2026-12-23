@@ -18,14 +18,16 @@ SHALL be logged only when they fail with a 5xx.
 
 ### Requirement: Server errors are logged with their cause
 
-A response with a 5xx status SHALL be logged as an error together with the error
-message it carried. Every log line the server writes SHALL have email addresses
+A response with a 5xx status SHALL be logged as an error together with its cause.
+The client SHALL receive a sentence written for the user, and nothing from the
+cause. Every log line the server writes SHALL have email addresses
 and IP addresses replaced before it is written.
 
 #### Scenario: A database failure
 
-- **WHEN** a request fails with 500 and the message `database is locked`
+- **WHEN** a request fails with 500 because of `database is locked`
 - **THEN** an error line holds the route pattern, 500 and `database is locked`
+- **AND** the response does not hold `database is locked`
 
 #### Scenario: An address in an error
 

@@ -22,7 +22,7 @@ func observed(t *testing.T) (http.Handler, *Observer, *bytes.Buffer) {
 	api := chi.NewRouter()
 	api.Get("/invites/{token}", okHandler)
 	api.Get("/broken", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSONError(w, http.StatusInternalServerError, "database is locked")
+		WriteServerError(w, http.StatusInternalServerError, "database is locked")
 	})
 	api.Get("/panics", func(http.ResponseWriter, *http.Request) { panic("secret detail") })
 	api.Get("/panics-late", func(w http.ResponseWriter, _ *http.Request) {
@@ -72,8 +72,8 @@ func TestObserverLogsTheCauseOfAServerError(t *testing.T) {
 	if !strings.Contains(metrics(o), "patchplanner_http_server_errors_total 0") {
 		t.Error("the error counter must exist at 0 before the first error, or the alert misses it")
 	}
-	if rec := get(h, http.MethodGet, "/api/v1/broken"); !strings.Contains(rec.Body.String(), "database is locked") {
-		t.Errorf("the client's body changed: %s", rec.Body)
+	if rec := get(h, http.MethodGet, "/api/v1/broken"); strings.TrimSpace(rec.Body.String()) != `{"error":"`+ServerErrorMessage+`"}` {
+		t.Errorf("the client got %s", rec.Body)
 	}
 	for _, want := range []string{"level=ERROR", "status=500", "route=/api/v1/broken", "database is locked"} {
 		if !strings.Contains(log.String(), want) {
@@ -176,5 +176,37 @@ func TestCheckLoopback(t *testing.T) {
 		if err := CheckLoopback(addr); (err == nil) != ok {
 			t.Errorf("CheckLoopback(%q) = %v", addr, err)
 		}
+	}
+}
+
+type wrapped struct{ http.ResponseWriter }
+
+func (w wrapped) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func TestObserverGetsTheCauseThroughAWrappedWriter(t *testing.T) {
+	var log bytes.Buffer
+	o := NewObserver(slog.New(slog.NewTextHandler(&log, nil)))
+	h := o.Handler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		WriteServerError(wrapped{w}, http.StatusInternalServerError, "disk is full")
+	}))
+	r := chi.NewRouter()
+	r.Mount("/", h)
+	get(r, http.MethodGet, "/api/v1/x")
+	if !strings.Contains(log.String(), "disk is full") {
+		t.Errorf("the cause is missing: %s", log.String())
+	}
+}
+
+func TestObserverLogsTheBodyWhenNoCauseIsReported(t *testing.T) {
+	var log bytes.Buffer
+	o := NewObserver(slog.New(slog.NewTextHandler(&log, nil)))
+	r := chi.NewRouter()
+	r.Use(o.Handler)
+	r.Get("/health", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSONError(w, http.StatusServiceUnavailable, "database unavailable")
+	})
+	get(r, http.MethodGet, "/health")
+	if !strings.Contains(log.String(), "database unavailable") {
+		t.Errorf("the cause is missing: %s", log.String())
 	}
 }

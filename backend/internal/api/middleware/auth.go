@@ -50,7 +50,7 @@ func RequireAuth(database *sql.DB, idle time.Duration) func(http.Handler) http.H
 				return
 			}
 			if err != nil {
-				writeSessionLookupFailed(w)
+				WriteServerError(w, http.StatusInternalServerError, "read the session: "+err.Error())
 				return
 			}
 			// A failed touch is logged and the request goes on: by the rule
@@ -74,14 +74,4 @@ func writeUnauthorized(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusUnauthorized)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": "not authenticated"})
-}
-
-// writeSessionLookupFailed answers the case where the session may well be
-// valid but the database could not say so. Deliberately not a 401: the client
-// treats 401 as "sign in again", and doing that to a working session loses the
-// user's place for a fault that has nothing to do with them.
-func writeSessionLookupFailed(w http.ResponseWriter) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusInternalServerError)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": "could not read the session"})
 }

@@ -428,6 +428,16 @@ func validateElementKind(req stagePlotElementRequest) string {
 	return ""
 }
 
+// writeLayerError answers a save the store did not make: a layer from another
+// plot is the request's fault, anything else is ours.
+func writeLayerError(w http.ResponseWriter, err error) {
+	if errors.Is(err, dbstore.ErrLayerNotOnPlot) {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeError(w, http.StatusInternalServerError, err.Error())
+}
+
 func (h StagePlotsHandler) createElement(w http.ResponseWriter, r *http.Request) {
 	eventID, plot, ok := h.eventAndPlot(w, r)
 	if !ok {
@@ -493,7 +503,7 @@ func (h StagePlotsHandler) createElement(w http.ResponseWriter, r *http.Request)
 		Notes:       req.Notes,
 	})
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeLayerError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, element)
@@ -594,7 +604,7 @@ func (h StagePlotsHandler) updateElement(w http.ResponseWriter, r *http.Request)
 		element.Notes = *patch.Notes
 	}
 	if err := dbstore.UpdateStagePlotElement(h.DB, element); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeLayerError(w, err)
 		return
 	}
 	updated, err := dbstore.GetStagePlotElementWithLinks(h.DB, eventID, plot.ID, elementID)
