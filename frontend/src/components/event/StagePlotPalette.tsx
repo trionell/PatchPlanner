@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import type { MeasurementType, StagePlotShapeKind } from '../../types'
 import type { StagePlotElementCreate } from '../../api/stagePlots'
 import { iconViewBox, STAGE_PLOT_ICONS } from '../../lib/stagePlotIcons'

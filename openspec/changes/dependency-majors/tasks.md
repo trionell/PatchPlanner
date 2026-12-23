@@ -1,14 +1,14 @@
 ## 1. Baseline
 
-- [ ] 1.1 Build `main` and run it on a scratch copy of the database, signed in through an inserted session
-- [ ] 1.2 Write the capture script: every main screen at 1440 and 390 px, open drawers, dialogs and menus, focus and hover states, the print sheet; screenshots and computed styles
-- [ ] 1.3 Capture the old build twice and confirm zero difference
+- [x] 1.1 Build `main` and run it on a scratch copy of the database, signed in through an inserted session
+- [x] 1.2 Write the capture script: every main screen at 1440 and 390 px, open drawers, dialogs and menus, focus and hover states, the print sheet; screenshots and computed styles
+- [x] 1.3 Capture the old build twice and confirm zero difference
 
 ## 2. React 19 and Router 8
 
-- [ ] 2.1 Bump `react`, `react-dom`, their types and `react-router`; replace the global `JSX` namespace in `StagePlotCanvas.tsx` and `StagePlotPalette.tsx`
-- [ ] 2.2 Take the minor updates: `@hookform/resolvers`, `globals`, `typescript-eslint`
-- [ ] 2.3 Run the frontend gates; walk both canvases, drag and drop, drawers and forms with the console open; compare with the baseline; commit
+- [x] 2.1 Bump `react`, `react-dom`, their types and `react-router`; replace the global `JSX` namespace in `StagePlotCanvas.tsx` and `StagePlotPalette.tsx`
+- [x] 2.2 Take the minor updates: `@hookform/resolvers`, `globals`, `typescript-eslint`
+- [x] 2.3 Run the frontend gates; walk both canvases, drag and drop, drawers and forms with the console open; compare with the baseline; commit
 
 ## 3. Icons
 
