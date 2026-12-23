@@ -164,6 +164,10 @@ that cable connects.
 Each box SHALL state its name, its kind, its jacks, and which of those jacks are patched.
 Whether a jack is patched SHALL be legible without colour.
 
+A stereo jack SHALL be drawn as one jack mark with a second ring, in one row, and a stereo cable
+between two stereo jacks SHALL be one line. A Y cable SHALL be drawn as one line that forks into
+its legs, and a leg not landed SHALL end in an open ring.
+
 The output graph SHALL omit a stage multi whose output-graph visibility flag is not shown,
 unless that stage multi has an output cable connected to it, in which case it SHALL be drawn
 like any other box. The input graph is unaffected by this flag and SHALL continue to draw
@@ -180,6 +184,11 @@ every stage multi.
 - **WHEN** a box has jacks that no cable reaches
 - **THEN** those jacks are drawn and marked as free
 - **AND** the distinction from a patched jack survives monochrome printing
+
+#### Scenario: A stereo jack
+
+- **WHEN** an HP amp's stereo Out 1 is cabled to a headphone's stereo In and the PDF is exported
+- **THEN** each end is one ringed jack mark and one line joins them
 
 #### Scenario: A hidden stage multi is omitted from the output graph
 
@@ -285,7 +294,6 @@ NOT be included in the audio document.
 - **THEN** the browser print path is used, as before
 - **AND** no audio document is produced
 
-
 ### Requirement: The phone exports the document, never the page
 
 Every audio surface the phone shows that offers an export (the input patch, the output
@@ -311,3 +319,4 @@ print dialog, because no audio surface has a printable form.
 
 - **WHEN** a user with read-only access opens either menu on a phone
 - **THEN** Export PDF is offered, as it is to every role
+

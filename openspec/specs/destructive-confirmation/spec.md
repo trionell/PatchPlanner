@@ -4,9 +4,7 @@ What the application asks before it destroys something a user has planned, and h
 question behaves. It is the difference between an act that can be walked back and one
 that cannot, so the question is the application's own — never the browser's — and it must
 be answerable about the *specific* thing it was raised for.
-
 ## Requirements
-
 ### Requirement: A destructive act is confirmed by the application, not the browser
 
 Every act that removes planned work — an element, a device, a channel, a plot, a catalog
@@ -16,6 +14,9 @@ confirmation surface. The system SHALL NOT use a browser-native modal (`window.c
 
 A bulk act that relocates planned work between containers is confirmed the same way,
 because its scale is what the user is being asked about.
+
+Removing cables or routes in the matrix SHALL follow the matrix's own rule instead: it asks when anything
+beyond the cables acted on changes, and otherwise saves and offers Put back, which restores them.
 
 #### Scenario: Deleting a stagebox
 
@@ -37,6 +38,11 @@ because its scale is what the user is being asked about.
   something that the same row's picker can re-attach
 - **THEN** no confirmation is raised, because a confirmation on a reversible act teaches
   users to dismiss confirmations
+
+#### Scenario: Unpatching a lone route in the matrix
+
+- **WHEN** a planner clicks a patched route whose removal changes nothing else
+- **THEN** it is removed without a question and Put back is offered
 
 ### Requirement: The question names the subject, then the consequence
 
@@ -98,3 +104,37 @@ remain fully readable and operable, including on a phone.
 - **WHEN** the same act is raised on a viewport at or below the phone breakpoint
 - **THEN** the confirmation is fully visible above the sheet
 - **AND** both of its answers meet the minimum tap target size
+
+### Requirement: A surface never destroys what it cannot author
+
+Where the only way to bring a kind of object into being is a gesture a surface does not
+offer, that surface SHALL NOT offer to destroy one either. The system SHALL withhold the
+delete control itself, not merely confirm harder.
+
+This is the companion to the confirmation requirements: those govern how a destructive act is
+asked about, this one governs whether it is offered at all. The reason is that the repair is
+asymmetric — a mis-tap costs a trip to a surface the user may not be near, and a confirmation
+answered by the same thumb that raised it is not protection.
+
+A surface withholding a delete SHALL still show the object and SHALL still allow the fields
+that are not the withheld gesture to be edited.
+
+#### Scenario: A measurement on a phone
+
+- **GIVEN** a phone cannot draw a measurement on a stage plot
+- **WHEN** a measurement is selected on a phone
+- **THEN** no control to delete it is present
+- **AND** its value and endpoints are stated, and its note can still be edited
+
+#### Scenario: A plot element on a phone
+
+- **GIVEN** a phone cannot place an element on a stage plot
+- **WHEN** an element is selected on a phone
+- **THEN** no control to delete it is present
+- **AND** the element's own fields can still be edited
+
+#### Scenario: The same object at a desk
+
+- **WHEN** the same object is selected on a surface that can author it
+- **THEN** the delete control is present, and behaves by the confirmation requirements above
+
