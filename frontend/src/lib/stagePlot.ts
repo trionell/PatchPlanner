@@ -233,6 +233,96 @@ export function roundCm(valueCm: number): number {
   return Math.round(valueCm * 100) / 100
 }
 
+/** Scale a stored dimension, leaving a zero (a line's depth) at zero. */
+function scaleDimension(valueCm: number, factor: number): number {
+  return valueCm === 0 ? 0 : clampDimension(roundCm(valueCm * factor))
+}
+
+type ElementResize = Partial<Pick<StagePlotElement, 'width_cm' | 'depth_cm' | 'height_cm' | 'x_cm' | 'y_cm' | 'z_cm'>>
+
+/**
+ * What dragging the resize handle by `delta` writes. `delta` is in screen cm
+ * (v down), from where the handle was pressed.
+ *
+ * A view draws a projection, so its rect is not the stored size once the
+ * element is rotated: the drag gives a *factor* for the drawn rect, and the
+ * stored dimensions take the factor (D7). An icon keeps its footprint's shape:
+ * width and depth move together in the elevations, and the plan carries the
+ * height along by the mean of the two. A basic shape has no proportions to
+ * keep, so only what the view draws of it changes.
+ *
+ * The corner opposite the handle stays where it is drawn: top left in the plan,
+ * bottom left in the elevations, where gear stands on the floor.
+ */
+export function resizeElement(element: StagePlotElement, view: StagePlotView, delta: PlaneVec): ElementResize {
+  const rect = projectElement(element, view)
+  const radians = (rect.rotationDeg * Math.PI) / 180
+  const along = { u: Math.cos(radians), v: Math.sin(radians) }
+  const across = { u: -Math.sin(radians), v: Math.cos(radians) }
+  // The handle is at the bottom of the plan rect and the top of an elevation's.
+  const handleSide = view === 'top' ? 1 : -1
+  const growW = dot(delta, along)
+  const growH = dot(delta, across) * handleSide
+
+  // A truss's length is its pieces and its height is its hang, so only the
+  // depth of the bar is the element's own, and its centre line stays put.
+  if (element.kind === 'truss') {
+    return view === 'top' ? { depth_cm: clampDimension(roundCm(element.depth_cm + growH)) } : {}
+  }
+
+  const factor = (extent: number, grow: number) => (extent > 0 ? clampDimension(extent + grow) / extent : 1)
+  let kW = factor(rect.width, growW)
+  const kH = factor(rect.height, growH)
+  // An extent of zero has no factor. It becomes what was dragged out, once that
+  // is a size at all, so a drag along a line does not give the line a depth.
+  const fromZero = (extent: number, grow: number) => (extent === 0 && grow >= MIN_DIMENSION_CM ? roundCm(grow) : null)
+  const { width_cm: w, depth_cm: d, height_cm: h } = element
+  // The factor stops at the smaller side's minimum, or the sides would part there.
+  const floor = (...sides: number[]) => Math.min(1, MIN_DIMENSION_CM / Math.min(...sides.filter((side) => side > 0)))
+
+  const size = { width_cm: w, depth_cm: d, height_cm: h }
+  if (view === 'top') {
+    size.width_cm = fromZero(rect.width, growW) ?? scaleDimension(w, kW)
+    size.depth_cm = fromZero(rect.height, growH) ?? scaleDimension(d, kH)
+    if (element.kind !== 'shape') size.height_cm = scaleDimension(h, (kW + kH) / 2)
+  } else {
+    size.height_cm = fromZero(rect.height, growH) ?? scaleDimension(h, kH)
+    const { ax, ay } = projectedAxes(element, view)
+    const drawsWidth = Math.abs(ax.u) > 1e-6
+    const drawsDepth = Math.abs(ay.u) > 1e-6
+    if (element.kind !== 'shape') {
+      kW = Math.max(kW, floor(w, d))
+      size.width_cm = scaleDimension(w, kW)
+      size.depth_cm = scaleDimension(d, kW)
+    } else if (rect.width === 0) {
+      const side = Math.abs(ax.u) >= Math.abs(ay.u) ? 'width_cm' : 'depth_cm'
+      size[side] = fromZero(rect.width, growW) ?? size[side]
+    } else {
+      if (drawsWidth) size.width_cm = scaleDimension(w, kW)
+      if (drawsDepth) size.depth_cm = scaleDimension(d, kW)
+    }
+  }
+
+  // Put the drawn corner back where it was. The elevations' z is the bottom of
+  // the box, so the centre moves up with the height by itself.
+  const after = projectElement({ ...element, ...size }, view)
+  const shiftAlong = (after.width - rect.width) / 2
+  const shiftAcross = ((after.height - rect.height) / 2) * handleSide
+  const centre = {
+    u: along.u * shiftAlong + across.u * shiftAcross,
+    v: along.v * shiftAlong + across.v * shiftAcross,
+  }
+  switch (view) {
+    case 'top':
+      return { ...size, x_cm: roundCm(element.x_cm + centre.u), y_cm: roundCm(element.y_cm + centre.v) }
+    case 'front':
+    case 'side': {
+      const z_cm = roundCm(element.z_cm - centre.v - (size.height_cm - h) / 2)
+      return view === 'front' ? { ...size, x_cm: roundCm(element.x_cm + centre.u), z_cm } : { ...size, y_cm: roundCm(element.y_cm + centre.u), z_cm }
+    }
+  }
+}
+
 /** The scale a plot canvas may be held at, in px per cm: an 800 px viewport
  *  spans 160 m at the floor and 40 cm at the ceiling. */
 export const MIN_PLOT_ZOOM = 0.05

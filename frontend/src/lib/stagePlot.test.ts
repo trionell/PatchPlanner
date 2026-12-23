@@ -31,6 +31,7 @@ import {
   pxPerCm,
   lengthWithoutPiece,
   rectLocalPoint,
+  resizeElement,
   roundCm,
   snapPosition,
   trussLaneLocalV,
@@ -1051,5 +1052,99 @@ describe('every side of the silhouette is offered', () => {
     expect(plan).toHaveLength(4)
     expect(plan.filter((s) => s.feature.kind === 'face')).toHaveLength(2)
     expect(plan.filter((s) => s.feature.kind === 'edge')).toHaveLength(2)
+  })
+})
+
+describe('resizeElement (D7)', () => {
+  const VIEWS = ['top', 'front', 'side'] as const
+  const kit = (overrides: Partial<StagePlotElement> = {}) =>
+    element({ kind: 'resource', icon: 'drums', x_cm: 40, y_cm: 70, z_cm: 10, width_cm: 200, depth_cm: 150, height_cm: 120, rotation_deg: 0, tilt_deg: 0, ...overrides })
+  const shape = (overrides: Partial<StagePlotElement> = {}) => kit({ kind: 'shape', shape_kind: 'rect', icon: undefined, ...overrides })
+
+  /** A corner of the drawn rect in screen cm: side -1/1 along u and v. */
+  const corner = (el: StagePlotElement, view: (typeof VIEWS)[number], su: number, sv: number) => {
+    const rect = projectElement(el, view)
+    const r = (rect.rotationDeg * Math.PI) / 180
+    const [a, b] = [(su * rect.width) / 2, (sv * rect.height) / 2]
+    return { u: rect.u + a * Math.cos(r) - b * Math.sin(r), v: (view === 'top' ? rect.v : -rect.v) + a * Math.sin(r) + b * Math.cos(r) }
+  }
+  const handleSide = (view: (typeof VIEWS)[number]) => (view === 'top' ? 1 : -1)
+
+  it('keeps the footprint in proportion from the front and the side', () => {
+    const front = resizeElement(kit(), 'front', { u: 100, v: -60 })
+    expect(front).toMatchObject({ width_cm: 300, depth_cm: 225, height_cm: 180 })
+    const side = resizeElement(kit(), 'side', { u: 75, v: 0 })
+    expect(side).toMatchObject({ width_cm: 300, depth_cm: 225, height_cm: 120 })
+  })
+
+  it('carries the height along from the plan by the mean of the two', () => {
+    expect(resizeElement(kit(), 'top', { u: 100, v: 0 })).toMatchObject({ width_cm: 300, depth_cm: 150, height_cm: 150 })
+    expect(resizeElement(kit(), 'top', { u: 100, v: 75 })).toMatchObject({ width_cm: 300, depth_cm: 225, height_cm: 180 })
+  })
+
+  it('changes nothing until the pointer moves, however the element is turned', () => {
+    for (const rotation_deg of [0, 45, 77, 90, 151, 270]) {
+      for (const tilt_deg of [0, 20, -35]) {
+        for (const view of VIEWS) {
+          for (const el of [kit({ rotation_deg, tilt_deg }), shape({ rotation_deg, tilt_deg })]) {
+            const patch = resizeElement(el, view, { u: 0, v: 0 })
+            for (const [field, value] of Object.entries(patch)) {
+              expect(value, `${el.kind} ${rotation_deg}/${tilt_deg} ${view} ${field}`).toBeCloseTo(el[field as 'width_cm'], 1)
+            }
+          }
+        }
+      }
+    }
+  })
+
+  it('keeps the handle under the pointer and the opposite corner still', () => {
+    for (const rotation_deg of [0, 45, 90, 151]) {
+      for (const view of VIEWS) {
+        for (const el of [kit({ rotation_deg }), shape({ rotation_deg })]) {
+          const side = handleSide(view)
+          const delta = { u: 30, v: 20 * side }
+          const after = { ...el, ...resizeElement(el, view, delta) }
+          const was = corner(el, view, 1, side)
+          const now = corner(after, view, 1, side)
+          const label = `${el.kind} ${rotation_deg} ${view}`
+          expect(now.u - was.u, label).toBeCloseTo(delta.u, 1)
+          expect(now.v - was.v, label).toBeCloseTo(delta.v, 1)
+          const fixed = corner(el, view, -1, -side)
+          const still = corner(after, view, -1, -side)
+          expect(still.u, label).toBeCloseTo(fixed.u, 1)
+          expect(still.v, label).toBeCloseTo(fixed.v, 1)
+        }
+      }
+    }
+  })
+
+  it('leaves gear standing on the floor', () => {
+    expect(resizeElement(kit({ z_cm: 0 }), 'front', { u: 0, v: -60 }).z_cm).toBeCloseTo(0)
+    expect(resizeElement(kit({ z_cm: 0 }), 'side', { u: 20, v: 60 }).z_cm).toBeCloseTo(0)
+  })
+
+  it('stops at the smallest size without parting width and depth', () => {
+    const patch = resizeElement(kit(), 'front', { u: -5000, v: 5000 })
+    expect(patch.height_cm).toBe(MIN_DIMENSION_CM)
+    expect(patch.depth_cm).toBe(MIN_DIMENSION_CM)
+    expect((patch.width_cm as number) / (patch.depth_cm as number)).toBeCloseTo(200 / 150, 1)
+  })
+
+  it('resizes a basic shape freely, in what the view draws of it', () => {
+    expect(resizeElement(shape(), 'top', { u: 100, v: 0 })).toMatchObject({ width_cm: 300, depth_cm: 150, height_cm: 120 })
+    expect(resizeElement(shape(), 'front', { u: 100, v: 0 })).toMatchObject({ width_cm: 300, depth_cm: 150, height_cm: 120 })
+    expect(resizeElement(shape({ rotation_deg: 90 }), 'front', { u: 75, v: 0 })).toMatchObject({ width_cm: 200, depth_cm: 225 })
+  })
+
+  it('lengthens a line without giving it a depth', () => {
+    const line = shape({ shape_kind: 'line', depth_cm: 0, height_cm: 0 })
+    expect(resizeElement(line, 'top', { u: 100, v: 0.4 })).toMatchObject({ width_cm: 300, depth_cm: 0, height_cm: 0 })
+    expect(resizeElement(line, 'front', { u: 0, v: -40 })).toMatchObject({ width_cm: 200, height_cm: 40 })
+  })
+
+  it('leaves a truss its length, its hang and its place', () => {
+    const truss = kit({ kind: 'truss', truss_id: 1, width_cm: 0, depth_cm: 30, height_cm: 30 })
+    expect(resizeElement(truss, 'top', { u: 100, v: 10 })).toEqual({ depth_cm: 40 })
+    expect(resizeElement(truss, 'front', { u: 100, v: -10 })).toEqual({})
   })
 })

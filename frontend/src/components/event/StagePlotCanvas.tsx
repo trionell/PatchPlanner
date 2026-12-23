@@ -16,7 +16,6 @@ import {
   anchorPoint,
   formatAnchorFeature,
   aimAtAnchor,
-  clampDimension,
   clampFixtureOffset,
   clampPlotZoom,
   fixtureDropOnTruss,
@@ -26,6 +25,7 @@ import {
   projectedOutline,
   projectElement,
   rectLocalPoint,
+  resizeElement,
   roundCm,
   snapPosition,
   trussLaneLocalV,
@@ -127,7 +127,7 @@ type DragMode =
       pick?: { u: number; v: number }
     }
   | { kind: 'move'; elementId: number; startU: number; startV: number; origin: StagePlotElement; moved: boolean }
-  | { kind: 'resize'; elementId: number; origin: StagePlotElement }
+  | { kind: 'resize'; elementId: number; origin: StagePlotElement; start: { u: number; v: number } }
   | { kind: 'rotate'; elementId: number; origin: StagePlotElement }
   | { kind: 'truss-fixture'; trussElementId: number; trussId: number; fixtureId: number; side: TrussSide; offsetCm: number }
   /** Holding a dimension line clear of the geometry, or re-aiming one of its
@@ -532,7 +532,7 @@ export function StagePlotCanvas({
     if (readOnly) return
     event.stopPropagation()
     svgRef.current?.setPointerCapture(event.pointerId)
-    setDrag(mode === 'resize' ? { kind: 'resize', elementId: element.id, origin: element } : { kind: 'rotate', elementId: element.id, origin: element })
+    setDrag(mode === 'resize' ? { kind: 'resize', elementId: element.id, origin: element, start: clientToCm(event.clientX, event.clientY) } : { kind: 'rotate', elementId: element.id, origin: element })
   }
 
   const handlePointerMove = (event: ReactPointerEvent<SVGSVGElement>) => {
@@ -671,32 +671,7 @@ export function StagePlotCanvas({
     }
 
     if (drag.kind === 'resize') {
-      const origin = drag.origin
-      const rect = projectElement(origin, view)
-      // Transform the pointer into the element's unrotated local frame
-      // (SVG coordinates — elevations flip v when rendering), then size
-      // from the fixed NW corner.
-      const centerY = view === 'top' ? rect.v : -rect.v
-      const radians = (rect.rotationDeg * Math.PI) / 180
-      const cos = Math.cos(-radians)
-      const sin = Math.sin(-radians)
-      const relU = point.u - rect.u
-      const relV = point.v - centerY
-      const localU = relU * cos - relV * sin
-      const localV = relU * sin + relV * cos
-      const newW = clampDimension(roundCm(localU + rect.width / 2))
-      const newH = clampDimension(roundCm(localV + rect.height / 2))
-      const patch: StagePlotElementPatch = {}
-      if (view === 'top') {
-        patch.width_cm = newW
-        patch.depth_cm = newH
-      } else if (view === 'front') {
-        patch.width_cm = newW
-        patch.height_cm = newH
-      } else {
-        patch.depth_cm = newW
-        patch.height_cm = newH
-      }
+      const patch = resizeElement(drag.origin, view, { u: point.u - drag.start.u, v: point.v - drag.start.v })
       setOverride({ id: drag.elementId, patch })
       return
     }
@@ -1040,14 +1015,15 @@ export function StagePlotCanvas({
                 resize/rotate handles — nothing they render draggable. */}
             {!readOnly && (
               <>
-                {/* SE resize handle */}
+                {/* Resize handle: bottom right in the plan. The elevations grow
+                    from the floor, so there it is top right. */}
                 <rect
                   x={halfW - handlePx / 2}
-                  y={halfH - handlePx / 2}
+                  y={(view === 'top' ? halfH : -halfH) - handlePx / 2}
                   width={handlePx}
                   height={handlePx}
                   fill="#6366f1"
-                  className="cursor-nwse-resize"
+                  className={view === 'top' ? 'cursor-nwse-resize' : 'cursor-nesw-resize'}
                   onPointerDown={(event) => handleHandlePointerDown(event, element, 'resize')}
                 />
                 {/* Rotate handle: plan rotation in the top view, tilt
