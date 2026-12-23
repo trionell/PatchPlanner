@@ -43,8 +43,8 @@ func TestNodeSizeIsAFunctionOfItsJacks(t *testing.T) {
 
 func TestPortYWalksDownTheBox(t *testing.T) {
 	box := NodeBox{Node: testNode("n", 0, 0, 4, 0), X: 10, Y: 20, W: nodeWidthMM, H: 24}
-	first := box.PortY(0)
-	second := box.PortY(1)
+	first := box.PortY(SideIn, 0)
+	second := box.PortY(SideIn, 1)
 	if got := second - first; math.Abs(got-portRowMM) > 0.001 {
 		t.Errorf("jacks are %v apart, want the row height %v", got, portRowMM)
 	}
@@ -53,34 +53,25 @@ func TestPortYWalksDownTheBox(t *testing.T) {
 	}
 }
 
-func TestFitPreservesTheArrangement(t *testing.T) {
+func TestThePlacementKeepsTheArrangement(t *testing.T) {
 	graph := FlowGraph{Nodes: []FlowNode{
 		testNode("left", 100, 500, 0, 4),
 		testNode("middle", 800, 100, 4, 4),
 		testNode("right", 1500, 900, 4, 0),
 	}}
-	layout := LayoutFlow(graph, testBlockW, testBlockH)
+	drawing := drawGraph(graph)
 
-	left, _ := layout.Box("left")
-	middle, _ := layout.Box("middle")
-	right, _ := layout.Box("right")
-
+	left, _ := drawing.Box("left")
+	middle, _ := drawing.Box("middle")
+	right, _ := drawing.Box("right")
 	if !(left.X < middle.X && middle.X < right.X) {
 		t.Errorf("the left-to-right order changed: %v, %v, %v", left.X, middle.X, right.X)
 	}
 	if !(middle.Y < left.Y && left.Y < right.Y) {
 		t.Errorf("the top-to-bottom order changed: %v, %v, %v", middle.Y, left.Y, right.Y)
 	}
-	for _, box := range layout.Boxes {
-		if box.X < -0.001 || box.Y < -0.001 {
-			t.Errorf("%s is placed off the top or left at (%v,%v)", box.Node.Key, box.X, box.Y)
-		}
-		if box.X+box.W > testBlockW+0.001 || box.Y+box.H > testBlockH+0.001 {
-			t.Errorf("%s runs off the block at (%v,%v) size %vx%v", box.Node.Key, box.X, box.Y, box.W, box.H)
-		}
-	}
-	if layout.Tiled() {
-		t.Error("a three-box graph needed tiling")
+	if drawing.Sheet.Name != "A4" {
+		t.Errorf("a three-box graph took %s", drawing.Sheet.Name)
 	}
 }
 
@@ -88,17 +79,14 @@ func TestFitPreservesTheArrangement(t *testing.T) {
 // as one that starts at the origin — the arrangement is what matters, not where
 // its numbers happen to start.
 func TestNegativeCanvasCoordinatesArePlacedTheSame(t *testing.T) {
-	base := FlowGraph{Nodes: []FlowNode{
+	one := drawGraph(FlowGraph{Nodes: []FlowNode{
 		testNode("a", 0, 0, 0, 3),
 		testNode("b", 700, 200, 3, 0),
-	}}
-	shifted := FlowGraph{Nodes: []FlowNode{
+	}})
+	two := drawGraph(FlowGraph{Nodes: []FlowNode{
 		testNode("a", -900, -400, 0, 3),
 		testNode("b", -200, -200, 3, 0),
-	}}
-
-	one := LayoutFlow(base, testBlockW, testBlockH)
-	two := LayoutFlow(shifted, testBlockW, testBlockH)
+	}})
 	for _, key := range []string{"a", "b"} {
 		first, _ := one.Box(key)
 		second, _ := two.Box(key)
@@ -108,207 +96,46 @@ func TestNegativeCanvasCoordinatesArePlacedTheSame(t *testing.T) {
 	}
 }
 
-// The legibility floor: a drawing is never shrunk past the point where its jack
-// labels stop being readable. Below that it tiles instead.
-func TestAGraphTooLargeToFitTilesRatherThanShrinking(t *testing.T) {
-	graph := FlowGraph{}
-	for i := 0; i < 14; i++ {
-		graph.Nodes = append(graph.Nodes, testNode(
-			fmt.Sprintf("n%d", i),
-			float64((i%5)*450),
-			float64((i/5)*800),
-			24, 24,
-		))
+// A graph too big for one size takes the next, whole, and its labels never go
+// under the floor.
+func TestALargeGraphTakesALargerSheet(t *testing.T) {
+	last := 0.0
+	for _, count := range []int{2, 6, 14, 60} {
+		graph := FlowGraph{}
+		for i := 0; i < count; i++ {
+			graph.Nodes = append(graph.Nodes, testNode(
+				fmt.Sprintf("n%d", i), float64((i%10)*450), float64((i/10)*800), 24, 24))
+		}
+		drawing := drawGraph(graph)
+		if drawing.Sheet.W < last {
+			t.Errorf("%d boxes took %s, smaller than fewer boxes did", count, drawing.Sheet.Name)
+		}
+		last = drawing.Sheet.W
+		if got := portLabelPt * drawing.Shrink; got < minPortLabelPt-0.001 {
+			t.Errorf("jack labels would print at %.2f pt, below the %v pt floor", got, minPortLabelPt)
+		}
+		if len(drawing.Boxes) != count {
+			t.Errorf("%d of %d boxes placed", len(drawing.Boxes), count)
+		}
+		checkDrawing(t, graph, drawing)
 	}
-	layout := LayoutFlow(graph, testBlockW, testBlockH)
-
-	if !layout.Tiled() {
-		t.Fatal("fourteen full stageboxes fitted one page — the floor is not being honoured")
-	}
-	if layout.Shrink < minPortLabelPt/portLabelPt-0.001 {
-		t.Errorf("shrink = %v, below the %v floor", layout.Shrink, minPortLabelPt/portLabelPt)
-	}
-	if got := portLabelPt * layout.Shrink; got < minPortLabelPt-0.001 {
-		t.Errorf("jack labels would print at %.2f pt, below the %v pt floor", got, minPortLabelPt)
+	if last <= 297 {
+		t.Error("sixty full stageboxes stayed on A4")
 	}
 }
 
-func TestTilesCoverThePlaneAndCutNoBox(t *testing.T) {
-	graph := FlowGraph{}
-	for i := 0; i < 14; i++ {
-		graph.Nodes = append(graph.Nodes, testNode(
-			fmt.Sprintf("n%d", i),
-			float64((i%5)*450),
-			float64((i/5)*800),
-			24, 24,
-		))
+// The canvas lets a planner leave boxes on top of each other. On paper that
+// would hide a box and lay cables over one another, so they are moved apart.
+func TestStackedBoxesAreMovedApart(t *testing.T) {
+	graph := FlowGraph{Nodes: []FlowNode{testNode("desk", 0, 100, 0, 4)}}
+	for i := 0; i < 4; i++ {
+		key := fmt.Sprintf("spk%d", i)
+		graph.Nodes = append(graph.Nodes, testNode(key, 900, 150, 1, 0))
+		graph.Edges = append(graph.Edges, edge("desk", i, key, 0))
 	}
-	layout := LayoutFlow(graph, testBlockW, testBlockH)
-	if !layout.Tiled() {
-		t.Skip("this graph fitted one page; the cut is not under test")
-	}
-
-	// No cut falls inside a box.
-	for _, tile := range layout.Tiles {
-		for _, box := range layout.Boxes {
-			for _, cut := range []float64{tile.X, tile.X + tile.W} {
-				if cut > box.X+epsilon && cut < box.X+box.W-epsilon {
-					t.Errorf("a vertical cut at %v runs through %s (%v..%v)",
-						cut, box.Node.Key, box.X, box.X+box.W)
-				}
-			}
-			for _, cut := range []float64{tile.Y, tile.Y + tile.H} {
-				if cut > box.Y+epsilon && cut < box.Y+box.H-epsilon {
-					t.Errorf("a horizontal cut at %v runs through %s (%v..%v)",
-						cut, box.Node.Key, box.Y, box.Y+box.H)
-				}
-			}
-		}
-	}
-
-	// Every box lands on some tile, so nothing is lost between pages.
-	for _, box := range layout.Boxes {
-		placed := false
-		for _, tile := range layout.Tiles {
-			if box.X >= tile.X-epsilon && box.X < tile.X+tile.W+epsilon &&
-				box.Y >= tile.Y-epsilon && box.Y < tile.Y+tile.H+epsilon {
-				placed = true
-			}
-		}
-		if !placed {
-			t.Errorf("%s at (%v,%v) is on no page", box.Node.Key, box.X, box.Y)
-		}
-	}
-}
-
-func TestTheScaleIsReportedForThePageToState(t *testing.T) {
-	graph := FlowGraph{Nodes: []FlowNode{
-		testNode("a", 0, 0, 0, 4),
-		testNode("b", 900, 300, 4, 0),
-	}}
-	layout := LayoutFlow(graph, testBlockW, testBlockH)
-	if layout.Scale <= 0 {
-		t.Errorf("scale = %v, which the page cannot state", layout.Scale)
-	}
-	// The scale means what it says: two boxes 900 canvas units apart are
-	// 900 × scale millimetres apart on paper.
-	a, _ := layout.Box("a")
-	b, _ := layout.Box("b")
-	if want := 900 * layout.Scale; math.Abs((b.X-a.X)-want) > 0.001 {
-		t.Errorf("boxes are %v mm apart but the stated scale implies %v", b.X-a.X, want)
-	}
-}
-
-func TestAnEmptyGraphStillLaysOut(t *testing.T) {
-	layout := LayoutFlow(FlowGraph{}, testBlockW, testBlockH)
-	if len(layout.Boxes) != 0 {
-		t.Errorf("boxes = %d, want none", len(layout.Boxes))
-	}
-	if len(layout.Tiles) != 1 {
-		t.Errorf("tiles = %d, want one empty page", len(layout.Tiles))
-	}
-}
-
-// The drawing is the boxes *and* the cables. A cable routed into the gutter
-// above the topmost box runs at a negative height, and one leaving past the
-// rightmost box runs off the side; measuring the plane from the boxes alone put
-// both outside the frame, where the page clip cut them off and a signal path
-// disappeared for part of its length.
-func TestTheFrameHoldsTheCablesToo(t *testing.T) {
-	// A cable that has to leave its column, cross a box and come back — the
-	// shape that produces a gutter run above everything.
-	graph := FlowGraph{
-		Nodes: []FlowNode{
-			testNode("left", 0, 300, 0, 2),
-			testNode("middle", 500, 0, 6, 6),
-			testNode("right", 1000, 300, 2, 0),
-		},
-		Edges: []FlowEdge{
-			edge("left", 0, "right", 0),
-			edge("left", 1, "right", 1),
-		},
-	}
-	layout, routing := routeGraph(graph)
-
-	for _, segment := range routing.Segments() {
-		for _, point := range [][2]float64{{segment.X1, segment.Y1}, {segment.X2, segment.Y2}} {
-			if point[0] < -epsilon || point[1] < -epsilon {
-				t.Errorf("a cable runs to (%.2f,%.2f), outside the top-left of the frame", point[0], point[1])
-			}
-			if point[0] > layout.PlaneW+epsilon || point[1] > layout.PlaneH+epsilon {
-				t.Errorf("a cable runs to (%.2f,%.2f), past the plane at %.2fx%.2f",
-					point[0], point[1], layout.PlaneW, layout.PlaneH)
-			}
-		}
-	}
-	for _, box := range layout.Boxes {
-		if box.X < -epsilon || box.Y < -epsilon {
-			t.Errorf("%s is placed at (%.2f,%.2f), outside the frame", box.Node.Key, box.X, box.Y)
-		}
-	}
-}
-
-// Overlap the planner already has is not a reason to shrink or to tile. Four
-// output devices stacked at one spot on the canvas overlap at every scale, and
-// tiling does not separate them — it deals them across pages.
-func TestBoxesTheCanvasAlreadyStacksDoNotForceTiling(t *testing.T) {
-	graph := FlowGraph{
-		Nodes: []FlowNode{
-			testNode("desk", 0, 100, 0, 4),
-			// Four destinations the planner never dragged apart. They overlap
-			// each other at every scale.
-			testNode("spk1", 900, 150, 1, 0),
-			testNode("spk2", 900, 153, 1, 0),
-			testNode("spk3", 900, 156, 1, 0),
-			testNode("spk4", 900, 159, 1, 0),
-		},
-		Edges: []FlowEdge{
-			edge("desk", 0, "spk1", 0),
-			edge("desk", 1, "spk2", 0),
-			edge("desk", 2, "spk3", 0),
-			edge("desk", 3, "spk4", 0),
-		},
-	}
-	layout, routing := routeGraph(graph)
-
-	if layout.Tiled() {
-		t.Errorf("a five-box graph was tiled across %d pages because its destinations "+
-			"were stacked on the canvas — no scale separates them and no page does either",
-			len(layout.Tiles))
-	}
-	// Every cable is still drawn. What the routing cannot promise here is the
-	// no-shared-ink invariant: boxes the planner left on top of each other have
-	// jacks at the same point, and two cables arriving at the same point share
-	// ink by definition. That is a property of the arrangement, not of the
-	// router, and the document reproduces the arrangement.
-	if len(routing.Edges) != len(graph.Edges) {
-		t.Errorf("routed %d of %d cables", len(routing.Edges), len(graph.Edges))
-	}
-}
-
-// A box belongs to one sheet. Clipping alone does not achieve that: fpdf reads a
-// negative abscissa as measured from the right edge of the page, so an off-tile
-// box has its rectangle clipped away while its labels wrap back onto the sheet.
-func TestABoxBelongsToOneSheet(t *testing.T) {
-	graph := FlowGraph{}
-	for i := 0; i < 12; i++ {
-		graph.Nodes = append(graph.Nodes, testNode(
-			fmt.Sprintf("n%d", i), float64(i*700), float64((i%2)*400), 20, 20))
-	}
-	layout, _ := routeGraph(graph)
-	if !layout.Tiled() {
-		t.Skip("this graph fitted one page; the question does not arise")
-	}
-
-	for _, box := range layout.Boxes {
-		sheets := 0
-		for _, tile := range layout.Tiles {
-			if boxOnTile(box, tile) {
-				sheets++
-			}
-		}
-		if sheets != 1 {
-			t.Errorf("%s is drawn on %d sheets, want exactly 1", box.Node.Key, sheets)
-		}
+	drawing := drawGraph(graph)
+	checkDrawing(t, graph, drawing)
+	if drawing.Sheet.Name != "A4" {
+		t.Errorf("five small boxes took %s", drawing.Sheet.Name)
 	}
 }

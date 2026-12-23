@@ -588,7 +588,7 @@ func TestDeskRailPutsAuxStripsLast(t *testing.T) {
 	// On paper the heading costs one row: Playback sits two rows below Snare,
 	// and the box is a row taller than its jacks.
 	box := NodeBox{Node: rail, W: nodeWidthMM}
-	if gap := box.PortY(2) - box.PortY(1); math.Abs(gap-2*portRowMM) > 1e-9 {
+	if gap := box.PortY(SideIn, 2) - box.PortY(SideIn, 1); math.Abs(gap-2*portRowMM) > 1e-9 {
 		t.Errorf("Snare → Playback = %v mm, want %v", gap, 2*portRowMM)
 	}
 	if _, h := nodeSize(rail, 1); math.Abs(h-(nodeHeaderMM+4*portRowMM+nodeFooterMM)) > 1e-9 {

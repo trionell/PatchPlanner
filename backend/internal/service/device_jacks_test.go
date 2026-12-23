@@ -75,6 +75,14 @@ func TestHalfLandedYMarksItsOpenLeg(t *testing.T) {
 	if !hp.Stereo || hp.Label != "HP 1" || !hp.OpenLeg {
 		t.Errorf("HP 1 row = %+v, want a stereo row with its R leg open", hp)
 	}
+	// The desk side is routing: every port keeps its row, and the jack stands
+	// between its two.
+	if len(box.Inputs) != 8 || box.Inputs[4].Stereo || box.Inputs[5].Label != "In 6" {
+		t.Errorf("desk side = %+v, want eight mono rows", box.Inputs)
+	}
+	if hp.Row != 4.5 || box.Outputs[5].Row != 6.5 || box.drawnRows() != 8 {
+		t.Errorf("HP 1 at row %v and HP 2 at %v of %d, want 4.5 and 6.5 of 8", hp.Row, box.Outputs[5].Row, box.drawnRows())
+	}
 	if box.Outputs[0].Label != "Out 1" {
 		t.Errorf("plain out reads %q, want Out 1 as before", box.Outputs[0].Label)
 	}
@@ -151,4 +159,44 @@ func TestInputFeedFollowsDeviceRouting(t *testing.T) {
 	if len(rail.Outputs) != 2 || !rail.Outputs[0].Stereo || rail.Outputs[0].Label != "Tablet" {
 		t.Errorf("sources rail = %+v, want the tablet as one stereo row", rail.Outputs)
 	}
+}
+
+// device-jacks 8.6: a stereo mix into a stagebox's HP jack is two lines onto two
+// rows, and hiding takes the jack and both its slots.
+func TestADeskFeedsAStereoJackThroughTwoSlots(t *testing.T) {
+	sb := domain.ConnectorProfile{
+		Kind:    domain.ProfileKindStagebox,
+		Inputs:  []domain.JackRun{{Count: 8, Connector: "xlr", Width: "mono", Name: "In"}},
+		Outputs: []domain.JackRun{{Count: 4, Connector: "xlr", Width: "mono", Name: "Out"}, {Count: 2, Connector: "trs", Width: "stereo", Name: "HP"}},
+	}
+	data := audioGraphData{
+		consoles:   []domain.Console{{ID: 1, Name: "Desk"}},
+		outputs:    []domain.AudioPatchOutput{{ID: 5, OutputNumber: 1, OutputName: "Drums", Width: "stereo", ConsoleID: ptr(1), Color: "#ef4444"}},
+		stageboxes: []domain.Stagebox{{ID: 3, Name: "SB", InputCount: 8, OutputCount: 8, Profile: &sb}},
+		outCables: []domain.OutputCable{
+			{ID: 1, FromKind: "mixer", FromID: 5, FromPort: 0, ToKind: "stagebox", ToID: 3, ToPort: 4, PairID: ptr(1), Shape: "stereo"},
+			{ID: 2, FromKind: "mixer", FromID: 5, FromPort: 1, ToKind: "stagebox", ToID: 3, ToPort: 5, PairID: ptr(1), Shape: "stereo"},
+		},
+		hidden: []domain.HiddenPort{
+			{Graph: domain.GraphOutput, Kind: "stagebox", RefID: 3, Side: domain.PortBoth, Port: 6},
+			{Graph: domain.GraphOutput, Kind: "stagebox", RefID: 3, Side: domain.PortBoth, Port: 7},
+		},
+	}
+	graph := buildOutputGraph(data)
+	if len(graph.Edges) != 2 {
+		t.Fatalf("%d lines from the desk, want 2", len(graph.Edges))
+	}
+	for i, cable := range graph.Edges {
+		if cable.To.Port != 4+i {
+			t.Errorf("line %d lands on row %d, want %d", i, cable.To.Port, 4+i)
+		}
+		if cable.Color != "#ef4444" {
+			t.Errorf("line %d is %q, want the mix's strip colour", i, cable.Color)
+		}
+	}
+	box, _ := graph.Node("stagebox:3")
+	if len(box.Inputs) != 6 || len(box.Outputs) != 5 || box.drawnRows() != 6 {
+		t.Errorf("rows = %d in, %d out, %d high; want HP 2 gone with both its slots", len(box.Inputs), len(box.Outputs), box.drawnRows())
+	}
+	checkDrawing(t, graph, drawGraph(graph))
 }

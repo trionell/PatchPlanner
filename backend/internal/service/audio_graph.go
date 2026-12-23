@@ -53,6 +53,12 @@ type FlowPort struct {
 	Stereo bool
 	// OpenLeg marks a stereo jack whose Y cable has its R leg not landed.
 	OpenLeg bool
+	// Slot marks a stagebox's desk side opposite a stereo jack: routing, not a
+	// jack, so it stays one mono row per port when the jack becomes one row.
+	Slot bool
+	// Row is where the port sits when its node is Slotted: a stereo jack stands
+	// halfway between its two slots.
+	Row float64
 }
 
 // FlowNode is one box on a drawn graph.
@@ -78,6 +84,10 @@ type FlowNode struct {
 	// row: the desk rail's aux strips (components.md §2, a node's runs). The
 	// heading takes one row, so every jack from RunStart on sits a row lower.
 	Run *FlowRun
+	// Slotted is set when the two sides no longer count rows alike, and every
+	// port carries its own Row. SlotRows is then the box's height in rows.
+	Slotted  bool
+	SlotRows int
 }
 
 // FlowRun is a run heading: its name and its fill, e.g. "Aux in", "3/8".
@@ -89,6 +99,9 @@ type FlowRun struct {
 
 // drawnRows is the box's height in rows: its jacks, and a run heading if any.
 func (n FlowNode) drawnRows() int {
+	if n.Slotted {
+		return n.SlotRows
+	}
 	if n.Run != nil {
 		return n.Rows() + 1
 	}
@@ -96,11 +109,14 @@ func (n FlowNode) drawnRows() int {
 }
 
 // rowOf is the drawn row a jack sits on, below the run heading when past it.
-func (n FlowNode) rowOf(index int) int {
-	if n.Run != nil && index >= n.Run.Start {
-		return index + 1
+func (n FlowNode) rowOf(side FlowSide, index int) float64 {
+	if n.Slotted {
+		return n.Ports(side)[index].Row
 	}
-	return index
+	if n.Run != nil && index >= n.Run.Start {
+		return float64(index + 1)
+	}
+	return float64(index)
 }
 
 // FlowEndpoint identifies one end of a cable.
@@ -119,7 +135,7 @@ type FlowEdge struct {
 	Pair  int64
 	Shape string
 	// Color is the derived strip colour of the signal on this cable, empty
-	// when none is derivable.
+	// when none is derivable. Set by colorCables once the rows are final.
 	Color string
 }
 
@@ -155,11 +171,14 @@ func (g FlowGraph) IsEmpty() bool {
 }
 
 // PortCount is how many jacks this node has on one side.
-func (n FlowNode) PortCount(side FlowSide) int {
+func (n FlowNode) PortCount(side FlowSide) int { return len(n.Ports(side)) }
+
+// Ports is one side of the box.
+func (n FlowNode) Ports(side FlowSide) []FlowPort {
 	if side == SideIn {
-		return len(n.Inputs)
+		return n.Inputs
 	}
-	return len(n.Outputs)
+	return n.Outputs
 }
 
 // Rows is the number of port rows the box is drawn with — the taller of its two
@@ -458,8 +477,8 @@ func buildInputGraph(data audioGraphData) FlowGraph {
 	}
 
 	graph.Nodes = append(graph.Nodes, passThroughNodes(data, patched, colors, true)...)
-	graph.Edges = inputEdges(data, colors)
-	return collapseStereoJacks(hidePorts(graph, data.hidden, domain.GraphInput, inputDeviceOutCounts(data.inDevices)))
+	graph.Edges = inputEdges(data)
+	return colorCables(collapseStereoJacks(hidePorts(graph, data.hidden, domain.GraphInput, inputDeviceOutCounts(data.inDevices))))
 }
 
 // buildOutputGraph assembles the output signal-flow graph. Its node set is the
@@ -581,8 +600,8 @@ func buildOutputGraph(data audioGraphData) FlowGraph {
 		graph.Nodes = append(graph.Nodes, node)
 	}
 
-	graph.Edges = outputEdges(data, colors)
-	return collapseStereoJacks(hidePorts(graph, data.hidden, domain.GraphOutput, outputDeviceOutCounts(data.outDevices)))
+	graph.Edges = outputEdges(data)
+	return colorCables(collapseStereoJacks(hidePorts(graph, data.hidden, domain.GraphOutput, outputDeviceOutCounts(data.outDevices))))
 }
 
 // passThroughNodes builds the boxes signal passes through — stageboxes, stage
@@ -615,7 +634,14 @@ func passThroughNodes(data audioGraphData, patched map[portKey]bool, colors map[
 			// A box's rows keep their plain numbers unless the jack says
 			// otherwise: a stereo jack, or a run named for something else.
 			if label, jack := jackPortLabel(box.Profile, jackSide, i); jack != "" {
-				out.Label, out.Jack, in.Jack = label, key+":"+jack, key+":"+jack
+				// Both sides carry the jack, so hiding takes its two ports
+				// together; only the jack side is drawn as one row.
+				in.Jack, out.Jack = key+":"+jack, key+":"+jack
+				if input {
+					in.Label, out.Slot = label, true
+				} else {
+					out.Label, in.Slot = label, true
+				}
 			} else if label := misleadingJackLabel(box.Profile, jackSide, i); label != "" {
 				out.Label = label
 			}
@@ -691,7 +717,7 @@ func portAt(node string, side FlowSide, index int, label string, patched map[por
 // inputEdges maps every input cable onto the node keys the graph uses. A cable
 // whose endpoint names a node that is not drawn — a channel on a desk with no
 // rail, say — is dropped, because a line to nowhere is worse than a missing one.
-func inputEdges(data audioGraphData, colors map[portKey]string) []FlowEdge {
+func inputEdges(data audioGraphData) []FlowEdge {
 	channelNode := map[int64]string{}
 	for _, channel := range data.channels {
 		if channel.ConsoleID != nil {
@@ -735,14 +761,14 @@ func inputEdges(data audioGraphData, colors map[portKey]string) []FlowEdge {
 		if from.NodeKey == "" || to.NodeKey == "" {
 			continue
 		}
-		edges = append(edges, FlowEdge{From: from, To: to, Color: colors[portKey{from.NodeKey, SideOut, from.Port}], Pair: pairOf(cable.PairID), Shape: cable.Shape})
+		edges = append(edges, FlowEdge{From: from, To: to, Pair: pairOf(cable.PairID), Shape: cable.Shape})
 	}
 	return edges
 }
 
 // outputEdges is the same mapping on the output graph, where the mixer end is a
 // per-desk rail listing that desk's outputs.
-func outputEdges(data audioGraphData, colors map[portKey]string) []FlowEdge {
+func outputEdges(data audioGraphData) []FlowEdge {
 	outputNode := map[int64]string{}
 	for _, output := range data.outputs {
 		if output.ConsoleID != nil {
@@ -781,7 +807,7 @@ func outputEdges(data audioGraphData, colors map[portKey]string) []FlowEdge {
 		if from.NodeKey == "" || to.NodeKey == "" {
 			continue
 		}
-		edges = append(edges, FlowEdge{From: from, To: to, Color: colors[portKey{from.NodeKey, SideOut, from.Port}], Pair: pairOf(cable.PairID), Shape: cable.Shape})
+		edges = append(edges, FlowEdge{From: from, To: to, Pair: pairOf(cable.PairID), Shape: cable.Shape})
 	}
 	return edges
 }
@@ -994,7 +1020,7 @@ func collapseStereoJacks(graph FlowGraph) FlowGraph {
 		collapse := func(side FlowSide, ports []FlowPort) []FlowPort {
 			var out []FlowPort
 			for index, port := range ports {
-				if port.Jack != "" && len(out) > 0 && out[len(out)-1].Jack == port.Jack {
+				if port.Jack != "" && !port.Slot && len(out) > 0 && out[len(out)-1].Jack == port.Jack {
 					last := &out[len(out)-1]
 					last.Patched = last.Patched || port.Patched
 					if last.Color == "" {
@@ -1003,7 +1029,7 @@ func collapseStereoJacks(graph FlowGraph) FlowGraph {
 					moved[portKey{node.Key, side, index}] = len(out) - 1
 					continue
 				}
-				if port.Jack != "" {
+				if port.Jack != "" && !port.Slot {
 					port.Stereo = true
 				}
 				moved[portKey{node.Key, side, index}] = len(out)
@@ -1020,6 +1046,7 @@ func collapseStereoJacks(graph FlowGraph) FlowGraph {
 			}
 		}
 		node.Inputs, node.Outputs = inputs, outputs
+		slotRows(node)
 	}
 
 	legs := map[int64]int{}
@@ -1057,6 +1084,53 @@ func collapseStereoJacks(graph FlowGraph) FlowGraph {
 		edges = append(edges, edge)
 	}
 	graph.Edges = edges
+	return graph
+}
+
+// slotRows gives every port of a box with slots its own row: the desk side
+// counts them, and a stereo jack stands between the two it is fed by.
+func slotRows(node *FlowNode) {
+	slots, jacks := node.Inputs, node.Outputs
+	if hasSlot(jacks) {
+		slots, jacks = jacks, slots
+	}
+	if !hasSlot(slots) {
+		return
+	}
+	row := 0
+	for i := range jacks {
+		jacks[i].Row = float64(row)
+		row++
+		if jacks[i].Stereo {
+			jacks[i].Row += 0.5
+			row++
+		}
+	}
+	for i := range slots {
+		slots[i].Row = float64(i)
+	}
+	node.Slotted, node.SlotRows = true, max(row, len(slots))
+}
+
+func hasSlot(ports []FlowPort) bool {
+	for _, port := range ports {
+		if port.Slot {
+			return true
+		}
+	}
+	return false
+}
+
+// colorCables gives each cable the strip colour of the jack it leaves. The rails
+// key their colours by source and output, not by row, so this waits until the
+// rows are final.
+func colorCables(graph FlowGraph) FlowGraph {
+	for i := range graph.Edges {
+		edge := &graph.Edges[i]
+		if node, ok := graph.Node(edge.From.NodeKey); ok && edge.From.Port < node.PortCount(edge.From.Side) {
+			edge.Color = node.Ports(edge.From.Side)[edge.From.Port].Color
+		}
+	}
 	return graph
 }
 

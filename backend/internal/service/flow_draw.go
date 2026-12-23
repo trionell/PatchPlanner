@@ -2,7 +2,6 @@ package service
 
 import (
 	"fmt"
-	"math"
 	"strconv"
 	"strings"
 
@@ -18,79 +17,174 @@ import (
 // power is a filled square, and nothing that carries meaning is a glyph.
 
 const (
-	edgeLineWidth = 0.25
-	boxLineWidth  = 0.2
-	deskLineWidth = 0.45
-	jackRadius    = 0.65
-	arrowLength   = 2.2
-	arrowHalfWide = 0.9
+	cableLineWidth = 0.35
+	boxLineWidth   = 0.2
+	deskLineWidth  = 0.45
+	jackRadius     = 0.65
+	arrowLength    = 2.2
+	arrowHalfWide  = 0.9
+	forkRadius     = 0.6
 )
 
-// drawFlowTile draws one page's worth. An untiled drawing is one tile covering
-// the whole plane, so this is the only drawing path.
-func drawFlowTile(pdf *fpdf.Fpdf, tr func(string) string, graph FlowGraph, layout FlowLayout,
-	routing FlowRouting, originX, originY float64, tile FlowTile) {
-
-	offsetX := originX - tile.X
-	offsetY := originY - tile.Y
-
-	// Cables first, so a box always sits on top of the lines reaching it.
-	pdf.SetDrawColor(17, 17, 17)
-	pdf.SetLineWidth(edgeLineWidth)
-	for _, routed := range routing.Edges {
-		for _, segment := range routed.Segments {
-			pdf.Line(segment.X1+offsetX, segment.Y1+offsetY, segment.X2+offsetX, segment.Y2+offsetY)
-		}
-		drawArrowhead(pdf, routed, offsetX, offsetY)
+// draw puts the drawing on the page with its top-left corner at x, y.
+func (d FlowDrawing) draw(pdf *fpdf.Fpdf, tr func(string) string, x, y float64) {
+	at := func(p GridPoint) (float64, float64) {
+		return x + float64(p.X)*d.Pitch, y + float64(p.Y)*d.Pitch
 	}
-
-	// A box belonging to another sheet is not drawn at all.
-	//
-	// Clipping alone does not do this. fpdf's SetX treats a negative abscissa
-	// as measured from the *right* edge of the page (fpdf.go:3610), so a box
-	// placed off the left of the tile has its rectangle drawn off-page and
-	// clipped away while its labels wrap back onto the sheet — which is a
-	// borderless table of text belonging to a different page.
-	for _, box := range layout.Boxes {
-		if !boxOnTile(box, tile) {
-			continue
-		}
-		drawFlowNode(pdf, tr, box, offsetX, offsetY)
+	for _, cable := range d.Cables {
+		setCableInk(pdf, cable)
+		pdf.SetLineWidth(cableLineWidth * d.Shrink)
+		d.drawCable(pdf, cable, at)
+	}
+	d.drawCrossings(pdf, at)
+	d.drawForks(pdf, at)
+	for _, cable := range d.Cables {
+		setCableInk(pdf, cable)
+		tipX, tipY := at(cable.Points[len(cable.Points)-1])
+		length, half := arrowLength*d.Shrink, arrowHalfWide*d.Shrink
+		pdf.Polygon([]fpdf.PointType{
+			{X: tipX, Y: tipY}, {X: tipX - length, Y: tipY - half}, {X: tipX - length, Y: tipY + half},
+		}, "F")
+	}
+	for _, box := range d.Boxes {
+		drawFlowNode(pdf, tr, box, x, y)
 	}
 }
 
-// boxOnTile is whether any part of this box falls on this sheet. Tiles are cut
-// between boxes, so in practice a box belongs to exactly one.
-func boxOnTile(box NodeBox, tile FlowTile) bool {
-	return box.X < tile.X+tile.W-epsilon && box.X+box.W > tile.X+epsilon &&
-		box.Y < tile.Y+tile.H-epsilon && box.Y+box.H > tile.Y+epsilon
+// setCableInk is the cable's strip colour, crossed to paper. It repeats what the
+// jacks at both ends say, so a grey print loses nothing.
+func setCableInk(pdf *fpdf.Fpdf, cable RoutedCable) {
+	red, green, blue, _ := parseHexColor(PaperInk(cable.Edge.Color))
+	pdf.SetDrawColor(red, green, blue)
+	pdf.SetFillColor(red, green, blue)
 }
 
-// drawArrowhead points a filled triangle at the jack the cable lands on. Its
-// direction comes from the last run, so a cable arriving from the left points
-// right and one dropping in from above points down.
-func drawArrowhead(pdf *fpdf.Fpdf, routed RoutedEdge, offsetX, offsetY float64) {
-	if len(routed.Segments) == 0 {
-		return
-	}
-	last := routed.Segments[len(routed.Segments)-1]
-	tipX, tipY := routed.TipX+offsetX, routed.TipY+offsetY
+// drawCable draws one line with its corners rounded, which is what tells a turn
+// from a crossing at a glance.
+func (d FlowDrawing) drawCable(pdf *fpdf.Fpdf, cable RoutedCable, at func(GridPoint) (float64, float64)) {
+	corners := cable.Corners()
+	radius := d.Pitch / 2
+	// How far a cubic's handles reach to look like a quarter circle.
+	handle := radius * 0.45
 
-	dx, dy := last.X2-last.X1, last.Y2-last.Y1
-	length := math.Hypot(dx, dy)
-	if length < epsilon {
-		return
+	pdf.MoveTo(at(corners[0]))
+	for i := 1; i < len(corners); i++ {
+		x, y := at(corners[i])
+		if i == len(corners)-1 {
+			pdf.LineTo(x, y)
+			break
+		}
+		inX, inY := heading(corners[i-1], corners[i])
+		outX, outY := heading(corners[i], corners[i+1])
+		pdf.LineTo(x-inX*radius, y-inY*radius)
+		pdf.CurveBezierCubicTo(x-inX*handle, y-inY*handle, x+outX*handle, y+outY*handle, x+outX*radius, y+outY*radius)
 	}
-	dx, dy = dx/length, dy/length
-	// Perpendicular, for the two back corners.
-	px, py := -dy, dx
+	pdf.DrawPath("D")
+}
 
-	pdf.SetFillColor(17, 17, 17)
-	pdf.Polygon([]fpdf.PointType{
-		{X: tipX, Y: tipY},
-		{X: tipX - dx*arrowLength + px*arrowHalfWide, Y: tipY - dy*arrowLength + py*arrowHalfWide},
-		{X: tipX - dx*arrowLength - px*arrowHalfWide, Y: tipY - dy*arrowLength - py*arrowHalfWide},
-	}, "F")
+// heading is the unit step from one corner to the next.
+func heading(from, to GridPoint) (float64, float64) {
+	sign := func(v int) float64 {
+		switch {
+		case v > 0:
+			return 1
+		case v < 0:
+			return -1
+		}
+		return 0
+	}
+	return sign(to.X - from.X), sign(to.Y - from.Y)
+}
+
+// flowCrossing is a point where one cable runs level across another.
+type flowCrossing struct {
+	at    GridPoint
+	level RoutedCable
+}
+
+func (d FlowDrawing) crossings() []flowCrossing {
+	// Which cables pass straight through a point up and down.
+	upright := map[GridPoint][]int{}
+	for i, cable := range d.Cables {
+		for j := 1; j+1 < len(cable.Points); j++ {
+			if cable.Points[j-1].X == cable.Points[j].X && cable.Points[j].X == cable.Points[j+1].X {
+				upright[cable.Points[j]] = append(upright[cable.Points[j]], i)
+			}
+		}
+	}
+	var found []flowCrossing
+	for _, cable := range d.Cables {
+		for j := 1; j+1 < len(cable.Points); j++ {
+			point := cable.Points[j]
+			if cable.Points[j-1].Y != point.Y || cable.Points[j+1].Y != point.Y {
+				continue
+			}
+			for _, other := range upright[point] {
+				if !cable.SharesJack(d.Cables[other]) {
+					found = append(found, flowCrossing{point, cable})
+					break
+				}
+			}
+		}
+	}
+	return found
+}
+
+// drawCrossings opens a gap in the vertical line wherever a horizontal one
+// crosses it, and lays the horizontal back over the middle.
+func (d FlowDrawing) drawCrossings(pdf *fpdf.Fpdf, at func(GridPoint) (float64, float64)) {
+	line := cableLineWidth * d.Shrink
+	gap := d.Pitch * 0.32
+	for _, crossing := range d.crossings() {
+		x, y := at(crossing.at)
+		pdf.SetDrawColor(255, 255, 255)
+		pdf.SetLineWidth(line * 1.6)
+		pdf.Line(x, y-gap, x, y+gap)
+		setCableInk(pdf, crossing.level)
+		pdf.SetLineWidth(line)
+		pdf.Line(x-line, y, x+line, y)
+	}
+}
+
+// forks is every point where cables of one jack part or join.
+func (d FlowDrawing) forks() []GridPoint {
+	var found []GridPoint
+	for i, a := range d.Cables {
+		var on map[GridPoint]bool
+		for _, b := range d.Cables[i+1:] {
+			if !a.SharesJack(b) {
+				continue
+			}
+			if on == nil {
+				on = map[GridPoint]bool{}
+				for _, p := range a.Points {
+					on[p] = true
+				}
+			}
+			for j := 1; j+1 < len(b.Points); j++ {
+				if on[b.Points[j]] && on[b.Points[j-1]] != on[b.Points[j+1]] {
+					found = append(found, b.Points[j])
+				}
+			}
+		}
+	}
+	return found
+}
+
+func (d FlowDrawing) drawForks(pdf *fpdf.Fpdf, at func(GridPoint) (float64, float64)) {
+	ink := map[GridPoint]RoutedCable{}
+	for _, cable := range d.Cables {
+		for _, p := range cable.Points {
+			if _, ok := ink[p]; !ok {
+				ink[p] = cable
+			}
+		}
+	}
+	for _, p := range d.forks() {
+		setCableInk(pdf, ink[p])
+		x, y := at(p)
+		pdf.Circle(x, y, forkRadius*d.Shrink, "F")
+	}
 }
 
 // drawFlowNode draws one box: its border, its header, a row per jack with a
@@ -154,22 +248,25 @@ func drawFlowNode(pdf *fpdf.Fpdf, tr func(string) string, box NodeBox, offsetX, 
 	}
 
 	for index := 0; index < box.Node.Rows(); index++ {
-		rowY := y + header + float64(box.Node.rowOf(index))*rowHeight
 		if index < len(box.Node.Inputs) {
 			port := box.Node.Inputs[index]
-			drawGap(pdf, x+3*shrink, x+box.W/2, rowY, port)
+			rowY := box.PortY(SideIn, index) + offsetY - rowHeight/2
+			drawGap(pdf, x+3*shrink, x+box.W/2, gapY(box, port, rowY), port)
 			drawJack(pdf, x+1.4*shrink, rowY+rowHeight/2, port, shrink)
 			pdf.SetXY(x+2.6*shrink, rowY)
 			pdf.CellFormat(labelWidth, rowHeight, tr(truncatePDF(pdf, port.Label, labelWidth)), "", 0, "L", false, 0, "")
 		}
 		if index < len(box.Node.Outputs) {
 			port := box.Node.Outputs[index]
-			drawGap(pdf, x+box.W/2, x+box.W-3*shrink, rowY, port)
+			rowY := box.PortY(SideOut, index) + offsetY - rowHeight/2
+			drawGap(pdf, x+box.W/2, x+box.W-3*shrink, gapY(box, port, rowY), port)
 			drawJack(pdf, x+box.W-1.4*shrink, rowY+rowHeight/2, port, shrink)
 			pdf.SetXY(x+box.W-2.6*shrink-labelWidth, rowY)
 			pdf.CellFormat(labelWidth, rowHeight, tr(truncatePDF(pdf, port.Label, labelWidth)), "", 0, "R", false, 0, "")
 		}
 	}
+
+	drawSlotRouting(pdf, box, offsetX, offsetY)
 
 	if box.Node.Footer != "" {
 		footerY := y + box.H - nodeFooterMM*shrink
@@ -184,6 +281,42 @@ func drawFlowNode(pdf *fpdf.Fpdf, tr func(string) string, box NodeBox, offsetX, 
 		pdf.SetTextColor(17, 17, 17)
 		pdf.SetDrawColor(17, 17, 17)
 	}
+}
+
+// drawSlotRouting leads a stagebox's two desk slots into the stereo jack they
+// feed, so the pair reads as one signal inside the box.
+func drawSlotRouting(pdf *fpdf.Fpdf, box NodeBox, offsetX, offsetY float64) {
+	if !box.Node.Slotted {
+		return
+	}
+	pdf.SetDrawColor(150, 150, 150)
+	pdf.SetLineWidth(boxLineWidth * box.shrink())
+	for _, side := range []FlowSide{SideIn, SideOut} {
+		for index, port := range box.Node.Ports(side) {
+			if !port.Stereo {
+				continue
+			}
+			jackX, slotX := box.X+offsetX+box.W*0.26, box.X+offsetX+box.W*0.74
+			if side == SideOut {
+				jackX, slotX = slotX, jackX
+			}
+			y := box.PortY(side, index) + offsetY
+			middle := (jackX + slotX) / 2
+			for _, slotY := range []float64{y - box.rowHeight()/2, y + box.rowHeight()/2} {
+				pdf.CurveBezierCubic(slotX, slotY, middle, slotY, middle, y, jackX, y, "D")
+			}
+		}
+	}
+	pdf.SetDrawColor(17, 17, 17)
+}
+
+// gapY is where the rule over a row goes: a stereo jack on a slotted box stands
+// half a row into its two.
+func gapY(box NodeBox, port FlowPort, rowY float64) float64 {
+	if box.Node.Slotted && port.Stereo {
+		return rowY - box.rowHeight()/2
+	}
+	return rowY
 }
 
 // drawGap rules a line over a row whose neighbour above is hidden, one half of
@@ -231,60 +364,70 @@ func drawJack(pdf *fpdf.Fpdf, x, y float64, port FlowPort, shrink float64) {
 }
 
 // drawFlowTitle is the line above the drawing: which section this is, what it
-// contains, and the scale it is drawn at. A drawing whose scale is not stated
-// cannot be measured.
-func drawFlowTitle(pdf *fpdf.Fpdf, tr func(string) string, number int, title string,
-	layout FlowLayout, sheet, tiles int) {
-
+// contains, and the paper it is drawn for, since it may not be A4.
+func drawFlowTitle(pdf *fpdf.Fpdf, tr func(string) string, number int, title string, drawing FlowDrawing) {
 	pdf.SetFont("Helvetica", "B", 11)
 	pdf.SetTextColor(17, 17, 17)
 	pdf.CellFormat(120, 6, tr(fmt.Sprintf("%d   %s", number, title)), "", 0, "L", false, 0, "")
 
-	detail := plural(len(layout.Boxes), "box", "boxes")
-	if layout.Scale > 0 {
-		detail = fmt.Sprintf("1 mm = %.1f canvas units   -   %s", 1/layout.Scale, detail)
-	}
-	if tiles > 1 {
-		detail = fmt.Sprintf("sheet %d of %d   -   %s", sheet+1, tiles, detail)
-	}
 	pdf.SetFont("Helvetica", "", 7)
 	pdf.SetTextColor(110, 110, 110)
-	pdf.CellFormat(0, 6, tr(detail), "", 1, "R", false, 0, "")
+	pdf.CellFormat(0, 6, tr(fmt.Sprintf("drawn for %s   -   %s", drawing.Sheet.Name,
+		plural(len(drawing.Boxes), "box", "boxes"))), "", 1, "R", false, 0, "")
 	pdf.SetTextColor(17, 17, 17)
 }
 
-// drawFlowKey is the legend in the corner: what a filled jack means, what a
-// hollow one means, and which colours are in play. It is the sentence that
-// makes the drawing readable without the screen beside it.
-func drawFlowKey(pdf *fpdf.Fpdf, tr func(string) string, graph FlowGraph, x, y float64) {
-	colors := map[string]bool{}
+// drawFlowKey is the legend under the drawing: the jack marks, and the two
+// conventions a reader has to know to follow a cable. It names only what the
+// drawing uses.
+func drawFlowKey(pdf *fpdf.Fpdf, tr func(string) string, graph FlowGraph, drawing FlowDrawing, x, y float64) {
+	stereo, color := false, false
 	for _, node := range graph.Nodes {
 		for _, port := range append(append([]FlowPort{}, node.Inputs...), node.Outputs...) {
-			if port.Color != "" {
-				colors[port.Color] = true
-			}
+			stereo = stereo || port.Stereo
+			color = color || port.Color != ""
 		}
 	}
 
 	pdf.SetFont("Helvetica", "", 6)
 	pdf.SetTextColor(70, 70, 70)
-
-	pdf.SetXY(x, y)
-	pdf.SetFillColor(17, 17, 17)
-	pdf.Circle(x+1, y+1.6, jackRadius, "FD")
-	pdf.SetXY(x+3, y)
-	pdf.CellFormat(26, 3.2, tr("patched jack"), "", 1, "L", false, 0, "")
-
-	pdf.SetFillColor(255, 255, 255)
-	pdf.Circle(x+1, y+4.8, jackRadius, "FD")
-	pdf.SetXY(x+3, y+3.2)
-	pdf.CellFormat(26, 3.2, tr("free jack"), "", 1, "L", false, 0, "")
-
-	if len(colors) > 0 {
-		pdf.SetXY(x+3, y+6.4)
-		pdf.CellFormat(40, 3.2, tr("colour repeats the strip colour"), "", 1, "L", false, 0, "")
+	middle := y + 1.6
+	entry := func(mark func(x float64), markW float64, text string) {
+		if mark != nil {
+			mark(x)
+		}
+		pdf.SetXY(x+markW, y)
+		width := pdf.GetStringWidth(tr(text)) + 6
+		pdf.CellFormat(width, 3.2, tr(text), "", 0, "L", false, 0, "")
+		x += markW + width
+	}
+	entry(func(x float64) { drawJack(pdf, x+1, middle, FlowPort{Patched: true}, 1) }, 2.4, "patched jack")
+	entry(func(x float64) { drawJack(pdf, x+1, middle, FlowPort{}, 1) }, 2.4, "free jack")
+	if stereo {
+		entry(func(x float64) { drawJack(pdf, x+1, middle, FlowPort{Stereo: true}, 1) }, 2.8, "stereo jack")
+	}
+	if len(drawing.crossings()) > 0 {
+		entry(func(x float64) {
+			pdf.SetLineWidth(cableLineWidth)
+			pdf.Line(x, middle, x+3.2, middle)
+			pdf.Line(x+1.6, middle-1.6, x+1.6, middle-0.64)
+			pdf.Line(x+1.6, middle+0.64, x+1.6, middle+1.6)
+		}, 3.8, "cables crossing, not joined")
+	}
+	if len(drawing.forks()) > 0 {
+		entry(func(x float64) {
+			pdf.SetLineWidth(cableLineWidth)
+			pdf.Line(x, middle, x+3.2, middle)
+			pdf.Line(x+1.6, middle, x+1.6, middle+1.6)
+			pdf.SetFillColor(17, 17, 17)
+			pdf.Circle(x+1.6, middle, forkRadius, "F")
+		}, 3.8, "cables of one jack, parting or joining")
+	}
+	if color {
+		entry(nil, 0, "colour repeats the strip colour")
 	}
 	pdf.SetTextColor(17, 17, 17)
+	pdf.SetLineWidth(boxLineWidth)
 }
 
 // parseHexColor turns a stored "#rrggbb" into the components fpdf takes. A

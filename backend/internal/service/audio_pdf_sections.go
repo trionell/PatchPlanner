@@ -228,8 +228,15 @@ func (d *audioDoc) writeRig(data audioGraphData) {
 	})
 }
 
-// writeFlowSection is a drawing: its own landscape page, or several when the
-// graph will not fit one legibly.
+// What a flow page keeps around its drawing: the running head and title above,
+// the key and the footer below.
+const (
+	flowHeadMM = 16.0
+	flowKeyMM  = 6.0
+)
+
+// writeFlowSection is a drawing on one landscape page of its own, as large as
+// the graph needs to be read.
 func (d *audioDoc) writeFlowSection(number int, title string, graph FlowGraph) {
 	d.section = title
 	d.repeatHeader = nil
@@ -241,33 +248,27 @@ func (d *audioDoc) writeFlowSection(number int, title string, graph FlowGraph) {
 		return
 	}
 
-	// The drawing changes orientation, which is the one reason a section starts
-	// a fresh page anywhere in this document.
-	blockH := 210.0 - audioMarginTop - audioMarginBottom - 14
-	// Placed, routed, then measured with its cables included — see
-	// LayoutAndRouteFlow.
-	layout, routing := LayoutAndRouteFlow(graph, audioLandscapeBlockW, blockH)
+	drawing := DrawFlow(graph, audioMarginLeft+audioMarginRight,
+		audioMarginTop+flowHeadMM+flowKeyMM+audioMarginBottom)
 
-	for index, tile := range layout.Tiles {
-		// The size is given portrait-first whatever the orientation: fpdf
-		// swaps Wd and Ht itself for "L". Passing 297x210 here produced a
-		// 210 mm wide page, and every box past that fell off the edge.
-		d.pdf.AddPageFormat("L", fpdf.SizeType{Wd: 210, Ht: 297})
-		// No SetY here. fpdf has already run the header function, which drew
-		// the running head; starting again at the top margin printed the
-		// section title straight through it.
-		drawFlowTitle(d.pdf, d.tr, number, title, layout, index, len(layout.Tiles))
-		originY := d.pdf.GetY() + 2
+	// The page is placed by hand. A label near the bottom edge must not break
+	// it: that moved a whole box to a page of its own, away from its cables.
+	d.pdf.SetAutoPageBreak(false, 0)
+	defer d.pdf.SetAutoPageBreak(true, audioMarginBottom)
 
-		// A tile is a window onto the plane, so the drawing is clipped to it.
-		// Without this every page draws the whole graph at its own offset and
-		// boxes belonging to other sheets bleed in at the edges.
-		d.pdf.ClipRect(audioMarginLeft, originY, audioLandscapeBlockW, blockH, false)
-		drawFlowTile(d.pdf, d.tr, graph, layout, routing, audioMarginLeft, originY, tile)
-		d.pdf.ClipEnd()
+	portrait := d.paper.width
+	d.paper.width = drawing.Sheet.W
+	defer func() { d.paper.width = portrait }()
 
-		drawFlowKey(d.pdf, d.tr, graph, 297-audioMarginRight-46, 210-audioMarginBottom-11)
-	}
+	// The size is given portrait-first whatever the orientation: fpdf swaps Wd
+	// and Ht itself for "L".
+	d.pdf.AddPageFormat("L", fpdf.SizeType{Wd: drawing.Sheet.H, Ht: drawing.Sheet.W})
+	// No SetY here. fpdf has already run the header function, which drew the
+	// running head; starting again at the top margin printed the section title
+	// straight through it.
+	drawFlowTitle(d.pdf, d.tr, number, title, drawing)
+	drawing.draw(d.pdf, d.tr, audioMarginLeft, audioMarginTop+flowHeadMM)
+	drawFlowKey(d.pdf, d.tr, graph, drawing, audioMarginLeft, drawing.Sheet.H-audioMarginBottom-flowKeyMM+1)
 }
 
 // inputFeed is what the input patch prints about the source reaching a channel.

@@ -106,7 +106,7 @@ func TestABoxWithEveryJackHiddenIsStillDrawn(t *testing.T) {
 	if graph.IsEmpty() {
 		t.Error("the graph says it is empty")
 	}
-	layout, _ := LayoutAndRouteFlow(graph, 250, 150)
+	layout := drawGraph(graph)
 	if len(layout.Boxes) != 1 || layout.Boxes[0].H != nodeHeaderMM+nodeFooterMM {
 		t.Errorf("boxes = %+v", layout.Boxes)
 	}
