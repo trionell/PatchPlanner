@@ -263,10 +263,10 @@ function ItemFields({
   categories,
 }: {
   draft: ItemDraft
-  setDraft: (update: (draft: ItemDraft | null) => ItemDraft | null) => void
+  setDraft: (update: (draft: ItemDraft) => ItemDraft) => void
   categories: InventoryCategory[]
 }) {
-  const patch = (change: Partial<ItemDraft>) => setDraft((prev) => (prev ? { ...prev, ...change } : prev))
+  const patch = (change: Partial<ItemDraft>) => setDraft((prev) => ({ ...prev, ...change }))
   return (
     <>
       <FieldStack label="Category" width="short">

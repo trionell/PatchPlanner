@@ -260,9 +260,9 @@ function OwnedFields({
   setDraft,
 }: {
   draft: OwnedItemDraft
-  setDraft: (update: (draft: OwnedItemDraft | null) => OwnedItemDraft | null) => void
+  setDraft: (update: (draft: OwnedItemDraft) => OwnedItemDraft) => void
 }) {
-  const patch = (change: Partial<OwnedItemDraft>) => setDraft((prev) => (prev ? { ...prev, ...change } : prev))
+  const patch = (change: Partial<OwnedItemDraft>) => setDraft((prev) => ({ ...prev, ...change }))
   return (
     <>
       <FieldStack label="Name" width="grow">

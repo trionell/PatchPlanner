@@ -1872,7 +1872,7 @@ function StageboxNode({ x, y, stagebox, cables, hidden, pendingPort, onPortClick
   onPortClick: (port: PortRef) => void
   onPortPointerDown: (port: PortRef, e: ReactPointerEvent) => void
   registerPort: (key: string) => (el: HTMLElement | null) => void
-  onDragStart: (e: ReactPointerEvent) => void
+  onDragStart?: (e: ReactPointerEvent) => void
   colorContext: ColorContext
   dimmed?: boolean
   selected?: boolean
@@ -1918,7 +1918,7 @@ function StageMultiNode({ x, y, stageMulti, cables, hidden, pendingPort, onPortC
   onPortClick: (port: PortRef) => void
   onPortPointerDown: (port: PortRef, e: ReactPointerEvent) => void
   registerPort: (key: string) => (el: HTMLElement | null) => void
-  onDragStart: (e: ReactPointerEvent) => void
+  onDragStart?: (e: ReactPointerEvent) => void
   colorContext: ColorContext
   dimmed?: boolean
   selected?: boolean
@@ -1958,7 +1958,7 @@ function DeviceNode({ x, y, device, cables, hidden, pendingPort, onPortClick, on
   onPortClick: (port: PortRef) => void
   onPortPointerDown: (port: PortRef, e: ReactPointerEvent) => void
   registerPort: (key: string) => (el: HTMLElement | null) => void
-  onDragStart: (e: ReactPointerEvent) => void
+  onDragStart?: (e: ReactPointerEvent) => void
   colorContext: ColorContext
   dimmed?: boolean
   selected?: boolean

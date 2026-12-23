@@ -22,9 +22,9 @@
 
 ## 5. TypeScript 7
 
-- [ ] 5.1 Install the 7 and 6 aliases; set `strict: true` in both configs
-- [ ] 5.2 Fix the strict errors without casts or `!`; where one is a real missing-value bug, report it
-- [ ] 5.3 Prove the gate: plant a type error, confirm `tsc -b` fails, remove it; confirm eslint still reports a planted lint error; commit
+- [x] 5.1 Install the 7 and 6 aliases; set `strict: true` in both configs
+- [x] 5.2 Fix the strict errors without casts or `!`; where one is a real missing-value bug, report it
+- [x] 5.3 Prove the gate: plant a type error, confirm `tsc -b` fails, remove it; confirm eslint still reports a planted lint error; commit
 
 ## 6. Tailwind 4
 
