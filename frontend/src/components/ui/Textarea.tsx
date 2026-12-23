@@ -24,7 +24,7 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
     <textarea
       ref={ref}
       className={cn(
-        'w-full rounded-md border border-zinc-700 bg-zinc-900 text-zinc-100 outline-none ring-0 placeholder:text-zinc-500 focus:border-amber-500 disabled:opacity-60',
+        'w-full rounded-md border border-zinc-700 bg-zinc-900 text-zinc-100 outline-hidden ring-0 placeholder:text-zinc-500 focus:border-amber-500 disabled:opacity-60',
         sizeStyles[size],
         className,
       )}

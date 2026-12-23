@@ -28,15 +28,15 @@
 
 ## 6. Tailwind 4
 
-- [ ] 6.1 Bump `tailwindcss` and `tailwind-merge`; add `@tailwindcss/vite`; remove `postcss`, `autoprefixer`, `postcss.config.js` and `tailwind.config.ts`
-- [ ] 6.2 Write `@theme` with the v3 values, restore the v3 defaults, and move the element rules into `@layer base`
-- [ ] 6.3 Check that tailwind-merge 3 resolves our class conflicts as version 2 did, over every `cn()` input the captured screens produce
-- [ ] 6.4 Compare with the capture from group 5: zero differing pixels and computed styles, or take each difference to the user
-- [ ] 6.5 With the user's waiver, change the `tailwind.config.ts` reference in `design/tokens.md`, in the same commit
+- [x] 6.1 Bump `tailwindcss` and `tailwind-merge`; add `@tailwindcss/vite`; remove `postcss`, `autoprefixer`, `postcss.config.js` and `tailwind.config.ts`
+- [x] 6.2 Write `@theme` with the v3 values, restore the v3 defaults, and move the element rules into `@layer base`
+- [x] 6.3 Check that tailwind-merge 3 resolves our class conflicts as version 2 did, over every `cn()` input the captured screens produce
+- [x] 6.4 Compare with the capture from group 5: zero differing pixels and computed styles, or take each difference to the user
+- [x] 6.5 With the user's waiver, change the `tailwind.config.ts` reference in `design/tokens.md`, in the same commit
 
 ## 7. Close out
 
-- [ ] 7.1 Walk the embedded production build with its real CSP; no console violations
+- [x] 7.1 Walk the embedded production build with its real CSP; no console violations
 - [ ] 7.2 Update the versions in `CLAUDE.md`, `README.md` and `openspec/config.yaml`; with approval, the constitution's stack table (0.4.1)
 - [ ] 7.3 Run all gates, backend included; `npm audit`; `npm outdated` shows only the TypeScript 6 alias
 - [ ] 7.4 Review the diff against the proposal

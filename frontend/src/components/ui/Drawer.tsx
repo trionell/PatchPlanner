@@ -140,7 +140,7 @@ export function Drawer({ open, onClose, title, subtitle, width = 'wide', flush =
     <div className="fixed inset-0 z-50 flex justify-end bg-zinc-950/70" onClick={onClose}>
       <div
         className={cn(
-          'flex h-full w-full flex-col border-l border-zinc-700 bg-zinc-900 shadow-2xl focus:outline-none',
+          'flex h-full w-full flex-col border-l border-zinc-700 bg-zinc-900 shadow-2xl focus:outline-hidden',
           width === 'wide' ? 'max-w-3xl' : 'max-w-md',
         )}
         onClick={(event) => event.stopPropagation()}

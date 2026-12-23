@@ -61,7 +61,7 @@ export const PORT_GAP_COLUMN = "relative before:pointer-events-none before:absol
 
 /** A jack's key in the inspector. Its three states differ in shape as well as shade. */
 export const PORT_KEY =
-  'flex items-center justify-center gap-0.5 rounded-md border font-mono tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500'
+  'flex items-center justify-center gap-0.5 rounded-md border font-mono tabular-nums transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-amber-500'
 export const PORT_KEY_SHOWN = 'border-zinc-600 bg-zinc-900 text-zinc-100 hover:border-zinc-400'
 export const PORT_KEY_HIDDEN = 'border-dashed border-zinc-600 bg-transparent text-zinc-400 line-through hover:border-zinc-400'
 export const PORT_KEY_PATCHED = 'cursor-default border-transparent bg-zinc-800 text-zinc-300'

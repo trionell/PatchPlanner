@@ -1,34 +1,92 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
+@import './theme.css';
 
-:root {
-  color: #f4f4f5;
-  background-color: #09090b;
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+/* Tailwind 4 drops `hover:` on touch screens. The app was designed with it on. */
+@custom-variant hover (&:hover);
+
+/*
+ * Tailwind 3's `space-y-*`: a top margin on every child after the first, over the
+ * child's own margins. Tailwind 4's is a bottom margin instead, which an inline
+ * child ignores. Its own rule is emitted as well, so the last block cancels it,
+ * except where the first child sets a bottom margin itself.
+ */
+@utility space-y-* {
+  & > :not([hidden]) ~ :not([hidden]) {
+    margin-top: calc(var(--spacing) * --value(number));
+    margin-bottom: 0;
+  }
+
+  & > :first-child:not([class*='mb-'], [class*='my-']) {
+    margin-bottom: 0;
+  }
 }
 
-body {
-  margin: 0;
-  min-width: 320px;
-  min-height: 100vh;
-  background: #09090b;
-  color: #f4f4f5;
-}
+/*
+ * Element rules live in the base layer. Tailwind 4 uses real cascade layers, and
+ * CSS outside every layer beats all of them: left unlayered, `font: inherit`
+ * would override `text-xs` and `font-medium` on every control.
+ */
+@layer base {
+  /* Defaults Tailwind 4 changed, put back to Tailwind 3's. */
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: #e5e7eb;
+  }
 
-* {
-  box-sizing: border-box;
-}
+  button,
+  [role='button'] {
+    cursor: pointer;
+  }
 
-button,
-input,
-select,
-textarea {
-  font: inherit;
-}
+  :disabled {
+    cursor: default;
+  }
 
-#root {
-  min-height: 100vh;
+  /* The browser's own look for these two, which the reset now removes. */
+  select:disabled {
+    opacity: revert;
+  }
+
+  option {
+    padding: revert;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #9ca3af;
+  }
+
+  :root {
+    color: #f4f4f5;
+    background-color: #09090b;
+    font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+
+  body {
+    margin: 0;
+    min-width: 320px;
+    min-height: 100vh;
+    background: #09090b;
+    color: #f4f4f5;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  #root {
+    min-height: 100vh;
+  }
 }
 
 @page {

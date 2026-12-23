@@ -17,7 +17,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
     <select
       ref={ref}
       className={cn(
-        'w-full rounded-md border border-zinc-700 bg-zinc-900 text-zinc-100 outline-none focus:border-amber-500',
+        'w-full rounded-md border border-zinc-700 bg-zinc-900 text-zinc-100 outline-hidden focus:border-amber-500',
         sizeStyles[size],
         className,
       )}
