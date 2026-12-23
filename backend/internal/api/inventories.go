@@ -99,6 +99,10 @@ func (h InventoriesHandler) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	inventory, err := dbstore.GetInventory(h.DB, inventoryID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusNotFound, "inventory not found")
 		return

@@ -641,7 +641,7 @@ func GetStagePlotMeasurement(db *sql.DB, plotID, measurementID int64) (domain.St
 	return measurement, nil
 }
 
-// measurementLayerBelongs repeats the check CreateStagePlotElement makes: a
+// layerOnPlot returns ErrLayerNotOnPlot unless the plot has the layer: a
 // cross-plot layer id would orphan the row from its own plot's cascade.
 func layerOnPlot(db *sql.DB, layerID, plotID int64) error {
 	var layerPlot int64

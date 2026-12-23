@@ -304,6 +304,10 @@ func (h AudioPatchHandler) setFedBy(w http.ResponseWriter, r *http.Request) {
 	switch payload.Kind {
 	case domain.PortMix:
 		mix, err := dbstore.GetDeskMix(h.DB, payload.ID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 		if err != nil || mix.ConsoleID == nil || *mix.ConsoleID != console.ID {
 			writeError(w, http.StatusBadRequest, "src_id is not a mix of this output's desk")
 			return
@@ -326,6 +330,10 @@ func (h AudioPatchHandler) setFedBy(w http.ResponseWriter, r *http.Request) {
 		}
 	case domain.PortChannel:
 		channel, err := dbstore.GetInputChannel(h.DB, payload.ID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 		if err != nil || channel.ConsoleID == nil || *channel.ConsoleID != console.ID {
 			writeError(w, http.StatusBadRequest, "src_id is not a channel of this output's desk")
 			return

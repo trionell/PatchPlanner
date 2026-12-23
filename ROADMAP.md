@@ -2973,6 +2973,13 @@ Try again." and the request log holds the whole error.
 - Saving a stage plot element or measurement answers 400 only for a layer that is
   not on the plot (`ErrLayerNotOnPlot`). Any other store error is a 500, so the
   alert counts it.
+- **"Not found" means the row is missing.** Ten lookups answered 404 or 400 for any
+  database error, which hid a real failure from the log and the alert: the
+  inventory access check, two inventory reads, an event's inventory, a new event's
+  catalog, a measurement, the two cable legs and the two Fed by sources. They
+  answer 500 now unless the row is not there.
+- `itemBelongsToEvent` still reads a failed query as "does not belong". Its comment
+  gives the reason: a lookup just before it has already succeeded.
 
 ### D12 — A catalog with anything in it cannot be deleted ✅ fixed 2026-12-22
 
