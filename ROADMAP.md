@@ -344,6 +344,28 @@ privacy policy URL. **63** is last.
   2026-12-22 and the branches force-pushed. **Every commit hash changed**: a hash
   quoted in this file or in `specs/` from before that date no longer resolves.
 
+## Slice 65 — The start page says what is true (OpenSpec: `start-page`)
+
+Built 2026-12-23 on `start-page`. The signed-out page still called itself an
+invite-only beta and promised video tools. It now says sign-up is open and the
+service is free right now, and shows the work: a small patch the visitor finishes,
+a stage plot that turns, a rig with its addresses, an order priced by the day, and
+the desk files. Mockup approved 2026-12-23.
+
+**Decisions worth keeping**
+
+- **The page may only claim what exists**, and "free right now" follows section 7 of
+  the terms. A render test holds the stale words out.
+- **Never a light panel.** The first mockup set the plot and the order on white
+  paper; the user read it as a light mode the app does not have.
+- **Pausing freezes loops and skips one-shots.** A draw-in frozen at its first frame
+  is an invisible cable.
+- **Its styles are a plain stylesheet prefixed `sp-`**, and its heading typeface is
+  its own, both under the exemption in `design/audit.md` Part 2b.
+
+**Left open:** if an admin closes sign-up, the page still says it is open; `/login`
+explains the refusal.
+
 ## Slice 64 — Dependency major versions (OpenSpec)
 
 Built and merged 2026-12-23.

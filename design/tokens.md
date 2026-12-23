@@ -250,7 +250,7 @@ The pulse has two implementations and one claim — *a signal travelling a run*:
 
 | Where | Class | Mechanism |
 |---|---|---|
-| Start page's patch bay | `.pp-pulse-dot` | a dot on an SVG `offset-path` |
+| Start page's example patch | `.pp-pulse-dot` | a dot per cable on an SVG `offset-path` |
 | Dashboard's next-show ribbon | `.pp-run` | a dot translated along a 2 px div, staggered by `--pp-delay` |
 
 Both are on **landing** pages. Neither appears on a surface anyone works on —
