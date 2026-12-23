@@ -176,14 +176,6 @@ func (h AudioPatchHandler) getAudioPatch(w http.ResponseWriter, r *http.Request)
 	if outputCables == nil {
 		outputCables = []domain.OutputCable{}
 	}
-	// Every desk has its mains, whatever created it (Slice 48 D3) — cheap and
-	// idempotent, and it is what repairs a desk made before mains existed.
-	for _, console := range consoles {
-		if err := dbstore.EnsureDeskMains(h.DB, console); err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-	}
 	mixes, err := dbstore.ListDeskMixes(h.DB, eventID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
