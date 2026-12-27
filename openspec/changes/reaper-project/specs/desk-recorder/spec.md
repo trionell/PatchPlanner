@@ -31,7 +31,8 @@ A playback track SHALL feed at most one side of one channel on the same desk, ei
 channel's input, e.g. walk-in music). Each side of a channel SHALL be fed by at most one playback
 track, and both sides of a stereo channel SHALL share one mode. A track recording a stereo mix SHALL
 name its side; a mono mix has none. Record and playback SHALL be stored as routes to and from the
-recorder's track ports. A stereo channel made mono SHALL lose its R side's recorder routes.
+recorder's track ports. A stereo channel or mix made mono SHALL lose its R side's recorder routes.
+Routes past the recorder's count, kept after a model switch, SHALL NOT count against these limits.
 
 #### Scenario: Virtual soundcheck
 
@@ -49,10 +50,12 @@ recorder's track ports. A stereo channel made mono SHALL lose its R side's recor
 on the first free tracks, each playing back into its own channel side as soundcheck. A stereo channel
 SHALL take two tracks side by side, L then R, whether or not its R input is patched; when free tracks
 remain but no two are side by side, it SHALL take separate ones. A side added to a channel recorded on
-one side SHALL go beside it when that track is free. When it is not, the action SHALL change nothing
+one side SHALL go beside it, R after L or L before R, when that track is free. When it is not, the action SHALL change nothing
 and answer with the tracks it would move, and SHALL move them only once the planner agrees. Moving
-SHALL keep what each track plays into, and SHALL never move a track that records a mix or only plays
-back. It SHALL be refused, changing nothing, when the sides do not fit the recorder.
+SHALL keep what each track plays into, and SHALL never move a track that records a mix, only plays
+back, or is past the recorder's count. An added side SHALL play back only when the side already recorded
+plays back into itself, in the same mode; a channel that another track already plays into SHALL get no
+playback. It SHALL be refused, changing nothing, when the sides do not fit the recorder.
 
 #### Scenario: Thirty preamps on a card
 
@@ -71,9 +74,14 @@ back. It SHALL be refused, changing nothing, when the sides do not fit the recor
 - **WHEN** the planner agrees
 - **THEN** Overheads R is on track 3 and Bass on track 4
 
+#### Scenario: Walk-in music that is also recorded
+
+- **WHEN** tracks 29 and 30 play into a patched stereo channel as source, it is not recorded, and the planner presses Record every preamp
+- **THEN** its two sides get record tracks with no playback, and 29 and 30 stay as they are
+
 #### Scenario: The plan changed while the question was open
 
-- **WHEN** the tracks changed after the question was asked and the planner agrees to the old moves
+- **WHEN** the moves or the added tracks are no longer the ones asked about, and the planner agrees
 - **THEN** nothing is written and the question is asked again with the new moves
 
 ## ADDED Requirements

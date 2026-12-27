@@ -8,7 +8,7 @@ is stated before the download, and who is offered it.
 ### Requirement: One project per desk's recorder
 
 The system SHALL write one REAPER project per desk, `<event>-<desk>.rpp`, from the desk's saved
-recorder routes. A desk with no recorder, or a recorder with nothing routed, SHALL be refused. A
+recorder routes. A desk with no recorder, or a recorder with nothing routed within its track count, SHALL be refused. A
 Generic desk with a recorder SHALL get the same file as any other.
 
 #### Scenario: A Generic desk
@@ -32,6 +32,11 @@ are used. A side that stays on its own SHALL become a mono track with L or R aft
 
 - **WHEN** Keys L is on track 6 and Keys R on track 20
 - **THEN** the project has two mono tracks, "Keys L" and "Keys R"
+
+#### Scenario: Neighbours routed differently
+
+- **WHEN** tracks 5 and 6 record Overheads L and R but only track 5 plays back
+- **THEN** the project has two mono tracks, and the dialog lists Overheads under Changed
 
 ### Requirement: Inputs and outputs are set
 
@@ -78,7 +83,7 @@ with one side recorded. No line SHALL block the download.
 ### Requirement: The export is offered where there is a file to make
 
 The Recorder table SHALL offer Export to REAPER to every role, on the desktop and on the phone, when
-the desk's recorder has a routed track. It SHALL be absent with no recorder, with nothing routed, and
+the desk's recorder has a routed track within its count. It SHALL be absent with no recorder, with nothing routed, and
 while the table is being edited.
 
 #### Scenario: A viewer

@@ -17,23 +17,26 @@ markers; other recording programs; importing from REAPER; repairing old setups o
 
 Record: `channel:id:side` → `recorder:desk:track`. Playback: `recorder:desk:track` → `channel:id:side`.
 0 is L or mono, 1 is R, as on a mix. `desk_routes` stores both ports and its UNIQUE covers them, so old
-rows already read as L. A channel saved as mono drops its port-1 recorder routes in the same
+rows already read as L. A channel or mix saved as mono drops its port-1 recorder routes in the same
 transaction; otherwise the next save of the table would be refused for a row nobody can see.
 
 ### D2. The fill is a pure plan, then a write
 
 `service.PlanRecorderFill(routes, channels, tracks)` returns the new routes, the moves, how many tracks
-it adds, and whether it must ask. `POST …/recorder/fill` takes `{ "agreed": [moves] }` and answers
-`{ applied, moved, added }`. It writes when there is nothing to ask, or when `agreed` equals the moves
+it adds, and whether it must ask. `POST …/recorder/fill` takes `{ "agreed": { moved, added } }` and answers
+`{ applied, moved, added }`. It writes when there is nothing to ask, or when `agreed` equals the plan
 it has just computed; otherwise it answers unapplied and the client asks.
 
 When it must ask, it lays out again every channel that records, in channel order. Differs from the
 mockup's script, which would lose data the approved wording says stays:
 - a moved track takes its playback and mode along, even into another channel;
 - a recorded channel that is no longer patched moves too, and is not dropped;
+- when no two free tracks are neighbours, the sides take separate ones;
+- R recorded without L is handled as L without R is;
 - a second track recording the same side stays where it is.
 
-An added side plays back into its channel when the recorded side does, in the same mode.
+An added side plays back when the recorded side's track plays into that side, in the same mode. Routes
+past the count are kept and otherwise ignored, by the plan and by the save's one-playback rule.
 
 ### D3. One pass writes the project and its preview
 
