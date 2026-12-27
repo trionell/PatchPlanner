@@ -34,5 +34,5 @@
 - [x] 5.3 Gates and golangci-lint
 - [x] 5.4 Independent review; findings fixed
 - [x] 5.5 ROADMAP.md
-- [ ] 5.6 The user's test on a real card
-- [ ] 5.7 Merge on the user's word; archive
+- [x] 5.6 The user's test, 2026-12-27: "It works"
+- [x] 5.7 Merge on the user's word; archive

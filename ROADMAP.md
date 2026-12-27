@@ -2,11 +2,11 @@
 
 ## What remains
 
-**Slices 0–43 and 46–66 are delivered.** This file is a per-slice record written
+**Slices 0–43 and 46–67 are delivered.** This file is a per-slice record written
 after delivery; everything below this section is history. No defect is open.
 Slice 46 — the stage plot icon set redrawn by hand — is merged. Slice 53 —
 device jacks — merged 2026-12-16, and Slice 54 — duplicate in the Rig drawer —
-merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21. Slice 60 — the admin console — merged 2026-12-21. Slice 61 — terms, privacy, export and self-delete — merged 2026-12-21. Slice 62 — invites by link — merged 2026-12-22. Slice 63 — operations — merged 2026-12-22, and sign-up is open. Slice 64 — dependency major versions — merged 2026-12-23. Slice 65 — the start page — merged 2026-12-23. Slice 66 — the signal flow on one page — merged 2026-12-23.
+merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21. Slice 60 — the admin console — merged 2026-12-21. Slice 61 — terms, privacy, export and self-delete — merged 2026-12-21. Slice 62 — invites by link — merged 2026-12-22. Slice 63 — operations — merged 2026-12-22, and sign-up is open. Slice 64 — dependency major versions — merged 2026-12-23. Slice 65 — the start page — merged 2026-12-23. Slice 66 — the signal flow on one page — merged 2026-12-23. Slice 67 — a REAPER project from the recorder — merged 2026-12-27.
 
 | | |
 |---|---|
@@ -342,9 +342,9 @@ privacy policy URL. **63** is last.
   2026-12-22 and the branches force-pushed. **Every commit hash changed**: a hash
   quoted in this file or in `specs/` from before that date no longer resolves.
 
-## Slice 67 — A REAPER project from the recorder (OpenSpec: `reaper-project`)
+## Slice 67 — A REAPER project from the recorder (OpenSpec: `reaper-project`) ✅ merged 2026-12-27
 
-**Built 2026-12-27 on `reaper-project`; not merged.** Asked for by the user: download a REAPER
+**Merged to main 2026-12-27 after the user's test in REAPER.** Asked for by the user: download a REAPER
 project for multitrack recording, with inputs and virtual-soundcheck outputs already set.
 
 - **The recorder had one track per channel, so a stereo channel recorded only its left side**, in the
