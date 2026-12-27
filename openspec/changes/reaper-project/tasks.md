@@ -25,9 +25,11 @@
 - [x] 4.4 Export dialog
 - [x] 4.5 Phone: two-line rows, stacked fields, actions in the `⋯` menu
 
+- [x] 4.6 Record Main LR (asked for in the user's REAPER test 2026-12-27; mockup waived by the user)
+
 ## 5. Verification
 
-- [ ] 5.1 A generated project opened in REAPER: inputs, arming, outputs, master, colours
+- [x] 5.1 A generated project opened in REAPER: inputs, arming, outputs, master, colours
 - [x] 5.2 Browser walk on a database copy: desk, phone, viewer
 - [x] 5.3 Gates and golangci-lint
 - [x] 5.4 Independent review; findings fixed

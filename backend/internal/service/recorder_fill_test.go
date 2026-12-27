@@ -128,3 +128,39 @@ func TestPlanRecorderFill(t *testing.T) {
 		t.Errorf("four sides on four tracks: %v", err)
 	}
 }
+
+func TestPlanRecordMain(t *testing.T) {
+	lr := domain.DeskMix{ID: 9, Kind: domain.MixMain, Slot: 1, Width: "stereo"}
+	mix := func(track, side int) domain.DeskRoute { return rec(track, domain.PortMix, 9, side) }
+	for _, tc := range []struct {
+		name   string
+		width  string
+		routes []domain.DeskRoute
+		want   string // "" is refused
+	}{
+		{"the last two", "stereo", both(1, 1, 0), "1:c1L>1L 5:m9L 6:m9R"},
+		{"below what is taken", "stereo", both(5, 1, 0), "3:m9L 4:m9R 5:c1L>1L"},
+		{"no neighbours", "stereo", append(append(both(2, 1, 0), both(4, 2, 0)...), both(6, 3, 0)...), ""},
+		{"R beside L", "stereo", []domain.DeskRoute{mix(2, 0)}, "2:m9L 3:m9R"},
+		{"L beside R", "stereo", []domain.DeskRoute{mix(2, 1)}, "1:m9L 2:m9R"},
+		{"the track beside L is taken", "stereo", append(both(3, 1, 0), mix(2, 0)), ""},
+		{"L on the last track", "stereo", []domain.DeskRoute{mix(6, 0)}, ""},
+		{"already recorded", "stereo", []domain.DeskRoute{mix(1, 0), mix(4, 1)}, "1:m9L 4:m9R"},
+		{"mono", "mono", both(6, 1, 0), "5:m9L 6:c1L>1L"},
+		{"past the count is kept", "stereo", both(8, 1, 0), "5:m9L 6:m9R 8:c1L>1L"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lr.Width = tc.width
+			routes, err := PlanRecordMain(fillDesk, 6, lr, tc.routes)
+			if tc.want == "" {
+				if !errors.Is(err, ErrNoRoomForMain) {
+					t.Errorf("not refused: %s %v", layout(routes), err)
+				}
+				return
+			}
+			if got := layout(routes); err != nil || got != tc.want {
+				t.Errorf("got %s (%v), want %s", got, err, tc.want)
+			}
+		})
+	}
+}

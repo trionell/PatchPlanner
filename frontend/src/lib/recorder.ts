@@ -161,3 +161,11 @@ export function missingNote(missing: Map<number, 'L' | 'R'>, draft: TrackDraft):
   const side = kind === 'channel' ? missing.get(Number(id)) : undefined
   return side && `${side} not recorded`
 }
+
+/** Whether a side of the desk's Main LR has no record track yet. */
+export function mainUnrecorded(mixes: DeskMix[], drafts: TrackDraft[], tracks: number): boolean {
+  const main = mixes.find((mix) => mix.kind === 'main' && mix.slot === 1)
+  if (!main) return false
+  const sides = main.width === 'stereo' ? [0, 1] : [0]
+  return !sides.every((side) => drafts.slice(0, tracks).some((draft) => draft.record === `mix:${main.id}:${side}`))
+}

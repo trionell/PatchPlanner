@@ -28,6 +28,7 @@ func (h AudioPatchHandler) RegisterDeskMixes(r chi.Router) {
 	r.Put("/consoles/{consoleID}/recorder", h.setRecorder)
 	r.Put("/consoles/{consoleID}/recorder/routes", h.setRecorderRoutes)
 	r.Post("/consoles/{consoleID}/recorder/fill", h.fillRecorder)
+	r.Post("/consoles/{consoleID}/recorder/main", h.recordMain)
 	r.Post("/consoles/{consoleID}/routes/batch", h.applyRouteBatch)
 }
 
@@ -640,6 +641,48 @@ func (h AudioPatchHandler) fillRecorder(w http.ResponseWriter, r *http.Request) 
 	}
 	answer.Applied = true
 	writeJSON(w, http.StatusOK, answer)
+}
+
+// recordMain is Record Main LR: the desk's main mix onto the last free tracks.
+// Refused, changing nothing, when there is no room; it never moves a track.
+func (h AudioPatchHandler) recordMain(w http.ResponseWriter, r *http.Request) {
+	console, ok := h.eventConsole(w, r)
+	if !ok {
+		return
+	}
+	if !console.Recorder {
+		writeError(w, http.StatusConflict, "Declare the desk's recorder in Rig first.")
+		return
+	}
+	mixes, err := dbstore.ConsoleMixes(h.DB, console.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	i := slices.IndexFunc(mixes, func(m domain.DeskMix) bool { return m.Kind == domain.MixMain && m.Slot == 1 })
+	if i < 0 {
+		writeError(w, http.StatusConflict, "This desk has no Main LR.")
+		return
+	}
+	routes, err := consoleRoutes(h.DB, console)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	next, err := service.PlanRecordMain(console.ID, recorderTracks(console), mixes[i], routes)
+	if errors.Is(err, service.ErrNoRoomForMain) {
+		writeError(w, http.StatusConflict, "There is no room for Main LR: its two sides need free tracks next to each other. Free some in Edit tracks.")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if err := dbstore.ReplaceRecorderRoutes(h.DB, console, next); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func routeKey(route domain.DeskRoute) string {

@@ -10,6 +10,7 @@ nothing in the table can add the right. A stereo REAPER track needs both.
 - A stereo channel records on two tracks, L and R, and plays back from two.
 - "Record every preamp" puts R on the track after L. When an older setup has no room
   there, it asks once before it moves any track.
+- "Record Main LR" adds the main mix on the last two free tracks, moving nothing.
 - A stereo channel with one side recorded says so. Nothing is repaired on its own.
 - The console export writes the R side of a recorder track to X32 · M32 and LV1.
 - New: Export to REAPER, on the Recorder table's bar and in the phone's menu. A dialog

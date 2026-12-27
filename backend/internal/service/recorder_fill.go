@@ -11,6 +11,50 @@ import (
 // ErrRecorderFull is a fill whose sides do not fit the recorder's free tracks.
 var ErrRecorderFull = errors.New("the recorder's tracks cannot take every patched preamp")
 
+// ErrNoRoomForMain is Record Main LR with no free track where it has to go.
+var ErrNoRoomForMain = errors.New("no free tracks side by side for the main mix")
+
+// PlanRecordMain adds the main mix to a recorder: on the last two free
+// neighbours, which leaves the low tracks to the channels they line up with. A
+// side already recorded gets the other beside it. Nothing else changes.
+func PlanRecordMain(consoleID int64, count int, main domain.DeskMix, routes []domain.DeskRoute) ([]domain.DeskRoute, error) {
+	plan, past := newFillPlan(consoleID, count, routes)
+	stereo := main.Width == "stereo"
+	var at [2]int
+	for number, track := range plan.tracks {
+		if r := track.record; r != nil && r.SrcKind == domain.PortMix && r.SrcID == main.ID && r.SrcPort <= 1 {
+			at[r.SrcPort] = number
+		}
+	}
+	add := map[int]int{} // side → track
+	switch {
+	case at[0] != 0 && (at[1] != 0 || !stereo):
+	case at[0] != 0:
+		add[1] = at[0] + 1
+	case at[1] != 0:
+		add[0] = at[1] - 1
+	default:
+		for number := count; number >= 1 && len(add) == 0; number-- {
+			switch {
+			case !stereo && plan.isFree(number):
+				add[0] = number
+			case stereo && plan.isFree(number) && plan.isFree(number-1):
+				add[0], add[1] = number-1, number
+			}
+		}
+		if len(add) == 0 {
+			return nil, ErrNoRoomForMain
+		}
+	}
+	for side, number := range add {
+		if !plan.isFree(number) {
+			return nil, ErrNoRoomForMain
+		}
+		plan.tracks[number] = fillTrack{record: &domain.DeskRoute{SrcKind: domain.PortMix, SrcID: main.ID, SrcPort: side, DstKind: domain.PortRecorder, DstID: consoleID, DstPort: number}}
+	}
+	return plan.routes(past), nil
+}
+
 // RecorderChannel is one of a desk's channels as Record every preamp sees it.
 type RecorderChannel struct {
 	ID      int64

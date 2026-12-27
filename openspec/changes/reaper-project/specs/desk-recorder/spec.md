@@ -86,6 +86,23 @@ playback. It SHALL be refused, changing nothing, when the sides do not fit the r
 
 ## ADDED Requirements
 
+### Requirement: Record Main LR
+
+While a side of the desk's Main LR has no record track, a planner SHALL be offered "Record Main LR",
+beside "Record every preamp". It SHALL record L and R on the last two free tracks that are side by
+side, playing back into nothing; a side already recorded SHALL get the other beside it. It SHALL never
+move a track, and SHALL be refused, changing nothing, when there is no room.
+
+#### Scenario: An M32 with ten channels recorded
+
+- **WHEN** tracks 1–10 are used and the planner presses Record Main LR
+- **THEN** tracks 31 and 32 record Main LR L and R, and the REAPER project has one stereo track for it
+
+#### Scenario: No room
+
+- **WHEN** no two free tracks are side by side
+- **THEN** nothing changes and the table says why
+
 ### Requirement: A channel recorded on one side says so
 
 A stereo channel with one side recorded SHALL be marked on its row with the side that is missing ("R

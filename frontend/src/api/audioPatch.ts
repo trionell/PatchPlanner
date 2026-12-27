@@ -48,6 +48,8 @@ export const setRecorder = (eventId: number, consoleId: number, data: { recorder
   request<Console>(`/events/${eventId}/consoles/${consoleId}/recorder`, { method: 'PUT', body: JSON.stringify(data) })
 export const setRecorderRoutes = (eventId: number, consoleId: number, routes: Omit<DeskRoute, 'id' | 'console_id'>[]) =>
   request<void>(`/events/${eventId}/consoles/${consoleId}/recorder/routes`, { method: 'PUT', body: JSON.stringify(routes) })
+/** Record Main LR: onto the last free tracks, moving nothing. */
+export const recordMain = (eventId: number, consoleId: number) => request<void>(`/events/${eventId}/consoles/${consoleId}/recorder/main`, { method: 'POST' })
 /** Record every preamp. Answers without writing when tracks have to move, until `agreed` is that answer. */
 export const fillRecorder = (eventId: number, consoleId: number, agreed?: Pick<RecorderFill, 'moved' | 'added'>) =>
   request<RecorderFill>(`/events/${eventId}/consoles/${consoleId}/recorder/fill`, { method: 'POST', body: JSON.stringify({ agreed }) })

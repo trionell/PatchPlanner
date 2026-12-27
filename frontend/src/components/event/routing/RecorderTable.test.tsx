@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import type { DeskModel, InputChannel } from '../../../types'
+import type { DeskMix, DeskModel, InputChannel } from '../../../types'
 import type { TrackDraft } from '../../../lib/recorder'
 import { RecorderFillDialog } from './RecorderFillDialog'
 import { RecorderTable } from './RecorderTable'
@@ -25,6 +25,7 @@ const table = (props: Partial<Parameters<typeof RecorderTable>[0]> = {}) =>
       onEdit={none}
       onSave={none}
       onFill={none}
+      onMain={none}
       onExport={none}
       {...props}
     />,
@@ -41,6 +42,15 @@ describe('RecorderTable', () => {
     expect(table({ editing: half })).not.toContain('Export to REAPER')
     expect(table({ saved: [half[1], half[1]] })).not.toContain('Export to REAPER')
     expect(table({ declared: false })).not.toContain('Export to REAPER')
+  })
+
+  it('offers Main LR until both its sides are recorded', () => {
+    const mixes = [{ id: 4, kind: 'main', slot: 1, width: 'stereo', name: 'LR' } as DeskMix]
+    const lr = (side: number): TrackDraft => ({ record: `mix:4:${side}`, play: '', mode: 'soundcheck' })
+    expect(table({ mixes })).toContain('Record Main LR')
+    expect(table({ mixes, saved: [lr(0), half[1]] })).toContain('Record Main LR')
+    expect(table({ mixes, saved: [lr(0), lr(1)] })).not.toContain('Record Main LR')
+    expect(table({ mixes, readOnly: true })).not.toContain('Record Main LR')
   })
 
   it('gives a viewer the export and nothing else', () => {

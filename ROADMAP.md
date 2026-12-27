@@ -352,6 +352,8 @@ project for multitrack recording, with inputs and virtual-soundcheck outputs alr
   mix. No migration: old rows read as L and are marked "R not recorded" until refilled or edited.
 - Record every preamp puts L and R side by side. When an older setup has no room, it asks before it
   moves any track.
+- Record Main LR puts the main mix on the last two free tracks, so the project has its track. Added
+  after the user's first test in REAPER; mockup waived.
 - Export to REAPER on the Recorder table, for every role, on the phone and on a Generic desk. One
   stereo track per side-by-side pair, armed on the recorder track's input, sent to the same output,
   with its master send off. The master has no output, so a recorded mix cannot play into channels 1 and 2.

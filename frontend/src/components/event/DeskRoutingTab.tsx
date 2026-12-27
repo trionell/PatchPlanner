@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Download, Grid3x3, LayoutGrid, Mic, Pencil, Plus, Search } from 'lucide-react'
-import { createDeskMix, deleteDeskMix, fillRecorder, getAudioPatch, setRecorderRoutes, updateDeskMix } from '../../api/audioPatch'
+import { AudioLines, Check, Download, Grid3x3, LayoutGrid, Mic, Pencil, Plus, Search } from 'lucide-react'
+import { createDeskMix, deleteDeskMix, fillRecorder, getAudioPatch, recordMain, setRecorderRoutes, updateDeskMix } from '../../api/audioPatch'
 import { useDeskModels } from '../../hooks/useDeskModels'
 import { useEventTab } from '../../hooks/useEventTab'
 import { useHandForm } from '../../hooks/useHandForm'
@@ -24,7 +24,7 @@ import {
   type RoutingTable,
 } from '../../lib/deskRouting'
 import { deskLabel, orderChannels, stripLabel } from '../../lib/deskStrips'
-import { draftsFrom, hasRecorderFile, oneSided, routesFrom, type RecorderFill, type TrackDraft } from '../../lib/recorder'
+import { draftsFrom, hasRecorderFile, mainUnrecorded, oneSided, routesFrom, type RecorderFill, type TrackDraft } from '../../lib/recorder'
 import { cn } from '../../lib/utils'
 import type { DeskMix, DeskModel, DeskRoute, MixKind } from '../../types'
 import { MobilePicker } from '../mobile/MobilePicker'
@@ -143,6 +143,15 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
     setTrackEdit(null)
     setFillAsk(null)
   }
+  const recordLR = useMutation({
+    mutationFn: (deskId: number) => recordMain(eventId, deskId),
+    onSuccess: async () => {
+      setError(undefined)
+      await invalidate()
+    },
+    onError,
+  })
+
   const selectTable = (next: RoutingTable) => {
     leaveTable()
     setTable(next)
@@ -197,17 +206,18 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
       editing={editing}
       readOnly={readOnly}
       phone={phone}
-      pending={recorder.isPending || fill.isPending}
+      pending={recorder.isPending || fill.isPending || recordLR.isPending}
       // The phone's panel shows it above every table.
       error={phone ? undefined : error}
       onEdit={editTracks}
       onSave={() => editing && recorder.mutate({ deskId: desk.id, next: routesFrom(desk, editing) })}
       onFill={() => fill.mutate({ deskId: desk.id })}
+      onMain={() => recordLR.mutate(desk.id)}
       onExport={() => setExporting(desk.id)}
     />
   )
   const recorderActions: PanelAction[] =
-    table !== 'recorder' || !desk.recorder || editing || recorder.isPending || fill.isPending
+    table !== 'recorder' || !desk.recorder || editing || recorder.isPending || fill.isPending || recordLR.isPending
       ? []
       : [
           ...(exportable ? [{ label: 'Export to REAPER', icon: <Download className="h-4 w-4" />, onClick: () => setExporting(desk.id) }] : []),
@@ -215,6 +225,7 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
             ? []
             : [
                 { label: 'Record every preamp', icon: <Mic className="h-4 w-4" />, onClick: () => fill.mutate({ deskId: desk.id }) },
+                ...(mainUnrecorded(mixes, savedTracks, tracks) ? [{ label: 'Record Main LR', icon: <AudioLines className="h-4 w-4" />, onClick: () => recordLR.mutate(desk.id) }] : []),
                 { label: 'Edit tracks', icon: <Pencil className="h-4 w-4" />, onClick: () => editTracks(savedTracks) },
               ]),
         ]

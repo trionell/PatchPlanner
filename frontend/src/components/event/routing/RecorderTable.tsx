@@ -1,5 +1,5 @@
 import { Download } from 'lucide-react'
-import { endLabel, endOptions, hasRecorderFile, isUsed, missingNote, oneSided, ownsMode, pickEnd, pickMode, type RecorderDesk, type TrackDraft } from '../../../lib/recorder'
+import { endLabel, endOptions, hasRecorderFile, isUsed, mainUnrecorded, missingNote, oneSided, ownsMode, pickEnd, pickMode, type RecorderDesk, type TrackDraft } from '../../../lib/recorder'
 import { Button } from '../../ui/Button'
 import { MicroLabel } from '../../ui/Label'
 import { Select } from '../../ui/Select'
@@ -19,6 +19,7 @@ interface RecorderTableProps extends RecorderDesk {
   onEdit: (drafts: TrackDraft[] | null) => void
   onSave: () => void
   onFill: () => void
+  onMain: () => void
   onExport: () => void
 }
 
@@ -28,7 +29,7 @@ interface RecorderTableProps extends RecorderDesk {
  * into, as soundcheck or as the channel's source (Slice 67). The card's 32 on X32 · M32, 64
  * on LV1, typed on Generic.
  */
-export function RecorderTable({ declared, saved, editing, readOnly, phone, pending, error, onEdit, onSave, onFill, onExport, ...context }: RecorderTableProps) {
+export function RecorderTable({ declared, saved, editing, readOnly, phone, pending, error, onEdit, onSave, onFill, onMain, onExport, ...context }: RecorderTableProps) {
   const { model, channels, tracks } = context
   if (!declared) {
     return <p className="px-3 py-3 text-xs text-zinc-500">This desk has no recorder. Declare it on the desk's card in Rig.</p>
@@ -159,6 +160,11 @@ export function RecorderTable({ declared, saved, editing, readOnly, phone, pendi
                   <Button size="xs" variant="outline" disabled={pending} onClick={onFill}>
                     Record every preamp
                   </Button>
+                  {mainUnrecorded(context.mixes, saved, tracks) && (
+                    <Button size="xs" variant="outline" disabled={pending} onClick={onMain}>
+                      Record Main LR
+                    </Button>
+                  )}
                   <Button size="xs" variant="outline" disabled={pending} onClick={() => onEdit(saved)}>
                     Edit tracks
                   </Button>

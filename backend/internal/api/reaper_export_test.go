@@ -123,6 +123,14 @@ func TestRecorderSidesAndReaperExport(t *testing.T) {
 		t.Errorf("project:\n%s", project)
 	}
 
+	// Record Main LR takes the last two of eight, and the project gets its track.
+	if status, raw := doJSON(t, http.MethodPost, recorder+"/main", nil); status != http.StatusNoContent {
+		t.Fatalf("record main: %d %s", status, raw)
+	}
+	if status, raw := doJSON(t, http.MethodGet, reaper+query, nil); status != http.StatusOK || !strings.Contains(string(raw), "NAME \"LR\"") || !strings.Contains(string(raw), "REC 1 1030 0 ") {
+		t.Errorf("project with Main LR: %d\n%s", status, raw)
+	}
+
 	// Made mono, the channel leaves no R behind to block the next save.
 	if status, raw := doJSON(t, http.MethodPatch, fmt.Sprintf("%s/%d", f.channels, oh.ID), map[string]any{"channel_number": 1, "channel_name": "OH", "width": "mono", "mixer_behavior": "linked_channels", "console_id": desk.ID, "strip_pool": "channel", "mix_ids": []int64{}}); status != http.StatusOK {
 		t.Fatalf("make mono: %d %s", status, raw)
