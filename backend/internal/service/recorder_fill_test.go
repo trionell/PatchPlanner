@@ -114,6 +114,13 @@ func TestPlanRecorderFill(t *testing.T) {
 		})
 	}
 
+	// Channel order alone would put mono M on 1, X on 4 and 5, and split Y over 2 and 6.
+	crowded := []RecorderChannel{{ID: 1, Label: "M", Patched: true}, {ID: 2, Label: "X", Stereo: true, Patched: true}, {ID: 3, Label: "Y", Stereo: true, Patched: true}}
+	fill, err := PlanRecorderFill(fillDesk, 6, crowded, join(both(1, 2, 0), both(2, 1, 0), one(rec(3, domain.PortMix, 9, 0)), both(4, 3, 0), both(5, 3, 1)))
+	if got := layout(fill.Routes); err != nil || got != "1:c2L>2L 2:c2R>2R 3:m9L 4:c3L>3L 5:c3R>3R 6:c1L>1L" {
+		t.Errorf("a crowded recorder splits a pair: %s %v", got, err)
+	}
+
 	if _, err := PlanRecorderFill(fillDesk, 3, desk, nil); !errors.Is(err, ErrRecorderFull) {
 		t.Errorf("four sides on three tracks: %v", err)
 	}

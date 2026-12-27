@@ -28,9 +28,9 @@
 ## 5. Verification
 
 - [ ] 5.1 A generated project opened in REAPER: inputs, arming, outputs, master, colours
-- [ ] 5.2 Browser walk on a database copy: desk, phone, viewer
-- [ ] 5.3 Gates and golangci-lint
-- [ ] 5.4 Independent review; findings fixed
-- [ ] 5.5 ROADMAP.md
+- [x] 5.2 Browser walk on a database copy: desk, phone, viewer
+- [x] 5.3 Gates and golangci-lint
+- [x] 5.4 Independent review; findings fixed
+- [x] 5.5 ROADMAP.md
 - [ ] 5.6 The user's test on a real card
 - [ ] 5.7 Merge on the user's word; archive

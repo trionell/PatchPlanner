@@ -246,3 +246,23 @@ func TestLV1RecorderSides(t *testing.T) {
 		}
 	}
 }
+
+// Either side may be the one with nothing patched; neither is worth a line.
+func TestLV1UnpatchedSideIsSilent(t *testing.T) {
+	for side := range 2 {
+		show := lv1Fixture()
+		keys := &show.Strips[2]
+		if side == 0 {
+			keys.Input = nil
+		} else {
+			keys.InputR = nil
+		}
+		show.Tracks = []Track{{Number: 6, FromStrip: keys.ID}, {Number: 7, FromStrip: keys.ID, FromSide: 1}}
+		_, notices := openWritten(t, show)
+		for _, n := range notices {
+			if strings.Contains(n.Text, "not on a device") {
+				t.Errorf("side %d unpatched: %+v", side, n)
+			}
+		}
+	}
+}

@@ -64,7 +64,7 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
   const { modelOf } = useDeskModels()
   const isMobile = useIsMobile()
   const { openTab } = useEventTab()
-  const [view, setView, leaveMatrix] = usePatchView(eventId, 'routing')
+  const [view, showView, leaveMatrix] = usePatchView(eventId, 'routing')
   const { hand } = useHandForm()
   const [table, setTable] = useRoutingTable(eventId)
   const [search, setSearch] = useState('')
@@ -113,12 +113,12 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
   })
   const remove = useMutation({ mutationFn: (mix: DeskMix) => deleteDeskMix(eventId, mix.id), onSuccess: invalidate, onError })
   const recorder = useMutation({
-    mutationFn: (next: Parameters<typeof setRecorderRoutes>[2]) => setRecorderRoutes(eventId, desk!.id, next),
+    mutationFn: ({ deskId, next }: { deskId: number; next: Parameters<typeof setRecorderRoutes>[2] }) => setRecorderRoutes(eventId, deskId, next),
     // The edit closes on the saved table, and stays open over a refusal.
-    onSuccess: async () => {
+    onSuccess: async (_, { deskId }) => {
       setError(undefined)
       await invalidate()
-      setTrackEdit(null)
+      setTrackEdit((edit) => (edit?.desk === deskId ? null : edit))
     },
     onError,
   })
@@ -136,10 +136,24 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
     },
   })
 
-  const selectTable = (next: RoutingTable) => {
+  // Leaving the table drops its edit: saving sends the whole table, so one found open
+  // later would write over whatever was saved in between.
+  const leaveTable = () => {
     setError(undefined)
     setTrackEdit(null)
+    setFillAsk(null)
+  }
+  const selectTable = (next: RoutingTable) => {
+    leaveTable()
     setTable(next)
+  }
+  const chooseDesk = (next: number) => {
+    leaveTable()
+    selectDesk(next)
+  }
+  const setView = (next: Parameters<typeof showView>[0]) => {
+    leaveTable()
+    showView(next)
   }
   const deskEntries = consoles.map((candidate) => ({ desk: candidate, label: deskLabel(candidate, modelOf(candidate)) }))
   const nowhere = playsNowhere(mixes, deskRoutes)
@@ -187,13 +201,13 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
       // The phone's panel shows it above every table.
       error={phone ? undefined : error}
       onEdit={editTracks}
-      onSave={() => editing && recorder.mutate(routesFrom(desk, editing))}
+      onSave={() => editing && recorder.mutate({ deskId: desk.id, next: routesFrom(desk, editing) })}
       onFill={() => fill.mutate({ deskId: desk.id })}
       onExport={() => setExporting(desk.id)}
     />
   )
   const recorderActions: PanelAction[] =
-    table !== 'recorder' || !desk.recorder || editing
+    table !== 'recorder' || !desk.recorder || editing || recorder.isPending || fill.isPending
       ? []
       : [
           ...(exportable ? [{ label: 'Export to REAPER', icon: <Download className="h-4 w-4" />, onClick: () => setExporting(desk.id) }] : []),
@@ -291,7 +305,7 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
         <MobilePanel
           title={
             consoles.length > 1 ? (
-              <MobilePicker label="Desk" title="Desk" variant="title" options={deskEntries.map((entry) => ({ id: entry.desk.id, label: entry.label }))} value={desk.id} onChange={(id) => selectDesk(Number(id))} />
+              <MobilePicker label="Desk" title="Desk" variant="title" options={deskEntries.map((entry) => ({ id: entry.desk.id, label: entry.label }))} value={desk.id} onChange={(id) => chooseDesk(Number(id))} />
             ) : (
               'Desk Routing'
             )
@@ -384,7 +398,7 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
               </Button>
             </div>
             {/* C1: Flow here draws one desk's inside, so the selector stays in both views. */}
-            <DeskSelector entries={deskEntries} deskless={0} selection={desk.id} onSelect={(next) => typeof next === 'number' && selectDesk(next)} />
+            <DeskSelector entries={deskEntries} deskless={0} selection={desk.id} onSelect={(next) => typeof next === 'number' && chooseDesk(next)} />
             <div className="relative min-w-[10rem] max-w-xs flex-1">
               <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
               <Input size="sm" className="pl-7" placeholder="Find a channel or mix…" value={search} onChange={(event) => setSearch(event.target.value)} />

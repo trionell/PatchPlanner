@@ -342,6 +342,24 @@ privacy policy URL. **63** is last.
   2026-12-22 and the branches force-pushed. **Every commit hash changed**: a hash
   quoted in this file or in `specs/` from before that date no longer resolves.
 
+## Slice 67 — A REAPER project from the recorder (OpenSpec: `reaper-project`)
+
+**Built 2026-12-27 on `reaper-project`; not merged.** Asked for by the user: download a REAPER
+project for multitrack recording, with inputs and virtual-soundcheck outputs already set.
+
+- **The recorder had one track per channel, so a stereo channel recorded only its left side**, in the
+  plan and in the console file. Recorder routes now name a side on the channel end, as they did on a
+  mix. No migration: old rows read as L and are marked "R not recorded" until refilled or edited.
+- Record every preamp puts L and R side by side. When an older setup has no room, it asks before it
+  moves any track.
+- Export to REAPER on the Recorder table, for every role, on the phone and on a Generic desk. One
+  stereo track per side-by-side pair, armed on the recorder track's input, sent to the same output,
+  with its master send off. The master has no output, so a recorded mix cannot play into channels 1 and 2.
+- A mockup was approved, with two edits to `design/patterns.md` §5.
+
+**Known limit.** The X32 · M32 scene cannot set playback into an aux strip. It was dropped without a
+word before; the export now lists it under Left out.
+
 ## Slice 66 — A signal flow that can be followed (OpenSpec: `flow-sheets`) ✅ merged 2026-12-23
 
 Built and merged 2026-12-23. The user's own export put one event's signal flow

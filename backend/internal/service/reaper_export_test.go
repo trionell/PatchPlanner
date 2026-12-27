@@ -68,6 +68,7 @@ func TestReaperPairs(t *testing.T) {
 		{"apart", append(both(6, 2, 0), both(20, 2, 1)...), "OH L, OH R", "Changed", "OH on 6 and 20"},
 		{"R before L", append(both(6, 2, 1), both(7, 2, 0)...), "OH R, OH L", "Changed", "OH on 7 and 6"},
 		{"only L plays back", append(both(6, 2, 0), rec(7, domain.PortChannel, 2, 1)), "OH L, OH R", "Changed", "OH on 6 and 7"},
+		{"recorded apart, played side by side", []domain.DeskRoute{rec(5, domain.PortChannel, 2, 0), rec(9, domain.PortChannel, 2, 1), play(29, 2, 0, domain.PlaySource), play(30, 2, 1, domain.PlaySource)}, "OH L, OH R, OH", "Changed", "OH on 5 and 9"},
 		{"only L recorded", both(6, 2, 0), "OH L", "One side", "OH L"},
 		{"only R recorded", both(6, 2, 1), "OH R", "One side", "OH R"},
 		{"a mix on one side is the planner's choice", []domain.DeskRoute{rec(6, domain.PortMix, 9, 0)}, "LR L", "", ""},

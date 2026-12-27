@@ -217,7 +217,9 @@ func reaperTracks(used []recorderTrack, sources map[recorderEnd]recorderSource) 
 		return left.source() == right.source() && left.side == 0 && right.side == 1 && sources[left.source()].stereo
 	}
 	var tracks []reaperTrack
-	joined := map[recorderEnd]bool{}
+	// Which pairs became one track, by direction: a channel can be recorded on two
+	// tracks apart and played into from two others side by side.
+	joined := map[recorderEnd]struct{ record, play bool }{}
 	for i := 0; i < len(used); i++ {
 		track := used[i]
 		end := track.named()
@@ -226,7 +228,12 @@ func reaperTracks(used []recorderTrack, sources map[recorderEnd]recorderSource) 
 			pairs(track.record, used[i+1].record) && pairs(track.play, used[i+1].play)
 		name := source.name
 		if stereo {
-			joined[end.source()] = true
+			for _, both := range []recorderEnd{track.record.source(), track.play.source()} {
+				at := joined[both]
+				at.record = at.record || both == track.record.source()
+				at.play = at.play || both == track.play.source()
+				joined[both] = at
+			}
 			i++
 		} else {
 			name += sideSuffix(source.stereo, end.side)
@@ -261,13 +268,13 @@ func reaperTracks(used []recorderTrack, sources map[recorderEnd]recorderSource) 
 		if !source.stereo {
 			continue
 		}
-		both := at.record
+		both, whole := at.record, joined[key].record
 		if both == [2]int{} {
-			both = at.play
+			both, whole = at.play, joined[key].play
 		}
 		switch {
 		case both[0] != 0 && both[1] != 0:
-			if !joined[key] {
+			if !whole {
 				apart = append(apart, fmt.Sprintf("%s on %d and %d", source.name, both[0], both[1]))
 			}
 		case key.kind == domain.PortChannel && at.record != [2]int{}:

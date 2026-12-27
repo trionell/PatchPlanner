@@ -727,8 +727,12 @@ func WriteX32(show Show) ([]byte, []Notice) {
 	}
 	// A side with nothing patched records silence, not whatever the template sends
 	// to that card slot. Last, so it never takes a user-out block from a track that
-	// carries something.
+	// carries something, and never the slot of an output patched to the card.
 	for _, number := range silent {
+		index := number - 1
+		if u, ok := userOutBlocks[fmt.Sprintf("card:%d", index/8)]; ok && userOut[u*8+index%8] != 0 {
+			continue
+		}
 		routeThroughUserOut(sc, &DeskPort{Socket: "card", Index: number - 1}, 0, userOut, userOutBlocks, &nextBlock)
 	}
 	sc.set("/config/userrout/in", intsMap(userIn))

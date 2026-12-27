@@ -73,7 +73,7 @@ export function RecorderTable({ declared, saved, editing, readOnly, phone, pendi
   )
   const note = (draft: TrackDraft) => {
     const text = missingNote(missing, draft)
-    return text && <span className="text-amber-300"> · {text}</span>
+    return text && <span className="flex-none whitespace-pre text-amber-300"> · {text}</span>
   }
   const title = (
     <>
@@ -117,8 +117,9 @@ export function RecorderTable({ declared, saved, editing, readOnly, phone, pendi
             <div key={index} className="flex min-h-[44px] items-center gap-3 border-b border-zinc-800/60 px-3 py-1.5">
               <span className="min-w-6 flex-none font-mono text-xs tabular-nums text-zinc-400">{number(index)}</span>
               <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-medium leading-tight text-zinc-100">
-                  {draft.record ? endLabel(context, 'record', draft.record) : 'Records nothing'}
+                {/* A long name gives way; the side that is missing never does. */}
+                <div className="flex text-sm font-medium leading-tight text-zinc-100">
+                  <span className="truncate">{draft.record ? endLabel(context, 'record', draft.record) : 'Records nothing'}</span>
                   {note(draft)}
                 </div>
                 <div className="truncate text-xs leading-tight text-zinc-400">{draft.play ? `Into ${endLabel(context, 'play', draft.play)} · ${draft.mode}` : 'Plays into nothing'}</div>
@@ -158,7 +159,7 @@ export function RecorderTable({ declared, saved, editing, readOnly, phone, pendi
                   <Button size="xs" variant="outline" disabled={pending} onClick={onFill}>
                     Record every preamp
                   </Button>
-                  <Button size="xs" variant="outline" onClick={() => onEdit(saved)}>
+                  <Button size="xs" variant="outline" disabled={pending} onClick={() => onEdit(saved)}>
                     Edit tracks
                   </Button>
                 </>

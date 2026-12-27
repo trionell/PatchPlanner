@@ -288,3 +288,16 @@ func TestX32RecorderSides(t *testing.T) {
 		t.Errorf("playback into an aux strip is not Left out: %+v", notices)
 	}
 }
+
+// A track that records silence leaves the card slot to an output patched there.
+func TestX32SilentTrackKeepsAnOutput(t *testing.T) {
+	show := Show{Engine: "x32", RecorderTracks: 32,
+		Strips:  []Strip{{ID: 1, Number: 7, Stereo: true, Name: "Keys", Input: &DeskPort{Socket: "local", Index: 6}}},
+		Mixes:   []Mix{{ID: 1, Kind: "main", Slot: 1, Stereo: true, Name: "LR"}},
+		Outputs: []Output{{ID: 1, Name: "Feed", FedByMix: 1, Port: &DeskPort{Socket: "card", Index: 7}}},
+		Tracks:  []Track{{Number: 8, FromStrip: 1, FromSide: 1}}}
+	sc, _ := written(t, show)
+	if got := sc.field("/config/userrout/out", 8); got == "0" || got == "" {
+		t.Errorf("the output on card 8 was silenced: %q", got)
+	}
+}

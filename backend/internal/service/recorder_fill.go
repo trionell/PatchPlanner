@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"slices"
 	"sort"
 
 	"github.com/trionell/patchplanner/internal/domain"
@@ -71,6 +72,16 @@ func PlanRecorderFill(consoleID int64, count int, channels []RecorderChannel, ro
 	}
 	plan, _ = newFillPlan(consoleID, count, routes)
 	moved := plan.layOutAgain(channels)
+	// In a nearly full recorder the mono channels can use up the last neighbours.
+	// Then the pairs go first, if that keeps more of them together.
+	if split := plan.split(channels); split > 0 {
+		pairsFirst := slices.Clone(channels)
+		slices.SortStableFunc(pairsFirst, func(a, b RecorderChannel) int { return widthOf(b) - widthOf(a) })
+		other, _ := newFillPlan(consoleID, count, routes)
+		if otherMoved := other.layOutAgain(pairsFirst); other.split(channels) < split {
+			plan, moved = other, otherMoved
+		}
+	}
 	return RecorderFill{Added: plan.added, Routes: plan.routes(past), Moved: moved}, nil
 }
 
@@ -273,6 +284,25 @@ func (p *fillPlan) layOutAgain(channels []RecorderChannel) []RecorderMove {
 		}
 	}
 	return moved
+}
+
+// split counts the stereo channels whose two sides are recorded apart.
+func (p *fillPlan) split(channels []RecorderChannel) int {
+	at := map[int64][2]int{}
+	for number := p.count; number >= 1; number-- {
+		if record := p.tracks[number].record; record != nil && record.SrcKind == domain.PortChannel && record.SrcPort <= 1 {
+			sides := at[record.SrcID]
+			sides[record.SrcPort] = number
+			at[record.SrcID] = sides
+		}
+	}
+	split := 0
+	for _, channel := range channels {
+		if sides := at[channel.ID]; channel.Stereo && sides[0] != 0 && sides[1] != 0 && sides[1] != sides[0]+1 {
+			split++
+		}
+	}
+	return split
 }
 
 // sideSuffix is " L" or " R" on something stereo, and nothing on something mono.

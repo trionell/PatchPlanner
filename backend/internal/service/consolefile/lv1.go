@@ -630,8 +630,9 @@ func (w *lv1Writer) writeRecorder(show Show, strips map[int64]Strip, mixes map[i
 			if err := w.route(lv1Inputs, lv1Slot{input.Bank, input.Slot}.index(), input.Index, lv1Outputs, at.index(), 0, -1, port, 0); err != nil {
 				return err
 			}
-		} else if ok && track.FromStrip != 0 && track.FromSide == 1 && input == nil {
-			// R with nothing patched records silence; its channel is planned that way.
+		} else if ok && track.FromStrip != 0 && strip.Stereo && input == nil {
+			// One side of a stereo channel with nothing patched records silence: the fill
+			// takes both tracks either way.
 		} else if ok && track.FromStrip != 0 {
 			w.n.add(LeftOut, "%d recorder tracks record a preamp that is not on a device.", fmt.Sprintf("track %d", track.Number))
 		} else if mix, ok := mixes[track.FromMix]; ok && track.FromMix != 0 {
