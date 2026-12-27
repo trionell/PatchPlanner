@@ -40,3 +40,15 @@ export const consoleExportUrl = (eventId: number, consoleId: number, ports: Expo
 /** What the file will hold and cannot hold — computed by the code that writes it. */
 export const getConsoleExportPreview = (eventId: number, consoleId: number, ports: ExportPorts, signal?: AbortSignal) =>
   get<ConsoleExportPreview>(`/events/${eventId}/console-export/preview?${exportQuery(consoleId, ports)}`, signal)
+
+export interface ReaperExportPreview {
+  filename: string
+  figures: { label: string; value: string }[]
+  lines: { word: 'Left out' | 'Changed' | 'One side'; text: string; items?: string[] }[]
+}
+
+/** A desk's recorder as a REAPER project (Slice 67), downloaded by navigation like every export. */
+export const reaperExportUrl = (eventId: number, consoleId: number) => `${API_BASE}/events/${eventId}/reaper-export?console=${consoleId}`
+
+export const getReaperExportPreview = (eventId: number, consoleId: number, signal?: AbortSignal) =>
+  get<ReaperExportPreview>(`/events/${eventId}/reaper-export/preview?console=${consoleId}`, signal)

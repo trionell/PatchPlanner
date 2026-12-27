@@ -2,11 +2,11 @@
 
 ## What remains
 
-**Slices 0–43 and 46–66 are delivered.** This file is a per-slice record written
+**Slices 0–43 and 46–67 are delivered.** This file is a per-slice record written
 after delivery; everything below this section is history. No defect is open.
 Slice 46 — the stage plot icon set redrawn by hand — is merged. Slice 53 —
 device jacks — merged 2026-12-16, and Slice 54 — duplicate in the Rig drawer —
-merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21. Slice 60 — the admin console — merged 2026-12-21. Slice 61 — terms, privacy, export and self-delete — merged 2026-12-21. Slice 62 — invites by link — merged 2026-12-22. Slice 63 — operations — merged 2026-12-22, and sign-up is open. Slice 64 — dependency major versions — merged 2026-12-23. Slice 65 — the start page — merged 2026-12-23. Slice 66 — the signal flow on one page — merged 2026-12-23.
+merged 2026-12-17. Slice 55 — the audio Matrix — merged 2026-12-20. Slice 56 — Desk Routing's Matrix — merged 2026-12-20. Slice 57 — stage multi returns — merged 2026-12-20. Slice 58 — stereo on a stage multi line — merged 2026-12-21. Slice 59 — security hardening — merged 2026-12-21. Slice 60 — the admin console — merged 2026-12-21. Slice 61 — terms, privacy, export and self-delete — merged 2026-12-21. Slice 62 — invites by link — merged 2026-12-22. Slice 63 — operations — merged 2026-12-22, and sign-up is open. Slice 64 — dependency major versions — merged 2026-12-23. Slice 65 — the start page — merged 2026-12-23. Slice 66 — the signal flow on one page — merged 2026-12-23. Slice 67 — a REAPER project from the recorder — merged 2026-12-27.
 
 | | |
 |---|---|
@@ -341,6 +341,26 @@ privacy policy URL. **63** is last.
   since 2026-08-09. It and an older database were purged from the whole history
   2026-12-22 and the branches force-pushed. **Every commit hash changed**: a hash
   quoted in this file or in `specs/` from before that date no longer resolves.
+
+## Slice 67 — A REAPER project from the recorder (OpenSpec: `reaper-project`) ✅ merged 2026-12-27
+
+**Merged to main 2026-12-27 after the user's test in REAPER.** Asked for by the user: download a REAPER
+project for multitrack recording, with inputs and virtual-soundcheck outputs already set.
+
+- **The recorder had one track per channel, so a stereo channel recorded only its left side**, in the
+  plan and in the console file. Recorder routes now name a side on the channel end, as they did on a
+  mix. No migration: old rows read as L and are marked "R not recorded" until refilled or edited.
+- Record every preamp puts L and R side by side. When an older setup has no room, it asks before it
+  moves any track.
+- Record Main LR puts the main mix on the last two free tracks, so the project has its track. Added
+  after the user's first test in REAPER; mockup waived.
+- Export to REAPER on the Recorder table, for every role, on the phone and on a Generic desk. One
+  stereo track per side-by-side pair, armed on the recorder track's input, sent to the same output,
+  with its master send off. The master has no output, so a recorded mix cannot play into channels 1 and 2.
+- A mockup was approved, with two edits to `design/patterns.md` §5.
+
+**Known limit.** The X32 · M32 scene cannot set playback into an aux strip. It was dropped without a
+word before; the export now lists it under Left out.
 
 ## Slice 66 — A signal flow that can be followed (OpenSpec: `flow-sheets`) ✅ merged 2026-12-23
 

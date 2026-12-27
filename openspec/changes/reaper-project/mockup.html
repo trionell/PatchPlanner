@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<!-- PatchPlanner: mockup for the OpenSpec change reaper-project. Revision 1, for approval before the
+     proposal and the specs are written.
+
+     What prompted it: the user wants to generate and download a REAPER project for multitrack
+     recording, with the inputs already chosen, and the outputs too for virtual soundcheck. Reading
+     the code for it found a gap: a stereo channel takes one recorder track, so only its left input
+     is recorded.
+
+     Already decided by the user (do not reopen): the change runs in OpenSpec. A stereo channel is one
+     stereo REAPER track, with a stereo input and a stereo output pair. It falls back to two mono
+     tracks when its two recorder tracks are not next to each other. The stereo recorder fix is part
+     of this change. Everything else here is a proposal.
+
+     Checked in the code, not assumed: RecorderTable.tsx (columns, buttons, labels),
+     DeskRoutingTab.tsx (the bar, the index row, the strip, the phone panel), ConsoleExportDialog.tsx
+     (the dialog this follows), AudioPatchShell.tsx (every role may export), MobilePanel.tsx (the
+     overflow), and desk_mixes.go (Record every preamp gives a channel one track, and a channel plays
+     back from one track at most). The database was not opened.
+
+     Not checked: anything in REAPER. No project file exists yet. What the file does in §05 is a plan.
+
+     Live: the panel in §01. You can switch desk and role, choose what FOH starts from, record every
+     preamp, edit tracks and open the export. Every other specimen is drawn by the same code from a
+     fixed sample and held still. The figures, the notices and the table of REAPER tracks are computed
+     from the sample, not typed.
+
+     The sample event, its desks and its channels are invented.
+
+     Revisions: each revision has its own text colour, shown in the legend under the title. Every
+     specimen carries a tag with the revision that last changed it. Revision 1 is the baseline, so its
+     text is in normal ink and only its tags carry its colour.
+
+     CSS: everything above "ADDITIONS FOR CHANGE reaper-project" is carried verbatim from
+     event-invites' mockup, which carried its predecessors', back to design/design-language.html.
+
+     Form: a full document, as the previous mockups were, because the publisher refuses content that
+     does not begin with a doctype. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>REAPER project mockup</title>
+<meta name="claude:search" content="Interactive design mockup for PatchPlanner's Recorder table and its REAPER export: stereo channels as L and R tracks, a button that opens a dialog with figures and notices, and the resulting REAPER tracks. Drawn for desktop and for a 375 px phone.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f5,#0c0c0e);--ink:light-dark(#18181b,#f4f4f5);--soft:light-dark(#52525b,#a1a1aa);--rule:light-dark(#d4d4d8,#27272a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1080px;margin:auto;padding:36px 20px 80px}
+h1{font-size:34px;line-height:1.1;margin:0 0 10px}h2{font-size:21px;margin:44px 0 6px}p{max-width:68ch;margin:0 0 14px;color:var(--soft)}
+li{max-width:68ch;margin-bottom:8px;color:var(--soft)}li b,p b{color:var(--ink)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px}
+/* app */
+.app{color-scheme:dark;background:#18181b;border:1px solid #27272a;border-radius:8px;color:#e4e4e7;font-size:14px;display:flex;overflow:hidden}
+.scroll{flex:1;overflow:auto}.plane{position:relative;width:620px;height:380px}
+.mono,.lab{font-family:ui-monospace,Menlo,Consolas,monospace}
+.lab{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#a1a1aa;font-weight:500}
+.node{position:absolute;width:200px;background:#1f2028;border:1px solid #3f3f46;border-radius:7px;box-shadow:0 2px 8px #0006}
+.node.desk{border-color:#f59e0b8c}
+.nh{height:20px;display:flex;align-items:center;justify-content:space-between;padding:0 6px;border-bottom:1px solid #27272a;background:#09090b99;border-radius:6px 6px 0 0}
+.nf{height:24px;display:flex;align-items:center;padding:0 6px;border-top:1px solid #27272a;font-size:10px;color:#a1a1aa}
+.row{position:relative;display:flex;align-items:center;gap:5px;padding-right:6px;font-size:11px;border-bottom:1px solid #27272a99}
+.row:last-child{border:0}.row.on,.row.held{background:#f59e0b1a}
+.tape{width:3px;align-self:stretch}
+.grip{width:14px;align-self:stretch;display:grid;place-items:center;color:#52525b;cursor:grab;touch-action:none;margin-left:-1px}
+.row:hover .grip{color:#d4d4d8}.held .grip{color:#fcd34d!important;cursor:grabbing}
+.nm{flex:1;display:flex;gap:6px;align-items:center;background:none;border:0;color:#d4d4d8;font:inherit;padding:0;text-align:left;height:100%;cursor:pointer}
+.nm span:first-child{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.on .nm span:first-child{font-weight:600;color:#fafafa}
+.md{font-size:10px;color:#71717a;white-space:nowrap}
+.pv{width:8px;height:3px;border-radius:2px;background:#3f3f46}.pv.v{background:#ef4444;box-shadow:0 0 5px #ef4444a6}
+.ports span{display:flex;height:20px;align-items:center;justify-content:flex-end;gap:4px;font:9px ui-monospace,monospace;color:#52525b}
+.dot{width:8px;height:8px;border-radius:9px;border:1px solid #71717a;display:block}
+.line{position:absolute;left:0;right:0;height:2px;margin-top:-1px;background:#f59e0b;z-index:3;pointer-events:none}
+svg.c{position:absolute;inset:0;width:620px;height:380px;pointer-events:none}
+.insp{width:240px;flex:none;border-left:1px solid #27272a;padding:10px;display:flex;flex-direction:column;gap:10px}
+.fld{display:grid;grid-template-columns:44px 1fr;gap:8px;align-items:center}
+.box{height:28px;border:1px solid #3f3f46;border-radius:6px;background:#09090b;color:#f4f4f5;font-size:12px;padding:0 8px;display:flex;align-items:center;width:100%;font-family:inherit}
+.ord{display:flex;align-items:center;gap:8px;font-size:11px;color:#71717a}.ord input{width:56px;flex:none;font-family:ui-monospace,monospace}
+input:focus-visible,button:focus-visible{outline:2px solid #f59e0b;outline-offset:1px}
+.phone{flex-direction:column;max-width:340px;background:#1f2028;border-radius:16px 16px 0 0;padding:14px;gap:12px}
+.phone .box{height:40px;font-size:16px}.phone .fld{grid-template-columns:52px 1fr}.phone .ord{font-size:13px}.phone .ord input{width:76px}
+.still{padding:24px}.still .node{position:relative;box-shadow:none}
+@media(max-width:700px){.app.live{flex-direction:column}.insp{width:auto;border-left:0;border-top:1px solid #27272a}}
+/* ADDITIONS FOR SLICE 52 */
+h2 i{font:500 13px ui-monospace,Menlo,Consolas,monospace;color:var(--soft);margin-right:10px}
+.tbl{overflow-x:auto;margin:0 0 14px}table{border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:7px 18px 7px 0;border-bottom:1px solid var(--rule);white-space:nowrap}
+th{font-weight:500;color:var(--soft)}td:nth-child(n+3),th:nth-child(n+3){text-align:right;font-variant-numeric:tabular-nums}
+blockquote{margin:0 0 14px;padding:12px 16px;border:1px solid var(--rule);border-radius:5px;max-width:74ch}blockquote p{color:var(--ink);margin:0}blockquote p+p{margin-top:10px}
+.out{font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--soft);margin:10px 0 0;max-width:none}
+.pg{font:inherit;font-size:14px;padding:6px 12px;border:1px solid var(--soft);border-radius:6px;background:none;color:var(--ink);cursor:pointer;margin:12px 0 0}
+/* the panel at the app's own metrics: graph/tokens.ts */
+.bx{position:absolute;width:200px;background:#1f2028;border:1px solid #3f3f46;border-radius:7px;box-shadow:0 2px 8px #0006;line-height:1.5}
+.bx.desk{border-color:#f59e0b8c}.bx.sel{border-color:#f59e0b;box-shadow:0 0 0 2px #f59e0b4d}
+.bh{display:flex;align-items:center;gap:6px;width:100%;border:0;border-bottom:1px solid #27272a;background:none;padding:4px 6px;font-family:inherit;font-size:11px;font-weight:600;line-height:1.5;color:#f4f4f5;text-align:left}
+button.bh,button.bf{cursor:pointer}.bh b{margin-left:auto;border-radius:3px;background:#27272a;padding:0 4px;font:400 10px/1.5 ui-monospace,Menlo,monospace;color:#a1a1aa}
+.bb{padding:4px 0}.bb.dv{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}.dv>div{display:flex;flex-direction:column;gap:4px}
+.bf{display:block;width:100%;border:0;border-top:1px solid #27272a;background:none;padding:2px 6px 4px;font:10px/1.5 ui-monospace,Menlo,monospace;color:#71717a;text-align:left}button.bf:hover{color:#d4d4d8}
+.bare .bf{border-top:0}
+.pr{position:relative;display:flex;height:18px;align-items:center;gap:6px;padding:0 6px;font-size:11px;color:#d4d4d8}
+.pr.sp{justify-content:space-between}.pr.sp>span{display:flex;align-items:center;gap:6px}.pr.rt{flex-direction:row-reverse}
+.pd{flex:none;width:7px;height:7px;border-radius:9px;border:1px solid #71717a;background:#27272a;display:block}
+/* numbers are missing here: a line between two rows, adding no height */
+.cut::before{content:"";position:absolute;left:20px;right:20px;top:-.5px;height:1px;background:#71717a}.dv .cut::before{top:-2.5px;left:6px;right:6px}
+.pl{position:relative}.pl svg{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.rail{width:240px;flex:none;border-left:1px solid #27272a;padding:10px;display:flex;flex-direction:column;gap:10px;line-height:1.5}
+.rh{display:flex;align-items:center}.rh button{margin-left:auto;border:0;background:none;color:#71717a;padding:0;font-size:14px;line-height:1;cursor:pointer}
+.ti{font-size:14px;font-weight:600;color:#f4f4f5}.lab2{font:500 10px/1.5 ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:#71717a}
+.gh{display:flex;justify-content:space-between;align-items:baseline}.gh .md{font-size:10px}
+.sec{display:flex;flex-direction:column;gap:6px}.act{display:flex;gap:6px}
+.btn{height:28px;padding:0 10px;border:1px solid #3f3f46;border-radius:6px;background:#18181b;color:#f4f4f5;font:500 12px Inter,system-ui,sans-serif;cursor:pointer}.btn:hover{background:#27272a}.btn:disabled{opacity:.5;pointer-events:none}
+.gr{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;touch-action:manipulation;user-select:none}
+.cl{height:24px;padding:0;display:flex;align-items:center;justify-content:center;gap:2px;border-radius:6px;font:10px ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;cursor:pointer}
+.cl.s{border:1px solid #52525b;background:#18181b;color:#f4f4f5}.cl.h{border:1px dashed #52525b;background:none;color:#a1a1aa;text-decoration:line-through}
+.cl.p{border:1px solid transparent;background:#27272a;color:#d4d4d8;cursor:default}.cl .pd{width:5px;height:5px;border:0}
+.cl:hover:not(.p){border-color:#a1a1aa}
+.key{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:10px;color:#a1a1aa}.key span{display:flex;align-items:center;gap:4px}.key .cl{width:20px;height:16px;border-radius:4px;cursor:default;font-size:9px}
+.nt{display:flex;flex-direction:column;gap:4px;border:1px solid #27272a;border-radius:5px;background:#09090b99;padding:6px;font-size:11px;line-height:1.375;color:#a1a1aa}
+.leg{display:flex;align-items:center;gap:8px;font-size:10px}.leg svg{position:static}
+.sheet{width:375px;max-width:100%;background:#18181b;border:1px solid #3f3f46;border-radius:12px 12px 0 0;color:#e4e4e7;color-scheme:dark}
+.sheet .hd{display:flex;align-items:center;border-bottom:1px solid #27272a;padding:8px 16px}.sheet .hd button{margin-left:auto;width:44px;height:44px;border:0;background:none;color:#a1a1aa;font-size:18px}
+.sheet .bd{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.sheet .gr{grid-template-columns:repeat(6,1fr);gap:6px}.sheet .cl{height:44px;font-size:13px;gap:4px}.sheet .cl .pd{width:7px;height:7px}.sheet .btn{height:44px;flex:1;font-size:14px}.sheet .key{font-size:12px}.sheet .key .cl{width:26px;height:20px;font-size:10px}.sheet .gh .md{font-size:12px}
+.fig{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start;padding:24px}.fig .bx{position:relative;box-shadow:none}.fig figure{margin:0;width:200px}.fig figcaption{font-size:12px;line-height:1.45;color:#a1a1aa;margin-bottom:10px}
+@media(max-width:700px){.rail{width:100%;border-left:0;border-top:1px solid #27272a}.gr{max-width:340px}}
+/* ADDITIONS FOR CHANGE device-jacks */
+/* tokens: Tailwind's zinc and amber as the app uses them (design/tokens.md §1, §2, §5) */
+:root{--z950:#09090b;--z900:#18181b;--z850:#1f2028;--z800:#27272a;--z700:#3f3f46;--z600:#52525b;--z500:#71717a;--z400:#a1a1aa;--z300:#d4d4d8;--z200:#e4e4e7;--z100:#f4f4f5;--a500:#f59e0b;--a400:#fbbf24;--a300:#fcd34d;--r400:#f87171;--e400:#34d399;--row:#27272a99;--inset:#09090b99;--edit:#f59e0b0d;--stripe:#ffffff05;--ring:#f59e0b66;--scrim:#09090bcc;--paper:#ffffff;
+ --cR:#ef4444;--cO:#f97316;--cG:#22c55e;--cV:#a78bfa;--cB:#38bdf8;--cK:#f472b6}
+.mono{font-variant-numeric:tabular-nums}
+.app .pl{flex:none}
+/* a stereo jack: one connector, one dot, a second ring. Box-shadow, so the dot stays 7 px in the layout and on the cable's end */
+.hit{display:grid;place-items:center;width:15px;height:15px;margin:-4px;padding:0;border:0;background:none;cursor:pointer;flex:none}
+.hit:hover .pd{border-color:var(--z300)}
+.pd.ring{margin:0 2px;box-shadow:0 0 0 2px var(--z850),0 0 0 3px var(--c,var(--z500))}
+.pd.pn{background:var(--a500)!important;border-color:var(--a500)!important}
+.pd.ring.pn{box-shadow:0 0 0 2px var(--z850),0 0 0 3px var(--a500),0 0 0 5px var(--ring)}
+.lr{display:flex;flex-direction:column;justify-content:space-between;height:28px;font:10px/10px ui-monospace,Menlo,monospace;color:var(--z500);flex:none}
+.jn{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pr.rt .jn{text-align:right}
+.tg{flex:none;font:10px/1 ui-monospace,Menlo,monospace;color:var(--z400)}
+.pr.sp>span{display:flex;align-items:center;gap:6px}
+.pl svg path.in-rt{stroke:var(--z500);stroke-width:1;stroke-dasharray:3 3;opacity:.75}
+.pl svg.ov{z-index:2}.ytag text{font:10px ui-monospace,Menlo,monospace;fill:var(--z300)}
+.col{display:flex;flex-direction:column;gap:4px}
+.runh{display:flex;align-items:center;height:18px;border-top:1px solid var(--z800);padding:0 6px;justify-content:flex-end}
+.bb.rl{padding:0}
+.mo{position:relative;display:flex;align-items:center;gap:6px;padding:0 6px 0 0;border-bottom:1px solid var(--row);font-size:11px;color:var(--z300)}.mo:last-child{border-bottom:0}
+.mo .tape{width:3px;align-self:stretch;flex:none}.mo .nm2{flex:1;padding-left:3px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pair{display:flex;flex-direction:column;gap:13px;padding:0;border:0;background:none;cursor:pointer}
+.pair2{display:flex;flex-direction:column;gap:13px}
+.pl svg path{fill:none;stroke-width:2}
+.status{display:flex;flex-wrap:wrap;gap:4px 14px;border-top:1px solid var(--z800);background:var(--inset);padding:8px 12px;font-size:11px;color:var(--z400)}
+.status b{font-weight:500;color:var(--e400)}
+.app.col1{flex-direction:column}
+.out b{color:var(--ink);font-weight:500}
+kbd{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--rule);border-radius:4px;padding:0 4px}
+/* the catalog sheet and its row editor (components.md §2, patterns.md §2) */
+.st{width:100%;font-size:12px;color:var(--z200)}
+.st th{background:var(--inset);font:500 10px ui-monospace,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--z500);padding:6px 8px;border-bottom:1px solid var(--z800);text-align:left}
+.st td{padding:4px 8px;border-bottom:1px solid var(--row);color:var(--z200);text-align:left;white-space:nowrap}
+.st .sr{cursor:pointer}.st .sr:hover td{background:var(--z800)}.st .zb td{background:var(--stripe)}
+.st .open td{background:var(--edit);border-bottom-color:transparent}.st .edr>td{padding:0 8px 8px;background:var(--edit);white-space:normal}
+.st .num{text-align:right;font-family:ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;color:var(--z400)}.st .mu{color:var(--z500)}.st .wr{white-space:normal}
+.re{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;border-left:2px solid var(--a500);border-radius:0 6px 6px 0;background:var(--edit);padding:10px 12px}
+.fs{display:flex;flex-direction:column;gap:4px}
+.in{height:32px;border:1px solid var(--z700);border-radius:6px;background:var(--z900);color:var(--z100);font:12px Inter,system-ui,sans-serif;padding:0 8px}
+.in.n{width:56px;font-family:ui-monospace,Menlo,monospace}.in.p{width:68px}.in.w{width:220px}.in.w2{width:160px}
+.acts{display:flex;gap:8px;margin-left:auto}
+.btn.pri{height:32px;background:var(--a500);border-color:var(--a500);color:var(--z950)}.btn.pri:hover{background:var(--a400)}
+.btn.gh{height:32px;border-color:transparent;background:none;color:var(--z300)}.btn.red{color:var(--r400)}
+.w100{width:100%}
+.sg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--z700);border-radius:6px;background:var(--z900)}
+.sg button{height:26px;padding:0 8px;border:0;border-radius:4px;background:none;color:var(--z400);font:12px Inter,system-ui,sans-serif;cursor:pointer}
+.sg button[aria-pressed=true]{background:var(--z700);color:var(--z100)}
+/* the connector profile */
+.pf{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--z800);padding-top:10px}
+.pfh{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.pfh .md{margin-left:auto}
+.pfb{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:12px 24px;align-items:start}
+.side{display:flex;flex-direction:column;gap:6px}.side+.side{border-top:1px solid var(--z800);padding-top:8px}
+.run{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:var(--z500)}
+.run .md{margin-left:auto;font-family:ui-monospace,Menlo,monospace}
+.x{width:28px;height:28px;border:0;border-radius:6px;background:none;color:var(--z500);cursor:pointer;font-size:12px}.x:hover{background:var(--z800);color:var(--r400)}
+.add{align-self:flex-start}
+.route{display:flex;flex-direction:column;gap:8px;min-width:0}
+.say{font-size:11px;line-height:1.45;color:var(--z400);max-width:60ch}.say b{color:var(--z200);font-weight:500}
+.mx{border-collapse:collapse;font:10px/1 ui-monospace,Menlo,monospace;color:var(--z500)}
+.mx th,.mx td{padding:0;border-bottom:0;background:none;text-transform:none;letter-spacing:0;text-align:center;white-space:nowrap;font-weight:400}
+.mx thead th{height:16px;padding:0 1px}
+.mx tbody th{text-align:left;padding-right:8px;font:11px Inter,system-ui,sans-serif;color:var(--z300)}
+.mx td{width:24px;height:24px;border-left:1px solid var(--row)}.mx .lk1{border-left:1px solid var(--z700)}
+.mx tbody tr:nth-child(even) td{background:var(--stripe)}
+.mx button{width:24px;height:24px;display:grid;place-items:center;padding:0;border:0;background:none;cursor:pointer}
+.mx button i{display:block;width:10px;height:10px;border:1px solid var(--z600)}
+.mx button:hover i{border-color:var(--z300)}.mx button.on i{background:var(--a400);border-color:var(--a400)}
+.mxk{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:10px;color:var(--z400)}.mxk span{display:flex;align-items:center;gap:5px}.mxk i{display:block;width:10px;height:10px;border:1px solid var(--z600)}.mxk i.on{background:var(--a400);border-color:var(--a400)}
+/* the Rig drawer and a GearCard (patterns.md §3) */
+.drw{position:relative;width:100%;max-width:760px;background:var(--z950);border:1px solid var(--z700);border-radius:8px;color:var(--z200)}
+.drw .dh{padding:16px 20px;border-bottom:1px solid var(--z800)}.drw .dh b{display:block;font-size:18px;font-weight:600;color:var(--z100)}.drw .dh span{font-size:12px;color:var(--z400)}
+.drw .db{padding:14px 20px;display:flex;flex-direction:column;gap:8px}.drw .df{padding:10px 20px;border-top:1px solid var(--z800);font-size:12px;color:var(--z500)}
+.dsh{display:flex;align-items:center;gap:8px}.dsh .md{color:var(--z600)}
+.gc{display:flex;flex-direction:column;gap:6px;border:1px solid var(--z800);background:var(--z900);border-radius:6px;padding:8px 10px}
+.gt{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.gt b{font-size:14px;font-weight:500;color:var(--z100)}.gt>span{font-size:12px;color:var(--z400)}.gt .sp{flex:1}
+.gsp{display:flex;flex-wrap:wrap;gap:2px 12px;font:10px ui-monospace,Menlo,monospace;color:var(--z500)}.gsp b{font-weight:400;color:var(--z300)}
+.chip{display:inline-flex;align-items:center;border-radius:999px;padding:1px 6px;font-size:10px;font-weight:500;background:var(--z800);color:var(--z300)}
+.gf{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;border-left:2px solid var(--a500);border-radius:0 6px 6px 0;background:var(--edit);padding:8px 10px}
+.cp{width:100%;display:flex;flex-direction:column;gap:4px;border:1px solid var(--z800);border-radius:5px;background:var(--inset);padding:6px 8px;font-size:11px;line-height:1.45;color:var(--z400)}
+.cp ul{margin:0;padding-left:16px}.cp li{margin:0;color:var(--z300);font-size:11px;max-width:none}.cp .act{margin-top:2px}
+.dlg{position:absolute;inset:0;display:grid;place-items:center;background:var(--scrim);border-radius:8px;padding:16px}
+.dlg>div{width:100%;max-width:380px;display:flex;flex-direction:column;gap:12px;background:var(--z900);border:1px solid var(--z700);border-radius:8px;padding:16px;font-size:14px;color:var(--z300)}
+.dlg b{color:var(--z100);font-size:16px;font-weight:600}.dlg .acts{justify-content:flex-end}
+/* chains (components.md, event/ChainCell) */
+.chn{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;font:11px/1.6 ui-monospace,Menlo,monospace;color:var(--z300)}
+.chn i{font-style:normal;color:var(--z600)}.chn u{text-decoration:none;border-bottom:1px dotted var(--z600)}.chn .bad{color:var(--r400)}.chn .t{color:var(--z500)}
+.chn em{font-style:normal;color:var(--z100)}
+.paper{background:var(--paper);border-radius:4px;padding:10px;display:inline-block}
+/* the phone (tokens.md §7, components.md §5) */
+.sheet .in{height:40px;font-size:14px;padding:0 12px}.sheet .in.n{width:76px}.sheet .in.p{width:96px}
+.sheet .sg{padding:0;gap:0;width:100%}.sheet .sg button{flex:1;height:42px;border-radius:5px;font-size:14px}
+.sheet .x{width:44px;height:44px;font-size:14px}
+.sheet .pf{border-top:0;padding-top:0;gap:14px}.sheet .side{gap:8px}
+.prun{display:flex;flex-direction:column;gap:8px;border:1px solid var(--z800);background:var(--z900);border-radius:6px;padding:10px 12px}
+.prun .ln{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--z500)}.prun .ln .in:not(.n):not(.p){flex:1}
+.prun .md{font-size:12px}
+.rrow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;border-bottom:1px solid var(--row);font-size:14px;color:var(--z200)}
+.rrow select{width:140px}
+.sheet .btn{height:40px;font-size:14px;flex:none}.sheet .add{width:100%}
+.sheet .bd.sc{max-height:640px;overflow-y:auto}
+.phc{width:375px;max-width:100%;border:1px solid var(--z700);border-radius:18px;overflow:hidden;background:var(--z950);color:var(--z200)}
+.phc .bar{display:flex;align-items:center;gap:8px;height:56px;padding:0 12px;border-bottom:1px solid var(--z800);font-size:14px;font-weight:600;color:var(--z100)}
+.phc .win{height:300px;overflow:auto;background:var(--z900)}
+.phc .sheet{width:100%;border-width:1px 0 0;border-radius:12px 12px 0 0}
+.nt2{display:flex;flex-direction:column;gap:4px;border:1px solid var(--z800);border-radius:5px;background:var(--inset);padding:8px;font-size:12px;line-height:1.45;color:var(--z400)}
+.nt2 .r{display:flex;justify-content:space-between;gap:10px}.nt2 .r span:last-child{color:var(--z200);text-align:right}
+.info{display:flex;gap:8px;font-size:12px;line-height:1.45;color:var(--z400)}.info i{flex:none;width:18px;height:18px;border:1px solid var(--z600);border-radius:9px;display:grid;place-items:center;font:600 11px Inter,system-ui,sans-serif;font-style:normal;color:var(--z400)}
+@media(max-width:700px){.drw .db,.drw .dh{padding-inline:12px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* revision 3: a device that follows instead of racking, the gap foot, the leg buttons */
+.bb.dv2{position:relative;padding:0}.dv2 .c{position:absolute;top:4px;bottom:4px;width:calc(50% - 4px)}.dv2 .l{left:0}.dv2 .r{right:0}
+.dv2 .pr,.dv2 .runh{position:absolute;left:0;right:0}
+.tg{margin:0 0 0 4px}.pr.rt .tg{margin:0 4px 0 0}
+.jn>span{display:inline}
+.bf.gap{color:var(--a300)}
+.status.warn{border-top-color:var(--a500)}.status b.w{color:var(--a300)}
+.pg.sm{margin:4px 6px 0 0;padding:3px 10px;font-size:13px}
+/* ADDITIONS FOR CHANGE matrix-view */
+:root{--a100:#fef3c7;--grid:#27272a99;--boxr:#3f3f46;--sel:#f59e0b26;--aim:#ffffff0d;--ask:#f59e0b0f;--askr:#f59e0b66;--hatch:#71717a38;--cT:#2dd4bf;--errb:#991b1b;--err:#450a0a80;--errt:#fca5a5;--c:20px}
+main{max-width:1176px}
+h1{max-width:none}
+.try{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.try .pg{margin:0}
+/* the panel (patterns.md §1) */
+.mp{display:flex;flex-direction:column;overflow:hidden;color-scheme:dark;background:var(--z950);border:1px solid var(--z700);border-radius:12px;color:var(--z200);font:12px/1.5 Inter,system-ui,sans-serif;margin:0 0 14px}
+.mbar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-bottom:1px solid var(--z800);padding:10px 12px}
+.mbar .t{font-size:14px;font-weight:600;color:var(--z100);margin-right:4px}.mbar .g{flex:1}
+.mbar .sg button{height:24px;font-weight:500}.mbar .sg button[aria-pressed=true]{background:var(--a500);color:var(--z950)}
+.mbar .in{flex:0 1 240px;min-width:140px}
+.ix{flex:none;display:flex;gap:16px;border-bottom:1px solid var(--z800);padding:0 12px}
+.ix button{height:33px;border:0;border-bottom:2px solid transparent;background:none;color:var(--z400);font:12px Inter,system-ui,sans-serif;padding:0;cursor:pointer}
+.ix button[aria-pressed=true]{border-color:var(--a500);color:var(--z100)}.ix span{font:11px ui-monospace,Menlo,monospace;color:var(--z500);margin-left:6px}
+/* the grid: 20 px lines, a 200 px row head, a 116 px column head */
+.ms{flex:1 1 auto;min-height:0;overflow:auto;position:relative;outline:0;overscroll-behavior:contain}
+.mp:has(.ms:focus-visible){border-color:var(--a500);box-shadow:0 0 0 1px var(--a500)}
+.mw{position:relative;min-width:0}
+.mt{position:sticky;top:0;z-index:4;display:flex;background:var(--z950);border-bottom:1px solid var(--z700)}
+.mc{position:sticky;left:0;z-index:5;flex:none;display:flex;flex-direction:column;justify-content:flex-end;padding:0 8px 5px;background:var(--z950);border-right:1px solid var(--z700);font-size:10px;line-height:1.5;color:var(--z500)}
+.mh{position:relative;flex:none;background:var(--z950)}
+.mg{position:absolute;top:0;height:20px;display:flex;align-items:center;gap:5px;padding:0 5px;border:0;border-left:1px solid var(--boxr);background:var(--z900);font:500 11px Inter,system-ui,sans-serif;color:var(--z300);white-space:nowrap;overflow:hidden}
+button.mg{cursor:pointer}button.mg:hover{color:var(--z100)}
+.mg em,.vh em,.rg em{font:10px ui-monospace,Menlo,monospace;color:var(--z500);font-variant-numeric:tabular-nums}
+.mg>i,.rg>i,.vh>i{font-style:normal;font-size:8px;color:var(--z500)}
+.vh{position:absolute;top:20px;width:20px;height:96px;display:flex;align-items:center;gap:5px;writing-mode:vertical-rl;transform:rotate(180deg);padding:5px 0 3px;border:0;border-right:1px solid var(--grid);background:none;font:11px/20px Inter,system-ui,sans-serif;color:var(--z300);white-space:nowrap;overflow:hidden;text-align:left}
+.vh.b{border-right-color:var(--boxr)}.vh.tall{top:0;height:116px}.vh b,.rl b{font:400 11px ui-monospace,Menlo,monospace;color:var(--z500);font-variant-numeric:tabular-nums}
+.vh .d,.rl .d{color:var(--z500)}.vh.on,.rl.on{background:var(--z800);color:var(--z100)}.vh.se b,.rl.se b{color:var(--a300)}
+.vh.fo{background:var(--z900);cursor:pointer}
+.mr{position:sticky;left:0;z-index:3;flex:none;background:var(--z950);border-right:1px solid var(--z700)}
+.rg{position:absolute;left:0;height:20px;width:100%;display:flex;align-items:center;gap:5px;border:0;border-top:1px solid var(--boxr);background:var(--z900);padding:0 8px;font:500 11px Inter,system-ui,sans-serif;color:var(--z300);white-space:nowrap}
+button.rg{cursor:pointer}.rg em{margin-left:auto}.rg u{font:10px ui-monospace,Menlo,monospace;color:var(--z500);text-decoration:underline dotted}
+.rl{position:absolute;left:0;width:100%;height:20px;display:flex;align-items:center;gap:6px;padding-right:6px;border-bottom:1px solid var(--grid);font-size:11px;color:var(--z300);white-space:nowrap}
+.rl.b{border-top:1px solid var(--boxr)}.rl s{width:3px;align-self:stretch;flex:none}.rl b{width:17px;text-align:right;flex:none}.rl .n{overflow:hidden;text-overflow:ellipsis;flex:1}
+.rl .x{width:auto;height:auto;color:var(--a300);font:10px ui-monospace,Menlo,monospace}.rl .ring,.vh .ring{flex:none;width:5px;height:5px;border-radius:9px;background:var(--z500);box-shadow:0 0 0 1px var(--z950),0 0 0 2px var(--z500);margin:2px}
+.mb{position:relative;flex:none;cursor:default;touch-action:pan-x pan-y;user-select:none;background:linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/20px 20px,linear-gradient(transparent 19px,var(--grid) 19px) 0 0/20px 20px}
+.mb>*{position:absolute;pointer-events:none}
+.gr0{left:0;height:20px;background:var(--z900);border-top:1px solid var(--boxr)}.gc0{top:0;width:1px;background:var(--boxr)}
+.cutr{left:0;height:1px;background:var(--z500)}.cutc{top:0;width:1px;background:var(--z500)}
+.ht{background:repeating-linear-gradient(135deg,transparent 0 3px,var(--hatch) 3px 4px),var(--z950)}
+.aim{background:var(--aim)}
+.k{width:20px;height:20px;display:flex;align-items:center;justify-content:center;gap:1px;font:10px/1 ui-monospace,Menlo,monospace;color:var(--z200)}
+.k i{display:block;width:10px;height:10px;background:var(--k,var(--a500));border-radius:1px;flex:none}
+.k.dead i{background:none;border:2px solid var(--z500)}
+.k.st i{box-shadow:0 0 0 2px var(--z950),0 0 0 3px var(--k,var(--a500))}.k.st.dead i{box-shadow:0 0 0 2px var(--z950),0 0 0 3px var(--z500)}
+.k.was{opacity:.28}.k.sel{background:var(--sel);box-shadow:inset 0 0 0 1px var(--a500)}
+.k.gh{background:var(--sel);box-shadow:inset 0 0 0 1px var(--a500)}
+.k.no{box-shadow:inset 0 0 0 1px var(--z400);background:repeating-linear-gradient(135deg,transparent 0 3px,var(--z500) 3px 4px)}.k.no i{display:none}
+.k.way{background:none;box-shadow:inset 0 0 0 1px var(--r400)}.k.way i{opacity:.35}
+.k.way::after{content:"";position:absolute;inset:2px;background:linear-gradient(45deg,transparent 46%,var(--r400) 46% 54%,transparent 54%),linear-gradient(-45deg,transparent 46%,var(--r400) 46% 54%,transparent 54%)}
+.k.can i{background:none;border:1px solid var(--z300)}.k.cur{box-shadow:inset 0 0 0 2px var(--a500)}
+.fd{width:20px;height:20px;text-align:center;font:10px/20px ui-monospace,Menlo,monospace;color:var(--z300);font-variant-numeric:tabular-nums}
+.mq{border:1px dashed var(--a500);background:var(--sel)}
+/* the line that closes the grid: reads a point, holds a block, asks */
+.ml{flex:none;border-top:1px solid var(--z800);background:var(--inset);min-height:33px;padding:7px 12px;font-size:11px;color:var(--z400);display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.ml b{font-weight:500;color:var(--z100)}.ml .sp{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.ml .lg{display:flex;align-items:center;gap:5px;font-size:10px}.ml .lg .k,.ml .lg .ht{position:relative;width:14px;height:14px;display:flex}.ml .lg .k.way{width:16px;height:16px}
+.ml.hold{border-top-color:var(--a500)}
+.ml .btn{height:26px;padding:0 9px;font-size:12px}.ml .btn.pri{height:26px}.ml .btn.gh{height:26px;border-color:transparent;background:none}
+.stp{display:inline-flex;align-items:center;gap:3px}.stp .btn{width:26px;padding:0}.ml .lab2{font-size:10px}
+.ml label{display:flex;align-items:center;gap:6px;color:var(--z300);cursor:pointer}.ml input[type=checkbox]{accent-color:var(--a500)}
+.ml .say2{flex-basis:100%;color:var(--z300)}.ml .why{color:var(--a300)}
+.q{width:100%;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-start;border:1px solid var(--askr);background:var(--ask);border-radius:6px;padding:8px 10px;font-size:12px;color:var(--z300)}
+.q>div:first-child{flex:1 1 320px;display:flex;flex-direction:column;gap:3px}.q strong{font-weight:600;color:var(--a100)}.q .w{font:11px/1.6 ui-monospace,Menlo,monospace}.q .w i{font-style:normal;color:var(--a300)}
+.q .a{display:flex;gap:6px;margin-left:auto}.q summary{cursor:pointer;color:var(--z400)}
+.ml .er{border:1px solid var(--errb);background:var(--err);color:var(--errt);border-radius:6px;padding:6px 10px}
+.emp{padding:28px 16px;font-size:13px;color:var(--z400);display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+/* arrangements of specimens */
+.pair22{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,500px),1fr));gap:18px 22px;margin:0 0 14px}
+.pair22>figure{margin:0}.pair22 figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:62ch}.pair22 figcaption b{color:var(--ink)}
+.small{zoom:.72}
+.tbl td.w2{white-space:normal;min-width:230px;text-align:left}.tbl .l3 td,.tbl .l3 th{text-align:left}
+.tbl table{width:100%}.mono2{font:13px ui-monospace,Menlo,monospace}
+/* the phone: the same grid, held. Every length is a count of lines times --s, so a zoom is one number */
+.phs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,375px),1fr));gap:26px 22px;align-items:start;margin:0 0 14px}.phs figure{margin:0;min-width:0}.phs figure.wide{grid-column:1/-1}
+.phs figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:375px;min-height:81px}.phs figcaption b{color:var(--ink)}.phs .wide figcaption{min-height:0;max-width:62ch}
+.lv{display:flex;flex-wrap:wrap;gap:26px;align-items:flex-start;margin:0 0 22px}.lv>div:last-child{flex:1 1 320px;min-width:0}.lv ol{padding-left:20px;margin:0 0 12px}.lv li{margin:0 0 8px}
+.hm{position:relative;width:375px;max-width:100%;height:667px;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--z700);border-radius:18px;background:var(--z950);color:var(--z200);color-scheme:dark;font:13px/1.35 Inter,system-ui,sans-serif;-webkit-text-size-adjust:none}
+.hm.full{position:fixed;inset:0;z-index:50;width:auto;height:100dvh;border:0;border-radius:0}.lock,.lock body{overflow:hidden}
+.hm *{box-sizing:border-box}.hm button{-webkit-tap-highlight-color:transparent;touch-action:manipulation;cursor:pointer}
+.tp{flex:none;display:flex;flex-wrap:wrap;gap:4px;padding:2px 4px;border-bottom:1px solid var(--z800);align-items:center}
+.ib{flex:none;min-width:44px;height:44px;border:0;border-radius:6px;background:none;color:var(--z300);font:18px Inter,system-ui,sans-serif}.ib.sl{font-size:14px;padding:0 8px;color:var(--a400)}.ib.sl[aria-pressed=true]{background:var(--a500);color:var(--z950);font-weight:500}
+.tp select,.tp .fi{height:44px;min-width:0;border:1px solid var(--z700);border-radius:6px;background:var(--z900);color:var(--z100);font:16px Inter,system-ui,sans-serif;padding:0 6px}.tp select{flex:1 1 0}.tp .fi{flex:1 1 100%}.tp .fi[hidden]{display:none}
+.hm .ms{flex:1 1 0;overflow:auto;touch-action:pan-x pan-y;overscroll-behavior:none;scrollbar-width:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.hm .ms::-webkit-scrollbar{display:none}
+.hm .mw{width:calc(var(--rh) + var(--nx)*var(--s) + var(--tx,0px));height:calc(var(--hh) + var(--ny)*var(--s) + var(--ty,0px))}
+.mt0{position:sticky;top:0;z-index:4;display:flex;width:100%;height:var(--hh);background:var(--z950);border-bottom:1px solid var(--z700)}.by0{display:flex}
+.mc0{position:sticky;left:0;z-index:5;flex:none;width:var(--rh);display:flex;flex-direction:column;justify-content:flex-end;padding:0 6px 4px;background:var(--z950);border-right:1px solid var(--z700);font-size:10px;color:var(--z500)}
+.mh0{position:relative;flex:none;width:calc(var(--nx)*var(--s))}
+.mr0{position:sticky;left:0;z-index:3;flex:none;width:var(--rh);height:calc(var(--ny)*var(--s));background:var(--z950);border-right:1px solid var(--z700)}
+.mb0{position:relative;flex:none;width:calc(var(--nx)*var(--s));height:calc(var(--ny)*var(--s));background:linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/var(--s) var(--s),linear-gradient(var(--grid) 1px,transparent 1px) 0 0/var(--s) var(--s)}.tiny .mb0{background:none;box-shadow:inset -1px -1px 0 var(--boxr)}
+.cb0{position:absolute;top:0;left:calc(var(--p)*var(--s));width:calc(var(--n)*var(--s));height:20px;border:0;border-left:1px solid var(--boxr);background:var(--z900);color:var(--z300);font:500 11px/20px Inter,system-ui,sans-serif;padding:0 4px;text-align:left;overflow:clip;white-space:nowrap}.cb0 span{position:sticky;left:calc(var(--rh) + 4px)}
+.cb0.fo{height:100%}.hm:not(.sm) .cb0.fo span,.sm .cb0.fo span{position:static;writing-mode:vertical-rl;transform:rotate(180deg);display:block;height:100%;width:100%;line-height:calc(var(--s) - 8px);text-align:left}
+.ch0{position:absolute;top:20px;left:calc(var(--p)*var(--s));width:var(--s);height:calc(var(--hh) - 21px);display:flex;align-items:center;gap:5px;writing-mode:vertical-rl;transform:rotate(180deg);padding:5px 0 3px;border-right:1px solid var(--grid);font-size:11px;line-height:1;color:var(--z300);white-space:nowrap;overflow:hidden}.ch0.tall{top:0;height:calc(var(--hh) - 1px)}.ch0.b{border-right-color:var(--boxr)}
+.hm b{font-weight:500}.ch0 b,.rh0 b{font:400 11px/1 ui-monospace,Menlo,monospace;color:var(--z500)}.hm .d{color:var(--z500)}
+.sm .ch0{writing-mode:horizontal-tb;transform:none;border:0;justify-content:center;overflow:visible;padding:0}.sm .ch0 b{font-size:10px}
+.rh0,.rg0{position:absolute;left:0;top:calc(var(--p)*var(--s));width:100%;height:var(--s);display:flex;align-items:center;gap:5px;padding-right:4px;border-top:1px solid var(--grid);font-size:11px;line-height:1;color:var(--z300);white-space:nowrap}.rh0.b{border-top-color:var(--boxr)}
+.rh0 s{width:3px;align-self:stretch;flex:none}.rh0 b{width:14px;text-align:right;flex:none}.rh0 .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:1.3}.rh0 .x{font:10px ui-monospace,Menlo,monospace;color:var(--a300)}
+.rh0 .ring,.ch0 .ring{flex:none;width:5px;height:5px;border-radius:9px;background:var(--z500);box-shadow:0 0 0 1px var(--z950),0 0 0 2px var(--z500);margin:2px}
+.rg0{border:0;border-top:1px solid var(--boxr);background:var(--z900);font-family:Inter,system-ui,sans-serif;font-weight:500;padding:0 4px 0 6px}.rg0 span{overflow:hidden;text-overflow:ellipsis;line-height:1.3}.rg0 em{margin-left:auto;font:10px ui-monospace,Menlo,monospace;color:var(--z500)}
+.sm .rh0{left:20px;width:24px;border:0;padding:0;gap:0}.sm .rh0 s{position:absolute;left:0;height:100%}.sm .rh0 b{font-size:10px;width:19px}
+.rb0{position:absolute;left:0;top:calc(var(--p)*var(--s));width:20px;height:calc(var(--n)*var(--s));border:0;border-top:1px solid var(--boxr);background:var(--z900);color:var(--z300);font:500 11px/20px Inter,system-ui,sans-serif;padding:0;overflow:hidden}.rb0 span{display:block;writing-mode:vertical-rl;transform:rotate(180deg);width:20px;margin:auto 0;white-space:nowrap}
+/* the fold mark: the desktop's, drawn larger. Open points down, folded points at what it hides */
+.rg0 i,.cb0 i,.rb0 i{flex:none;font:12px/1 Inter,system-ui,sans-serif;color:var(--z300)}.cb0 i{margin-right:4px}.cb0.fo i{margin:0 0 4px}.rb0{display:flex;flex-direction:column;align-items:center}.rb0 i{height:12px;margin-top:2px}.rb0[aria-expanded=false]{overflow:visible;justify-content:center}.rb0[aria-expanded=false] i{margin:0}
+.sm .cb0.fo{overflow:visible;padding:0}.hm.sm .cb0.fo span{writing-mode:horizontal-tb;transform:none;display:flex;align-items:center;justify-content:center;width:100%;height:100%}.sm .cb0.fo i{margin:0}.rg0:active,.cb0:active,.rb0:active{background:var(--z700)}
+.ch0.on,.rh0.on{background:var(--z800)}.on b,.on .n,.ch0.on span{color:var(--z100)!important}
+.mk>*{position:absolute;left:calc(var(--x)*var(--s));top:calc(var(--y)*var(--s));pointer-events:none}
+.vl{width:1px;height:100%;background:var(--boxr)}.hb{width:100%;height:var(--s);background:var(--z900);border-top:1px solid var(--boxr)}.hb.c{height:1px;background:var(--z500);border:0}.vl.c{background:var(--z500)}
+.mk .hx{width:var(--s);height:var(--s);border:solid transparent;border-width:1px 0 0 1px;background:repeating-linear-gradient(135deg,transparent 0 3px,var(--hatch) 3px 4px) padding-box}
+.ax{width:var(--s);height:100%;background:#ffffff14}.ay{width:100%;height:var(--s);background:#ffffff14}
+.hm .k{width:var(--s);height:var(--s)}.hm .k i{width:max(4px,min(16px,calc(var(--s)*.5)));height:max(4px,min(16px,calc(var(--s)*.5)))}.hm .k u{text-decoration:none;font-size:10px}.hm .k u:empty,.sm .k u{display:none}
+.tiny .k{display:block}.tiny .k i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}.tiny .k.dead i{border-width:1px}.tiny .k.st i{box-shadow:none}.tiny .k.sel,.tiny .k.gh{box-shadow:none}
+.rg1{width:var(--s);height:var(--s)}.rg1::after{content:"";position:absolute;left:50%;top:50%;width:max(16px,100%);height:max(16px,100%);transform:translate(-50%,-50%);border:2px solid var(--a500);border-radius:3px}
+.fd0{width:var(--s);height:var(--s);display:flex;align-items:center;justify-content:center;font:10px/1 ui-monospace,Menlo,monospace;color:var(--z300)}
+.mq0{width:calc(var(--w)*var(--s));height:calc(var(--v)*var(--s));border:2px solid var(--a500);background:var(--sel)}
+.hd{position:absolute;display:none;z-index:2;width:44px;height:44px;touch-action:none;left:max(-6px,calc(var(--x)*var(--s) - 34px));top:max(-6px,calc(var(--y)*var(--s) - 34px))}.hd.z{left:min(calc(100% - 38px),calc(var(--x)*var(--s) - 10px));top:min(calc(100% - 38px),calc(var(--y)*var(--s) - 10px))}
+.hd::after{content:"";position:absolute;inset:11px;border-radius:99px;background:var(--a500);border:3px solid var(--z950);box-shadow:0 0 0 1px var(--a500)}
+.bt{flex:none;border-top:1px solid var(--z700);background:var(--inset);padding:4px 8px calc(4px + env(safe-area-inset-bottom))}
+.hl{min-height:48px;display:flex;flex-direction:column;justify-content:center;gap:2px}.ln2{display:flex;align-items:center;gap:8px;min-height:48px}.tx{flex:1;min-width:0}.t1{color:var(--z200)}.t1 b{color:var(--z100)}.t2{font-size:12px;color:var(--z400)}.t2.l{color:var(--z300)}.hm .why{color:var(--a300)}
+.hbn{flex:none;min-width:72px;height:44px;border:1px solid var(--z700);border-radius:6px;background:none;color:var(--z100);font:500 14px Inter,system-ui,sans-serif;padding:0 10px}.hbn.pri{background:var(--a500);border-color:var(--a500);color:var(--z950)}.hbn.red{color:var(--r400)}.ln2>.hbn.pri,.ln2>.hbn.red{min-width:88px}
+.act0{display:flex;gap:8px;padding:2px 0 4px}.act0 .hbn{flex:1 1 auto}.act0 .pri,.act0 .red{flex-grow:2}
+.hm .chk{display:flex;gap:10px;align-items:center;min-height:44px;color:var(--z300);cursor:pointer}.hm .chk input{width:22px;height:22px;flex:none;accent-color:var(--a500)}
+.tl{display:flex;flex-wrap:wrap;gap:4px;justify-content:space-between;border-top:1px solid var(--z800);padding-top:3px}.tl button{width:44px;height:44px;border:0;background:none;color:var(--z200);font:18px Inter,system-ui,sans-serif;padding:0}.ar{display:flex;border:1px solid var(--z700);border-radius:6px;margin:-1px}.ar button{font-size:13px}.ar button+button{border-left:1px solid var(--z800)}
+.zc{display:flex}.tl .rd0{width:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}.rd0 b{font:12px/1.2 ui-monospace,Menlo,monospace;color:var(--z100)}.rd0 span{font-size:12px;line-height:1.2;color:var(--a400)}
+.asks .tl{display:none}.hm .q{display:flex;flex-direction:column;flex-wrap:nowrap;gap:8px;font-size:13px;margin:4px 0;padding:8px 10px}.hm .q>div:first-child{flex:0 1 auto;min-height:62px;max-height:220px;overflow:auto;overscroll-behavior:contain}.hm .q .r{grid-template-columns:78px minmax(0,1fr);gap:6px}.hm .q .a{margin:0;width:100%}.hm .q summary{min-height:44px;display:flex;align-items:center}
+.hm .q .big{flex:1;height:44px;border:1px solid var(--z700);border-radius:6px;background:none;color:var(--z100);font:500 14px Inter,system-ui,sans-serif}
+.mn{position:absolute;inset:0;z-index:9;display:flex;flex-direction:column;justify-content:flex-end}.mn[hidden]{display:none}.scr0{position:absolute;inset:0;background:var(--scrim)}.sht0{position:relative;background:var(--z950);border-top:1px solid var(--z700);border-radius:12px 12px 0 0;padding-bottom:env(safe-area-inset-bottom);overflow:auto}.sht0 .h{display:flex;align-items:center;justify-content:space-between;padding:4px 4px 4px 16px;border-bottom:1px solid var(--z800);font-size:14px}
+.mr1{display:block;width:100%;height:52px;border:0;border-bottom:1px solid var(--row);background:none;color:var(--z200);font:14px Inter,system-ui,sans-serif;text-align:left;padding:0 16px}.lgs{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:14px 16px;font-size:12px;color:var(--z400)}.lg0{display:flex;align-items:center;gap:8px;--s:20px}.lg0 .hx{width:20px;height:20px;background:repeating-linear-gradient(135deg,transparent 0 3px,var(--hatch) 3px 4px)}
+/* on its side: the bars stand beside the grid, because height is what is short */
+.hm.land{display:grid;grid-template-columns:minmax(0,1fr) 216px;grid-template-rows:auto minmax(0,1fr)}.hm.land:not(.full){width:667px;height:375px}.land .ms{grid-column:1;grid-row:1/3}.land .tp{grid-column:2;grid-row:1;border-left:1px solid var(--z700)}.land .tp select{flex:1 1 110px}.land .bt{grid-column:2;grid-row:2;border-left:1px solid var(--z700);border-top:0;display:flex;flex-direction:column;overflow:auto}.land .hl{flex:1;justify-content:flex-start}.land .ln2{flex-wrap:wrap;align-content:flex-start}.land .tx{flex-basis:100%}.land .act0{flex-wrap:wrap}.land .ln2 .hbn{flex:1}.land .ar{width:180px;justify-content:space-between}.land .zc{width:180px;justify-content:space-between}
+.only-s{display:none}@media(max-width:767px){.only-s{display:block}}
+.hm button:focus-visible,.hm select:focus-visible,.hm input:focus-visible{outline:2px solid var(--a500);outline-offset:-2px}
+@media(max-width:700px){.mbar .in{flex:1 1 100%}}
+.ml .btn.gh,.q .btn.gh{display:inline-flex;align-items:center}.ml .two{display:flex;flex-wrap:wrap;gap:4px 18px}.ml .stp:first-of-type{margin-left:6px}
+.cn{flex:none;font:10px ui-monospace,Menlo,monospace;color:var(--z400)}
+.q .r{display:grid;grid-template-columns:84px minmax(0,1fr);gap:8px}.q .r>span{font-weight:500}.q .rd{color:var(--r400)}.q .am{color:var(--a300)}.q details>div{color:var(--z300)}
+.yes{color:var(--ink);font-weight:500}.tbl .sm td{padding-block:6px}
+.land.asks .bt{overflow:hidden}.land .hl{min-height:0}.land:not(.asks) .hl{flex:1 0 auto}.hm.land .q{flex:1 1 auto;min-height:0}.hm.land .q>div:first-child{flex:1 1 0;min-height:0;max-height:none}.hm.land .q .r{grid-template-columns:minmax(0,1fr);gap:0}.hm.land .q .a{flex:none}
+/* a mark larger than its line must not lengthen the table */
+.mr0,.mh0{overflow:clip}
+/* ADDITIONS FOR CHANGE admin-console */
+/* tokens: the two the inherited block lacks (design/tokens.bmd §5: red-500 is destructive; §3 alert tint for an inline error) */
+:root{--r500:#ef4444;--r800:#991b1b;--r300:#fca5a5;--r950:#450a0a80;--scrim80:#09090bcc;--z950_40:#09090b66;--z950_95:#09090bf2}
+/* the desktop shell: patterns.bmd §6. Sidebar w-60 px-3 py-5, header h-14 px-8, main px-8 py-6 */
+.dk{overflow-x:auto;margin:0 0 14px;border-radius:12px}
+.shell{position:relative;display:flex;min-width:1040px;color-scheme:dark;background:var(--z950);border:1px solid var(--z800);border-radius:12px;overflow:hidden;color:var(--z100);font:14px/1.5 Inter,system-ui,sans-serif}
+.sb{flex:none;width:240px;border-right:1px solid var(--z800);padding:20px 12px}
+.brand{display:flex;align-items:center;gap:12px;padding:0 12px;margin-bottom:32px}
+.bm{display:grid;place-items:center;border-radius:6px;background:#f59e0b26;color:var(--a400);padding:8px}
+.brand b{display:block;font-size:14px;font-weight:600}.brand span{display:block;font-size:12px;color:var(--z500)}
+.nv{display:flex;flex-direction:column;gap:4px}
+.nv a{display:flex;align-items:center;gap:12px;border-left:2px solid transparent;padding:8px 12px;font-size:14px;color:var(--z400);text-decoration:none}
+.nv a.on{border-color:var(--a500);background:var(--z850);color:var(--a400)}
+.ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ic.l{width:20px;height:20px}.ic.s{width:14px;height:14px}
+.cnt{flex:1;display:flex;flex-direction:column;min-width:0}
+.hdr{flex:none;display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 32px;border-bottom:1px solid var(--z800);background:var(--z950_95)}
+.hdr h3{margin:0;font-size:16px;font-weight:600}
+.who{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--z300)}
+.av{width:32px;height:32px;border-radius:999px;display:grid;place-items:center;background:var(--z700);color:var(--z100);font-size:12px;font-weight:600}
+.so{display:flex;align-items:center;gap:6px;border:1px solid var(--z700);border-radius:6px;padding:6px 12px;font-size:12px;color:var(--z400)}
+.pgc{padding:24px 32px;display:flex;flex-direction:column;gap:16px}
+/* ui/Tabs: no trough; active is the amber fill (patterns.bmd §6) */
+.utl{display:inline-flex;flex-wrap:wrap;gap:4px}
+.utl button{border:0;border-radius:6px;padding:4px 12px;background:none;color:var(--z400);font:14px/1.5 Inter,system-ui,sans-serif;cursor:pointer}
+.utl button:hover{background:var(--z800);color:var(--z100)}
+.utl button.on{background:var(--a500);color:var(--z950);font-weight:600}
+/* the panel: ui/PatchPanel, rounded-xl border-zinc-700 on zinc-950/40 */
+.pn{border:1px solid var(--z700);border-radius:12px;background:var(--z950_40);overflow:hidden;font-size:12px;color:var(--z200)}
+.pb{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-bottom:1px solid var(--z800);padding:10px 12px}
+.pb .t{font-size:14px;font-weight:600;color:var(--z100);margin-right:4px}.pb .g{flex:1}
+.pb .in{height:28px}.pb .sg button{height:22px}.pb .sg button.on{background:var(--z700);color:var(--z100)}
+.btn.xs{height:28px;padding:0 10px;font-size:12px}
+.btn.ol{background:var(--z900);border-color:var(--z700)}
+.btn.rd{border-color:transparent;background:none;color:var(--r400)}.btn.rd:hover{background:var(--z800)}
+.btn.dz{background:var(--r500);border-color:var(--r500);color:#fff}.btn.dz:hover{background:var(--r400)}
+.btn.bmd{height:40px;padding:0 16px;font-size:14px}
+/* sheet cells this console adds: a faint zero, a quiet row, a day heading (the Sheet's section heading) */
+.st .z{color:var(--z600)}.st .q0 td{color:var(--z500)}.st .q0 td.nmx{color:var(--z400)}
+.st .day td{padding-top:12px;border-bottom-color:var(--z800)}.st .day:hover td{background:none}
+.st td.nmx{color:var(--z100)}.st td .you{color:var(--z500);margin-left:6px}
+.st .chip{margin-left:6px}
+.st .ac td{color:var(--z100);font-weight:500}.st .si td{color:var(--z400)}.st .si td.w3,.st .ac td.w3{font-weight:400}
+.st .rf td.kd{color:var(--z300)}
+.st .gone{color:var(--z500)}
+.st a.em{color:inherit;text-decoration:none;border-bottom:1px dotted var(--z600);cursor:pointer}.st a.em:hover{color:var(--z100)}
+.st .xc{width:36px;text-align:right}
+.st tr.lk{cursor:pointer}.st tr.lk:hover td{background:var(--z800)}
+/* the open row: patterns.bmd §2's editor construction, with no field to edit */
+.orow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;border-left:2px solid var(--a500);border-radius:0 6px 6px 0;background:var(--edit);padding:8px 12px}
+.orow .gsp{flex-basis:100%}.orow .sp{flex:1}.orow .say{max-width:72ch}
+.orow .kp{width:16px}
+.done{flex-basis:100%;font-size:11px;color:var(--z300)}
+/* the sign-up state: a note box (tokens.bmd §6, rounded-[5px], inset ground) */
+.su{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:10px 12px;border:1px solid var(--z800);border-radius:5px;background:var(--inset);padding:10px 12px;font-size:12px;line-height:1.45;color:var(--z400)}
+.su b{color:var(--z100);font-weight:600}.su p{margin:0;flex:1 1 360px;color:inherit;max-width:none}
+.su .lab2{flex-basis:100%}
+.adr{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px;margin:0 12px 10px;border-left:2px solid var(--a500);border-radius:0 6px 6px 0;background:var(--edit);padding:8px 12px}
+.adr .fs{flex:1 1 320px}.adr .in{width:100%}
+.adr .er{flex-basis:100%;border:1px solid var(--r800);background:var(--r950);color:var(--r300);border-radius:6px;padding:6px 10px;font-size:12px}
+/* the strip: PatchStatusRail's type, with its one control at h-6 */
+.status .sbt{height:24px;padding:0 8px;border:1px solid var(--z700);border-radius:6px;background:var(--z900);color:var(--z300);font:11px Inter,system-ui,sans-serif;cursor:pointer}
+.status .sbt.on{border-color:var(--a500);color:var(--a300)}
+.status .sp{flex:1}
+/* ui/Dialog and ui/ConfirmDialog: rounded-xl, zinc-900, header px-5 py-4 text-lg, max-w-md for a confirm */
+.ov{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:var(--scrim80);padding:16px}
+.dg{width:100%;max-width:448px;display:flex;flex-direction:column;background:var(--z900);border:1px solid var(--z700);border-radius:12px;box-shadow:0 25px 50px -12px #000c;color:var(--z100)}
+.dg.w2{max-width:520px}
+.dgh{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--z800);padding:16px 20px}
+.dgh b{font-size:18px;font-weight:600;overflow-wrap:anywhere}
+.dgx{flex:none;width:32px;height:32px;margin-right:-8px;display:grid;place-items:center;border:0;border-radius:6px;background:none;color:var(--z400);cursor:pointer}
+.dgb{padding:16px 20px;display:flex;flex-direction:column;gap:16px}
+.dgb p{margin:0;font-size:14px;line-height:1.5;color:var(--z400);max-width:none}.dgb p b{color:var(--z100);font-weight:500}
+.dga{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.dgf{display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--z800);padding:12px 20px}
+/* the login page: Login.tsx, max-w-sm, centred */
+.lg3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px;margin:0 0 14px}
+.lg3 figure{margin:0}.lg3 figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px}.lg3 figcaption b{color:var(--ink)}
+.lgn{color-scheme:dark;background:var(--z950);border:1px solid var(--z800);border-radius:12px;min-height:400px;display:flex;align-items:center;justify-content:center;padding:28px 24px;color:var(--z100);text-align:center}
+.lgn>div{width:100%;max-width:384px;display:flex;flex-direction:column;gap:24px}
+.lgn .bm{padding:12px;margin:0 auto}.lgn h4{margin:12px 0 0;font-size:24px;font-weight:600}.lgn .tg2{margin:4px 0 0;font-size:14px;color:var(--z400)}
+.lgn .err{border:1px solid var(--r800);background:var(--r950);color:var(--r300);border-radius:6px;padding:12px 16px;font-size:14px;line-height:1.45;text-align:center}
+.lgn .err b{font-weight:500;color:var(--z100);overflow-wrap:anywhere}
+.lgn .go{display:flex;align-items:center;justify-content:center;height:40px;border-radius:6px;background:var(--a500);color:var(--z950);font-size:14px;font-weight:500}
+.lgn .old{text-decoration:line-through;text-decoration-color:var(--z600)}
+/* the phone: patterns.bmd §7a shell, §7b panel, §7c row, §7d sheet; tokens.bmd §7 */
+.phs2{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,375px),1fr));gap:26px 22px;align-items:start;margin:0 0 14px}
+.phs2 figure{margin:0;min-width:0}.phs2 figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:62ch}.phs2 figcaption b{color:var(--ink)}
+.ph{position:relative;width:375px;max-width:100%;height:700px;display:flex;flex-direction:column;overflow:hidden;color-scheme:dark;background:var(--z950);border:1px solid var(--z700);border-radius:18px;color:var(--z100);font:14px/1.5 Inter,system-ui,sans-serif}
+.ph.sh{height:560px}
+.phh{flex:none;display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 16px;border-bottom:1px solid var(--z800);background:var(--z950_95)}
+.phh>span{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}.phh .bm{padding:6px}.phh .av{width:28px;height:28px;font-size:11px}
+.phb{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;padding:16px}
+.phb .utl{flex:none}
+.mpn{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--z700);border-radius:12px;background:var(--z950_40)}
+.mpb{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-bottom:1px solid var(--z800);padding:8px 12px}
+.mpb .t{font-size:14px;font-weight:600;flex:1}
+.tg44{width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:6px;background:none;color:var(--z300);cursor:pointer;flex:none}
+.tg44.pr{background:var(--a500);color:var(--z950)}
+.mpb .in{flex-basis:100%;height:40px;font-size:14px;padding:0 12px}
+.mseg{display:inline-flex;border:1px solid var(--z700);border-radius:6px;background:var(--z900);padding:2px;gap:2px}
+.mseg button{height:38px;padding:0 9px;border:0;border-radius:4px;background:none;color:var(--z400);font:13px Inter,system-ui,sans-serif;cursor:pointer}
+.mseg button.on{background:var(--a500);color:var(--z950);font-weight:600}
+.mrs{flex:1;min-height:0;overflow-y:auto}
+.prow{display:flex;align-items:stretch;width:100%;min-height:44px;border:0;border-bottom:1px solid var(--row);background:none;padding:0;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.prow .ptx{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;padding:6px 12px;line-height:1.25}
+.prow .pt1{font-size:14px;font-weight:500;color:var(--z100);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.prow .pt2{font-size:12px;color:var(--z400);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.prow.q0 .pt1{color:var(--z400)}.prow .pt1 .you{color:var(--z500);font-weight:400}
+.prow .tr{flex:none;display:flex;align-items:center;gap:6px;padding-right:12px}
+.prow .pt1 i{font-style:normal;font-weight:400;color:var(--z400)}
+.mdh{display:flex;align-items:center;gap:8px;padding:12px 12px 4px;border-bottom:1px solid var(--z800)}
+.mst{flex:none;display:flex;align-items:center;gap:8px;width:100%;min-height:44px;border:0;border-top:1px solid var(--z800);background:var(--inset);padding:0 12px;color:var(--z400);font:12px Inter,system-ui,sans-serif;text-align:left}
+button.mst{cursor:pointer}.mst .sp{flex:1}.mst b{font-weight:500;color:var(--z200)}
+.mnv{flex:none;display:flex;height:56px;border-top:1px solid var(--z800);background:var(--z950)}
+.mnv span{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;color:var(--z400)}
+.mnv span.on{color:var(--a400)}
+.ph .su{margin:10px;flex-direction:column;align-items:stretch;font-size:13px}.ph .su p{flex:none}
+.ph .su .btn{height:40px;font-size:14px}
+.ph .adr{margin:0 10px 10px;flex-direction:column;align-items:stretch}.ph .adr .in{height:40px;font-size:14px;flex:none}.ph .adr .btn{height:40px;font-size:14px}.ph .adr .fs{flex:none}
+.ph .x{width:44px;height:44px}
+/* the phone's sheet and its dialog, inside the phone */
+.pov{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;justify-content:flex-end;background:var(--scrim80)}
+.pov.c{justify-content:center;padding:16px}
+.psh{max-height:85%;display:flex;flex-direction:column;background:var(--z900);border-top:1px solid var(--z700);border-radius:12px 12px 0 0;box-shadow:0 -10px 40px #0008}
+.psh .hd2{flex:none;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--z800);padding:14px 16px}
+.psh .hd2 div{min-width:0;flex:1}.psh .hd2 b{display:block;font-size:18px;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.psh .hd2 span{display:block;font-size:12px;color:var(--z500);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.psh .hd2 button{margin-right:-8px}
+.psh .bd2{flex:1;min-height:0;overflow-y:auto;padding:14px 16px 20px;display:flex;flex-direction:column;gap:14px}
+.psh.fl .bd2{padding:0;gap:0}
+.kv{display:flex;flex-direction:column}.kv .lab2{border-bottom:1px solid var(--z800);padding-bottom:4px;margin-bottom:2px}
+.kv div{display:flex;justify-content:space-between;gap:12px;min-height:32px;align-items:center;border-bottom:1px solid var(--row);font-size:14px;color:var(--z400)}
+.kv div span:last-child{color:var(--z100);text-align:right;font-variant-numeric:tabular-nums}
+.par{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;border:0;border-bottom:1px solid var(--row);background:none;padding:0 12px;color:var(--z100);font:14px Inter,system-ui,sans-serif;text-align:left;cursor:pointer}
+.par .ic{color:var(--z400)}.par .sp{flex:1}.par .h{font-size:12px;color:var(--z500)}
+.psh .btn.bmd{width:100%}
+.psh .rdf{align-self:flex-start;height:40px;padding:0 12px;font-size:14px}
+.psh .say{font-size:13px}
+.ph .dg .dgx{width:44px;height:44px}.ph .dg .btn.bmd{height:40px}
+.ph .dg .dga{flex-direction:column-reverse;align-items:stretch}
+/* where the reach is a hand: one sheet listing destinations, 52 px rows (MobileNav's More) */
+.msh{position:absolute;left:0;right:0;bottom:56px}
+/* arrangements */
+.dkst{pointer-events:none}
+.cap2{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:72ch}.cap2 b{color:var(--ink)}
+.pair3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,760px),1fr));gap:18px 22px;margin:0 0 14px}
+.pair3>figure{margin:0}.pair3 figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:62ch}.pair3 figcaption b{color:var(--ink)}
+.box2{position:relative;color-scheme:dark;background:var(--z950);border:1px solid var(--z800);border-radius:12px;padding:20px;min-height:280px;color:var(--z100);font:14px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+.box2.pnl{padding:16px}
+.sbx{display:flex;gap:18px;flex-wrap:wrap}
+.sbx .sb{border:1px solid var(--z800);border-radius:12px;background:var(--z950);color-scheme:dark;color:var(--z100);font:14px/1.5 Inter,system-ui,sans-serif}
+.dec{counter-reset:d;padding-left:0;list-style:none}.dec li{counter-increment:d;position:relative;padding-left:34px}
+.dec li::before{content:counter(d);position:absolute;left:0;top:1px;font:500 13px ui-monospace,Menlo,monospace;color:var(--soft)}
+@media(max-width:700px){.pgc{padding:16px}}
+.st .dl{text-align:left}
+.psh .bd2>*{flex:none}.mpb .t{white-space:nowrap}
+/* ADDITIONS FOR CHANGE event-invites */
+/* tokens: the revision colours (doc text only, never inside a specimen), the drawer's scrim
+   (ui/Drawer bg-zinc-950/70) and GearCard's accent (border-amber-500/35 bg-amber-500/[0.045]) */
+:root{--rev1:light-dark(#0e7490,#67e8f9);--scrim70:#09090bb3;--acb:#f59e0b59;--acg:#f59e0b0b;--note:#09090b99}
+/* the revision legend and tags */
+.rvl{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 0 18px;font-size:14px;color:var(--soft)}
+.rv{display:inline-block;border:1px solid currentColor;border-radius:4px;padding:0 6px;font:500 12px/1.6 ui-monospace,Menlo,Consolas,monospace;vertical-align:1px;margin-left:6px}
+.rv.r1{color:var(--rev1)}
+/* revision 2 */
+:root{--rev2:light-dark(#7e22ce,#d8b4fe)}
+.rv.r2{color:var(--rev2)}.r2t,.r2t b,p.r2t b,li.r2t,li.r2t b,.dgb p.r2t,.dgb p.r2t b,.vbg .rw b.r2t{color:var(--rev2)}
+figcaption .rv{margin:0 6px 0 0}
+/* the event page behind the drawer, at desk */
+.vst{position:relative;display:flex;justify-content:flex-end;height:700px;overflow:hidden;color-scheme:dark;background:var(--z950);border:1px solid var(--z800);border-radius:12px;color:var(--z100);font:14px/1.5 Inter,system-ui,sans-serif;margin:0 0 14px}
+.vst.lo{height:560px}
+.vbg{position:absolute;inset:0;padding:24px 32px;display:flex;flex-direction:column;gap:12px}
+.vbg h5{margin:0;font-size:24px;font-weight:600}.vbg .d{font-size:14px;color:var(--z400)}
+.vbg .rw{display:flex;justify-content:space-between;max-width:420px;border-bottom:1px solid var(--row);padding:8px 0;font-size:14px;color:var(--z400)}.vbg .rw b{color:var(--z100);font-weight:500}
+.vscr{position:absolute;inset:0;background:var(--scrim70)}
+/* ui/Drawer, narrow: max-w-md, bg-zinc-900, border-l zinc-700; header px-5 py-4 text-lg; body px-5 py-4 gap-5 */
+.vd{position:relative;z-index:2;width:448px;max-width:100%;height:100%;display:flex;flex-direction:column;background:var(--z900);border-left:1px solid var(--z700);box-shadow:0 25px 50px -12px #000c}
+.vdh{flex:none;display:flex;align-items:flex-start;gap:12px;border-bottom:1px solid var(--z800);padding:16px 20px}
+.vdh>div{flex:1;min-width:0}.vdh .vtl{display:flex;align-items:center;gap:8px}
+.vdh h4{margin:0;font-size:18px;line-height:1.5;font-weight:600;color:var(--z100)}
+.vdh .sub{margin:2px 0 0;font-size:12px;color:var(--z500)}
+.vdh .x2{flex:none;border:0;background:none;color:var(--z400);font-size:18px;line-height:1;padding:4px;cursor:pointer}
+.vinf{flex:none;width:18px;height:18px;border:1px solid var(--z600);border-radius:9px;display:grid;place-items:center;background:none;padding:0;font:600 11px Inter,system-ui,sans-serif;color:var(--z400);cursor:pointer}
+.vinf[aria-pressed=true]{border-color:var(--z300);color:var(--z100)}
+.vnt{margin:8px 0 0;font-size:12px;line-height:1.625;color:var(--z400)}.vnt p{margin:0;color:inherit;max-width:none}.vnt p+p{margin-top:8px}.vnt b{color:var(--z300);font-weight:500}
+.vdb{flex:1;min-height:0;overflow-y:auto;padding:16px 20px;display:flex;flex-direction:column;gap:20px}
+.vdb>*{flex:none}
+/* DrawerSection: micro-label, mono count, the add control at the right */
+.vsec{display:flex;flex-direction:column;gap:6px}
+.vsh{display:flex;align-items:center;gap:8px;min-height:28px}.vsh .n{font:10px ui-monospace,Menlo,monospace;color:var(--z600)}.vsh .sp{flex:1}
+/* GearCard, and its accent */
+.vc{display:flex;flex-direction:column;gap:6px;border:1px solid var(--z800);border-radius:6px;background:var(--z900);padding:8px 10px}
+.vc.ac{border-color:var(--acb);background:var(--acg)}
+.vt{display:flex;align-items:center;gap:8px;min-height:28px}.vt .sp{flex:1}
+.vav{flex:none;width:24px;height:24px;border-radius:12px;display:grid;place-items:center;background:var(--z800);font:10px ui-monospace,Menlo,monospace;color:var(--z400)}
+.vnm{font-size:14px;font-weight:500;color:var(--z100);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.vnm.vq{font-weight:400;color:var(--z300)}
+.vpl{flex:none;display:inline-flex;align-items:center;border-radius:999px;padding:1px 6px;font-size:10px;font-weight:500;background:var(--z800);color:var(--z400)}
+.vem{font:10px ui-monospace,Menlo,monospace;color:var(--z500);overflow-wrap:anywhere}
+.vsp{display:flex;flex-wrap:wrap;gap:2px 12px;font:10px ui-monospace,Menlo,monospace;color:var(--z500)}.vsp b{font-weight:400;color:var(--z300)}
+.vsel{width:128px;flex:none}
+.vtr{flex:none;width:34px;height:28px;display:grid;place-items:center;border:0;border-radius:6px;background:none;color:var(--z500);cursor:pointer}.vtr:hover{background:var(--z800);color:var(--z300)}
+.vrv{height:28px;padding:0 10px;border:0;border-radius:6px;background:none;color:var(--r400);font:500 12px Inter,system-ui,sans-serif;cursor:pointer}.vrv:hover{background:var(--z800)}
+/* the link, as text you can select, and its copy control */
+.vurl{display:block;border:1px solid var(--z800);border-radius:5px;background:var(--inset);padding:6px 8px;font:12px/1.45 ui-monospace,Menlo,monospace;color:var(--z200);overflow-wrap:anywhere;user-select:all}
+.vcp{display:flex;align-items:center;gap:8px}.vcp .say{flex:1}
+.vok{font-size:11px;color:var(--e400)}
+/* GearForm (inherited .gf) with FieldStacks at full width */
+.gf .fs{flex:1 1 100%}.gf .fs.h{flex:1 1 150px}.gf .lab2{line-height:1.5}
+.gf .in{width:100%}.gf .sg{width:max-content;max-width:100%}
+.vfa{display:flex;gap:8px;margin-left:auto}
+.vempty{margin:0;font-size:14px;color:var(--z500);max-width:none}
+.vleave{align-self:flex-start;height:28px;padding:0 10px;border:0;border-radius:6px;background:none;color:var(--r400);font:500 12px Inter,system-ui,sans-serif;cursor:pointer}.vleave:hover{background:var(--z800)}
+.vgone{margin:auto;max-width:300px;text-align:center;font-size:14px;color:var(--z400)}
+/* the phone: the same drawer as ui/Sheet (patterns.md §7d), controls at h-10 and 44 px */
+.vm .vdb{padding:14px 16px 20px;gap:20px}
+.vm .vc{padding:10px 12px}
+.vm .in{height:40px;font-size:14px;padding:0 12px}
+.vm .sg{width:100%;padding:2px}.vm .sg button{flex:1;height:42px;font-size:14px;padding:0 6px}
+.vm .btn{height:40px;padding:0 16px;font-size:14px}
+.vm .vctl{display:flex;align-items:center;gap:8px}.vm .vctl .in{flex:1}
+.vm .vtr{width:44px;height:44px}
+.vm .vrv,.vm .vleave{height:44px;padding:0 12px;font-size:14px}
+.vm .vrv{align-self:flex-end}
+.vm .gf{flex-direction:column;align-items:stretch;padding:10px 12px;gap:12px}.vm .gf .fs{flex:none}.vm .gf .sg{width:100%}
+.vm .vfa{flex-direction:column-reverse;margin:0;align-items:stretch}
+.vm .vcp{flex-direction:column;align-items:stretch}.vm .vcp .btn{width:100%}
+.vm .vurl{font-size:13px;padding:8px 10px}
+.vm .vsh{min-height:40px}
+.ph .vinf{width:28px;height:28px;border-radius:14px;font-size:13px}
+.ph .dim{flex:1;padding:16px;display:flex;flex-direction:column;gap:10px}
+.ph .dim .rw{display:flex;justify-content:space-between;border-bottom:1px solid var(--row);min-height:44px;align-items:center;font-size:14px;color:var(--z400)}
+.ph .psh{max-height:88%}
+.ph .hd2 .x3{width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:6px;background:none;color:var(--z400);font-size:20px;cursor:pointer;margin-right:-8px;flex:none}
+/* the landing page: Login's ground and column, the neutral note box (patterns.md §5) */
+.lg4{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:22px 18px;margin:0 0 14px;align-items:start}
+.lg4 figure{margin:0}.lg4 figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px}.lg4 figcaption b{color:var(--ink)}
+.lgn.v{min-height:560px;align-items:center}
+.lgn.v>div{gap:20px}
+.vinv{border:1px solid var(--z800);border-radius:5px;background:var(--note);padding:12px 16px;text-align:left;font-size:14px;line-height:1.5;color:var(--z300)}
+.vinv .ev{display:block;margin:4px 0 2px;font-size:18px;font-weight:600;color:var(--z100)}
+.vinv .dt{display:block;font-size:12px;color:var(--z500)}
+.vinv p{margin:10px 0 0;color:var(--z400);font-size:13px;max-width:none}.vinv p b{color:var(--z100);font-weight:500}
+.lgn .go.gh{background:none;border:1px solid var(--z700);color:var(--z200)}
+.lgn .lk{font-size:13px;color:var(--z400);text-decoration:underline;text-decoration-color:var(--z700);text-underline-offset:3px}
+.lgn .who{justify-content:center;font-size:13px;color:var(--z400)}.lgn .who b{color:var(--z100);font-weight:500}
+.lgn .vleg{display:flex;justify-content:center;gap:16px;font-size:12px;color:var(--z500)}
+.lgn .dead{font-size:14px;line-height:1.5;color:var(--z300)}.lgn .dead b{display:block;font-size:18px;font-weight:600;color:var(--z100);margin-bottom:4px}
+/* the accept step's card, with the invite line it gains */
+.vacc{width:100%;max-width:448px;text-align:left;background:var(--z900);border:1px solid var(--z700);border-radius:12px}
+.vacc .h{padding:16px 20px 8px}.vacc .h b{display:block;font-size:18px;font-weight:600;color:var(--z100)}.vacc .h span{font-size:14px;color:var(--z400)}.vacc .h span b{display:inline;font-size:14px;font-weight:500}
+.vacc .c{padding:0 20px 12px;display:flex;flex-direction:column;gap:10px;font-size:14px;color:var(--z400)}
+.vacc .dr{display:flex;align-items:center;justify-content:space-between;min-height:40px;border-bottom:1px solid var(--z800);font-size:14px;color:var(--z100)}.vacc .dr span{font-size:12px;color:var(--z500)}.vacc .dr a{font-size:13px;color:var(--z300)}
+.vacc .dr:first-of-type{border-top:1px solid var(--z800)}
+.vacc .j{border:1px solid var(--z800);border-radius:5px;background:var(--note);padding:8px 12px;color:var(--z300);font-size:13px}.vacc .j b{color:var(--z100);font-weight:500}
+.vacc .f{display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--z800);padding:12px 20px}
+.vacc .f .btn{height:32px;padding:0 12px;font-size:14px}
+/* the sequence: steps in the order they happen */
+.vseq{list-style:none;padding:0;margin:0 0 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;counter-reset:s}
+.vseq li{counter-increment:s;position:relative;max-width:none;margin:0;border:1px solid var(--rule);border-radius:6px;padding:10px 12px 10px 40px;font-size:14px;line-height:1.45;color:var(--soft)}
+.vseq li::before{content:counter(s);position:absolute;left:12px;top:10px;width:18px;height:18px;border-radius:9px;display:grid;place-items:center;background:var(--ink);color:var(--bg);font:600 11px Inter,system-ui,sans-serif}
+.vseq li b{display:block;color:var(--ink);font-weight:600}
+.vas{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;font-size:14px;color:var(--soft)}
+.vas .pg{margin:0}.vas .pg[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media(max-width:700px){.vst{height:640px}.vdh,.vdb{padding-inline:14px}}
+.vg2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,500px),1fr));gap:22px;margin:0 0 14px;align-items:start}
+.vg2 figure,.vg1{margin:0}.vg2 figcaption,.vg1 figcaption{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:62ch}.vg2 figcaption b,.vg1 figcaption b{color:var(--ink)}
+.vg2 .vst{margin:0}
+.gf .say{flex:1 1 100%}.gf .ver{flex:1 1 100%;margin:0;font-size:12px;color:var(--r400)}
+.vm .vctl .vsel{flex:1;width:auto}
+.phl{width:375px;max-width:100%;border-radius:18px;border-color:var(--z700)}
+.psh .hd2 .vinf{margin-right:0}
+.lgn.v .bm{display:inline-grid}.lgn.v{min-height:480px}
+.lgn .who{gap:0}
+.vacc .f .btn{white-space:nowrap}
+.vg2 .vst{height:600px}
+.dga .btn{height:40px;padding:0 16px;font-size:14px}
+/* the inherited .gh (a row of baseline-aligned labels) also matches a ghost button: centre it again */
+.vd .btn.gh,.dga .btn.gh,.vm .btn.gh,.vacc .btn{display:inline-flex;align-items:center;justify-content:center}
+/* ADDITIONS FOR CHANGE reaper-project */
+/* the desk specimen: the page ground with one panel on it, and room for a dialog over it */
+.rx{position:relative;color-scheme:dark;background:var(--z950);border:1px solid var(--z800);border-radius:12px;padding:16px;color:var(--z100);font:14px/1.5 Inter,system-ui,sans-serif;overflow:hidden;margin:0 0 14px}
+.rx.dl{min-height:600px}.rx.dm{min-height:0;padding:0}.rx.dm>.pn{border:0;border-radius:0}
+.rx .btn,.ph .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.rx .btn.pri{color:var(--z950)}.rx .btn.f8{height:32px;padding:0 14px}
+.sg.am button[aria-pressed=true]{background:var(--a500);color:var(--z950);font-weight:500}
+/* the index row: patterns.md §1, C2 */
+.ixr{display:flex;flex-wrap:wrap;gap:4px 16px;border-bottom:1px solid var(--z800);padding:8px 12px 0}
+.ixr span{display:flex;align-items:baseline;gap:6px;border-bottom:2px solid transparent;margin-bottom:-1px;padding-bottom:6px;font-size:12px;color:var(--z400)}
+.ixr span.on{border-color:var(--a500);color:var(--z100)}.ixr i{font:normal 10px ui-monospace,Menlo,monospace;color:var(--z500)}
+/* the Recorder table: RecorderTable.tsx */
+.rt{padding:12px}.rcb{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}
+.rcb .ct{font:10px ui-monospace,Menlo,monospace;color:var(--z500)}.rcb .rcg{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px}
+.rts{overflow:auto}.rts.cap{max-height:460px}
+.rt .st th{background:none;padding:4px 8px;border-bottom:1px solid var(--z800)}
+.rt .st td.tn{font-family:ui-monospace,Menlo,monospace;color:var(--z400);width:52px}
+.rt .st td.as{color:var(--z500)}.rt .st td.pl{color:var(--z300)}
+.rt .in{width:100%;min-width:150px}.rt td.as .in{min-width:110px}
+.am{color:var(--a300)}.rdw{color:var(--r300)}
+.rer{border:1px solid var(--r800);background:var(--r950);color:var(--r300);border-radius:6px;padding:8px 12px;font-size:12px;margin:0 0 8px}
+.rt .em,.mrs .em{margin:0;padding:8px;font-size:12px;color:var(--z500);max-width:none}
+/* the export dialog: ConsoleExportDialog.tsx, max-w-md, figures in three columns, one tinted box */
+.xd{display:flex;flex-direction:column;gap:12px;font-size:14px;color:var(--z300)}
+.xd p{margin:0;max-width:none;color:var(--z300);font-size:14px;line-height:1.5}
+.xd .dkb{border-radius:6px;background:var(--z950_40);padding:8px 12px}.xd .dkb p{color:var(--z100)}
+.xd .dkb p.fn{font:12px/1.5 ui-monospace,Menlo,monospace;color:var(--z400);overflow-wrap:anywhere}.xd .dkb p.of{margin-top:4px;font-size:12px;color:var(--z500)}
+.xd dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px;margin:0}
+.xd dt{font-size:11px;color:var(--z500)}.xd dd{margin:0;font:12px/1.5 ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;color:var(--z100)}
+.xd .nb{display:flex;flex-direction:column;gap:8px;border:1px solid #f59e0b66;background:#f59e0b0d;border-radius:6px;padding:10px 12px}
+.xd .nb.red{border-color:#f8717166;background:#ef44440d}.xd .nb b{font-weight:600}
+.xd .nb p.it{font-size:12px;color:var(--z400)}.xd p.qt{font-size:12px;color:var(--z500)}
+.xd .nx{border:1px solid var(--z800);background:var(--note);border-radius:5px;padding:10px 12px}
+.xd b.am{color:var(--a300)}.xd b.rdw{color:var(--r300)}
+/* the phone's Recorder: §7b bar and overflow, §7c rows, tokens §7 sizes */
+.sws{flex:none;display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;border:1px solid var(--z700);border-radius:6px;background:var(--z900);padding:0 12px;color:var(--z100);font:14px Inter,system-ui,sans-serif}
+.pk{display:inline-flex;align-items:center;gap:6px;height:44px;border:1px solid var(--z700);border-radius:6px;background:var(--z900);padding:0 10px;color:var(--z100);font:14px Inter,system-ui,sans-serif;white-space:nowrap}
+.pk.tt{border:0;background:none;padding:0;font-weight:600}.mpb .g{flex:1}.tg44.bx4{border:1px solid var(--z700);background:var(--z900);color:var(--z400)}
+.prow.rr{cursor:default}.prow.rr .no{flex:none;width:40px;display:grid;place-items:center;font:12px ui-monospace,Menlo,monospace;color:var(--z400)}
+.prow.rr .ptx{padding-left:0}
+.pcnt{padding:10px 12px 6px;border-bottom:1px solid var(--z800);display:flex;gap:8px;align-items:baseline}.pcnt .ct{font:10px ui-monospace,Menlo,monospace;color:var(--z500)}
+.ped{display:grid;grid-template-columns:28px minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center;border-bottom:1px solid var(--row);padding:10px 12px}
+.ped .no{grid-row:1/3;align-self:start;line-height:40px;font:12px/40px ui-monospace,Menlo,monospace;color:var(--z400)}.ped .r1c{grid-column:2/4}
+.ped .in{width:100%;height:40px;font-size:14px;padding:0 10px}.ped .sm{font-size:12px;color:var(--z500)}
+.psv{flex:none;display:flex;gap:8px;border-bottom:1px solid var(--z800);padding:8px 12px}.psv .btn{height:44px;flex:1;font-size:14px}
+.ph .dgf{flex-direction:column-reverse}.ph .dgf .btn{height:44px;font-size:14px;width:100%}
+.ph .dg{max-height:85%}.ph .dgb{overflow-y:auto}.ph .dgh{flex:none;padding:10px 20px}.ph .dgf{flex:none}
+.ph .xd p.fn{font-size:12px}
+.ph.bar{height:auto}.ph.bar .phb{padding:16px}
+/* the page around the specimens */
+.ctl{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:0 0 10px;font-size:14px;color:var(--soft)}
+.ctl>span{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ctl button{font:inherit;font-size:14px;padding:5px 11px;border:1px solid var(--rule);border-radius:6px;background:none;color:var(--ink);cursor:pointer}
+.ctl button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.ctl button:focus-visible,.rx button:focus-visible,.rx select:focus-visible{outline:2px solid #f59e0b;outline-offset:2px}
+.sayl{min-height:22px;font-size:14px;color:var(--ink);margin:0 0 14px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,470px),1fr));gap:22px;margin:0 0 14px;align-items:start}
+.fcap .rv{margin:0 6px 0 0}.ph .av{display:grid;place-items:center;padding:0;line-height:1}
+.grid2 figure{margin:0}.grid2 figcaption,.fcap{font-size:14px;line-height:1.45;color:var(--soft);margin:0 0 8px;max-width:68ch}.grid2 figcaption b,.fcap b{color:var(--ink)}
+.rpt td,.rpt th,.rpt td:nth-child(n+3),.rpt th:nth-child(n+3){text-align:left}
+.rpt td{font-variant-numeric:tabular-nums}.rpt .sw{display:inline-block;width:3px;height:14px;border-radius:2px;margin-right:8px;vertical-align:middle}
+.rpt .no{color:var(--soft)}
+.wrp td{white-space:normal;vertical-align:top}.wrp td:nth-child(n){text-align:left}.wrp th:nth-child(n){text-align:left}
+.dkst .in,.dkst .btn{pointer-events:none}
+</style></head><body><main>
+<h1>A REAPER project from the Recorder table, with every input and output set</h1>
+<p>You route the recorder once, on Desk Routing. This change turns that table into a REAPER project that you download. Each track has its name, its color and its input. Each track that plays back for soundcheck has its output too.</p>
+<p>The change also repairs the table. Today a stereo channel takes one recorder track, so only its left side is recorded. It now takes two.</p>
+<div class="rvl"><span>Revisions:</span><span><span class="rv r1">Rev 1</span> the baseline, in normal ink</span><span>Each later revision gets its own color for the text it changes. Every specimen is tagged with the revision that last changed it.</span></div>
+
+<h2><i>§01</i>The Recorder table already knows every input and output, so the export starts there</h2>
+<p><b>Export to REAPER</b> is on the table's own bar, before the two buttons that change the table. It is not on the panel's bar, because that bar also serves Mains, Monitors and the other tables, and this file contains none of them.</p>
+<div class="ctl" id="ctl"></div>
+<p class="fcap"><span class="rv r1">Rev 1</span><b>Live.</b> Try this: start FOH from the old setup, then press Record every preamp. Or open the export on each desk.</p>
+<div id="live" class="rx dl"></div>
+<p class="sayl" id="say" role="status"></p>
+
+<h2><i>§02</i>A stereo channel takes two tracks, named L and R as a mix already is</h2>
+<p>The table already names the sides of a mix: <b>Main LR · L</b>. A channel now reads the same way, both where it records and where it plays back. Each side plays back from one track at most.</p>
+<div class="grid2">
+<figure><figcaption><span class="rv r1">Rev 1</span><b>Reading.</b> Record every preamp puts R on the track after L. On an M32, track 7 then plays into channel 7. Today every track after the first stereo channel is one off.</figcaption><div id="t-read" class="rx dm dkst"></div></figure>
+<figure><figcaption><span class="rv r1">Rev 1</span><b>Editing.</b> A stereo channel or mix has three entries in the list: L + R, L, and R. <b>L + R</b> fills this track and the next one. It is in the list only when the next track is free. Below the table is the Records list, opened on track 9.</figcaption><div id="t-edit" class="rx dm dkst"></div></figure>
+</div>
+<p><b>As</b> belongs to the channel, not to the side. The select is on the first of the two rows and the other row repeats the word. The two sides cannot disagree.</p>
+
+<h2><i>§03</i>A channel that records only its left side says so until you fix it</h2>
+<p>Setups made before this change keep their tracks. Nothing moves on its own. The row says <b>R not recorded</b>, and the strip that closes the panel counts these channels and names them.</p>
+<div class="grid2">
+<figure><figcaption><span class="rv r1">Rev 1</span><b>An old setup, opened after the change.</b> The words are amber. They state a fact about the plan and do not block anything.</figcaption><div id="t-old" class="rx dm dkst"></div></figure>
+<figure><figcaption><span class="rv r1">Rev 1</span><b>Record every preamp, when R has no room beside L.</b> It asks first, because it has to move tracks that you did not touch. If R fits beside L, nothing moves and nothing is asked.</figcaption><div id="d-ask" class="rx dkst" style="min-height:430px"></div></figure>
+</div>
+<p>Tracks that record a mix never move. Neither do tracks that only play back.</p>
+
+<h2><i>§04</i>The export has a dialog, because the file leaves one step to you</h2>
+<p>A project file cannot choose the audio device. If you do not choose it, track 1 records whatever the laptop uses as input 1. A direct download has nowhere to say that. The dialog also shows the figures, so you can compare them with your input list before you leave for the venue.</p>
+<p>Its shape is the one from <b>Export to console</b>: what you get, the figures, then what is different from the plan. Nothing in it blocks the download.</p>
+<div class="grid2">
+<figure><figcaption><span class="rv r1">Rev 1</span><b>Nothing to report.</b> The figures, one quiet line, and your step.</figcaption><div id="d-ok" class="rx dkst" style="min-height:560px"></div></figure>
+<figure><figcaption><span class="rv r1">Rev 1</span><b>Two notices.</b> Keys has its sides on tracks 6 and 20, so it becomes two mono tracks. Overheads records one side.</figcaption><div id="d-am" class="rx dkst" style="min-height:660px"></div></figure>
+<figure><figcaption><span class="rv r1">Rev 1</span><b>Tracks past the recorder.</b> This desk changed from an LV1 to an M32, so it kept two tracks that the card does not have. The box takes the color of its worst line, as in the console export.</figcaption><div id="d-red" class="rx dkst" style="min-height:600px"></div></figure>
+</div>
+
+<h2><i>§05</i>One recorder track becomes one REAPER track, and a stereo pair becomes one stereo track</h2>
+<p>This is what the file from FOH's filled table contains. The input number is the recorder track number.</p>
+<p class="fcap"><span class="rv r1">Rev 1</span>Computed from the same sample as §01. This is the plan for the file. <b>Nobody has opened such a file in REAPER yet.</b></p>
+<div class="tbl" id="rpt"></div>
+<ul>
+<li>A track that records is armed. Input monitoring is off.</li>
+<li>A track that plays into a channel has the output with the same number, and its master send is off. Playback goes only to that channel.</li>
+<li>A track that records a mix and plays into nothing has no output of its own.</li>
+<li>A track that only plays back, such as walk-in music, is not armed.</li>
+<li>The master has no output to the recorder. REAPER normally sends its master to outputs 1 and 2, and here those are Kick and Snare. See §09.</li>
+<li>The sample rate stays with the device.</li>
+</ul>
+
+<h2><i>§06</i>The button is there when there is a file to make, and gone when there is not</h2>
+<div class="grid2">
+<figure><figcaption><span class="rv r1">Rev 1</span><b>No recorder.</b> As today. The sentence is the whole table.</figcaption><div id="s-none" class="rx dm dkst"></div></figure>
+<figure><figcaption><span class="rv r1">Rev 1</span><b>A recorder with no tracks.</b> No export yet. The line says what makes it appear.</figcaption><div id="s-empty" class="rx dm dkst"></div></figure>
+<figure><figcaption><span class="rv r1">Rev 1</span><b>While you edit.</b> The bar holds Save tracks and Cancel, as today. The file comes from the saved table, so there is no export until you save or cancel.</figcaption><div id="s-edit" class="rx dm dkst"></div></figure>
+<figure><figcaption><span class="rv r1">Rev 1</span><b>A viewer.</b> The export is the only button. Every role can export, as with the PDF and the console file.</figcaption><div id="s-view" class="rx dm dkst"></div></figure>
+<figure><figcaption><span class="rv r1">Rev 1</span><b>A Generic desk.</b> It has no showfile, but it has a recorder with a track count that you typed. REAPER needs no more than that, so it gets the same file.</figcaption><div id="s-gen" class="rx dkst" style="min-height:560px"></div></figure>
+</div>
+<p><b>Several desks.</b> A recorder belongs to one desk, so each desk has its own project. The export takes the desk you selected, and the dialog says which one it is: <b>1 of 3</b>. The desk's name is in the file name.</p>
+
+<h2><i>§07</i>The phone exports too, because a download needs no precision</h2>
+<p>Only dragging on a drawing stays at the desk (patterns.md §7g), and every phone screen reaches the export it has (§7h). The three buttons are 28 px high in the table today. They move to the panel's <b>⋯</b> menu, where each is a 52 px row.</p>
+<div class="phs2">
+<figure><figcaption><span class="rv r1">Rev 1</span><b>The table as rows.</b> Four columns do not fit 343 px. Each track is a title and a subtitle, 44 px high.</figcaption><div id="p-read" class="dkst"></div></figure>
+<figure><figcaption><span class="rv r1">Rev 1</span><b>The menu.</b> The export is first.</figcaption><div id="p-more" class="dkst"></div></figure>
+<figure><figcaption><span class="rv r1">Rev 1</span><b>The dialog.</b> Centered, as every dialog is. Its buttons are 44 px high and stack, with the download on top.</figcaption><div id="p-dlg" class="dkst"></div></figure>
+<figure><figcaption><span class="rv r1">Rev 1</span><b>Editing.</b> The same fields, stacked. Fields are 40 px, the app's phone size. Buttons are 44 px.</figcaption><div id="p-edit" class="dkst"></div></figure>
+<figure><figcaption><span class="rv r1">Rev 1</span><b>A viewer.</b> One action does not get a menu, so the export is its own 44 px button.</figcaption><div id="p-view" class="dkst"></div></figure>
+</div>
+
+<h2><i>§08</i>Two rules that design/ has to gain before this ships</h2>
+<p>Nothing in <code>design/</code> is changed yet. Your approval covers these two edits, both in patterns.md §5, under "A loss, stated before an action".</p>
+<div class="tbl"><table class="wrp"><thead><tr><th>Today</th><th>Proposed</th></tr></thead><tbody>
+<tr><td>A preview with no line is not shown. The change is applied at once.</td><td>An export is the exception. Its dialog always opens, because it states the file, and for REAPER also the step that the file cannot do.</td></tr>
+<tr><td>The words are Left out, Changed, Moved and Fits again.</td><td>Add <b>One side</b>, amber: a stereo channel whose plan has only one side recorded.</td></tr>
+</tbody></table></div>
+
+<h2><i>§09</i>Five questions to settle, each with the answer drawn here</h2>
+<ol class="dec">
+<li><b>Can Record every preamp move tracks to make room for R?</b> Drawn: yes, after it asks. The alternative puts R on the first free track. Every old setup then gives split stereo channels in REAPER.</li>
+<li><b>What if only the left input of a stereo channel is patched?</b> Drawn: Record every preamp still takes both tracks. R records silence until you patch it, and no track numbers change when you do.</li>
+<li><b>Does the REAPER master stay silent?</b> Drawn: yes, so nothing leaks into channels 1 and 2. The cost is that you hear nothing in REAPER until you give the master an output.</li>
+<li><b>Does a stereo mix follow the stereo channel rule?</b> Drawn: yes. Main LR on tracks 31 and 32 is one stereo track.</li>
+<li><b>Do tracks stay armed for soundcheck?</b> Drawn: yes, one file does both jobs. Before a soundcheck, use Play and not Record.</li>
+</ol>
+
+<h2><i>§10</i>Left out on purpose</h2>
+<ul>
+<li>No choice of audio device or sample rate in PatchPlanner. Both belong to the computer that records.</li>
+<li>No second file for soundcheck. One project records and plays back.</li>
+<li>No plugins, buses, folders, markers or tempo. The file is an input list, not a mix template.</li>
+<li>No other recording programs.</li>
+<li>No import from REAPER, and no update of a project you already downloaded. After you change the table, you download again.</li>
+<li>No export of all desks at once.</li>
+<li>No automatic repair of old setups. The table shows them, and you decide.</li>
+<li>No REAPER button on the audio tabs beside Export to console. The Recorder table is the only place that shows what the file will contain.</li>
+</ul>
+</main>
+<script>
+{
+/* ---------- sample ---------- */
+const C=(id,num,name,c,st=0,o={})=>({id:'c'+id,num,name,c,st,pre:true,...o}), M=(id,name,c,st)=>({id:'m'+id,name,c,st,mix:true});
+const R='#ef4444',O='#f97316',Y='#eab308',G='#22c55e',B='#3b82f6',V='#a855f7';
+const EVENT='Harbour Stage';
+const side=(r,p,m='soundcheck')=>({r:r||'',p:p||'',m});
+const DESKS=()=>({
+ foh:{name:'FOH',model:'M32 Live',eng:'x32',tracks:32,mixes:9,x:[C(1,1,'Kick',R),C(2,2,'Snare',R),C(3,3,'Hi-hat',R),C(4,4,'Tom',R),C(5,5,'Overheads',O,1),C(6,7,'Bass',G),C(7,8,'Guitar',B),C(8,9,'Keys',V,1),C(9,11,'Lead vocal',Y),C(10,12,'Backing vocal',Y),C(11,1,'Walk-in','',1,{aux:1,pre:false}),M(1,'Main LR','',1)],t:{}},
+ mon:{name:'Monitors',model:'LV1 32',eng:'lv1',tracks:64,mixes:12,x:[C(21,1,'Kick',R),C(22,2,'Snare',R),C(23,3,'Overheads',O,1),C(24,4,'Bass',G),C(25,5,'Keys',V,1),C(26,6,'Lead vocal',Y),M(2,'L/R','',1)],
+  t:{1:side('c21:0','c21:0'),2:side('c22:0','c22:0'),3:side('c23:0','c23:0'),5:side('c24:0','c24:0'),6:side('c25:0','c25:0'),7:side('c26:0','c26:0'),20:side('c25:1','c25:1')}},
+ gen:{name:'Broadcast',model:'',eng:'generic',tracks:24,mixes:2,x:[C(31,1,'Presenter',Y),C(32,2,'Guest',Y),C(33,3,'Room',B,1),M(3,'Main LR','',1)],
+  t:{1:side('c31:0','c31:0'),2:side('c32:0','c32:0'),3:side('c33:0','c33:0'),4:side('c33:1','c33:1'),23:side('m3:0'),24:side('m3:1')}},
+});
+const EXTRA={29:side('','c11:0','source'),30:side('','c11:1','source'),31:side('m1:0'),32:side('m1:1')};
+const clone=o=>JSON.parse(JSON.stringify(o));
+function start(kind){const d=DESKS().foh;if(kind==='empty')return d;d.t=clone(EXTRA);
+ if(kind==='old'){let n=1;for(const c of d.x)if(!c.mix&&c.pre)d.t[n++]=side(c.id+':0',c.id+':0');d.t[29]=side('','c11:0','source');d.t[30]=side('','c11:1','source')}
+ else fill(d);return d}
+/* ---------- model ---------- */
+const byId=(d,k)=>d.x.find(x=>x.id===k.split(':')[0]), sd=k=>+k.split(':')[1];
+const num=(d,x)=>{const n=x.st?(d.eng==='lv1'?`${x.num} S`:`${x.num}–${x.num+1}`):`${x.num}`;return x.aux?`Aux ${n}`:n};
+const lab=(d,k,pre)=>{if(!k)return '—';const x=byId(d,k),s=x.st?` · ${sd(k)?'R':'L'}`:'';return x.mix?x.name+s:`${pre?'Preamp · ':''}${num(d,x)} ${x.name}${s}`};
+const deskL=d=>d.model?`${d.name} · ${d.model}`:d.name;
+const recL=d=>d.eng==='x32'?'Card':d.eng==='lv1'?'SoundGrid recorder':'Recorder';
+const recN=d=>d.eng==='x32'?'the card':"the recorder";
+const used=t=>Object.values(t).filter(e=>e.r||e.p).length;
+const nums=t=>Object.keys(t).map(Number).filter(n=>t[n].r||t[n].p).sort((a,b)=>a-b);
+const pl=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sides=(d,x,f)=>[0,1].map(s=>nums(d.t).find(n=>d.t[n][f]===`${x.id}:${s}`));
+const oneSide=d=>d.x.filter(x=>x.st&&!x.mix).filter(x=>{const [a,b]=sides(d,x,'r');return !!a!==!!b});
+function joins(d,a,b){const f=(i,j)=>{if(!i&&!j)return true;if(!i||!j)return false;const x=byId(d,i);return !!x.st&&byId(d,j)===x&&sd(i)===0&&sd(j)===1};return !!b&&f(a.r,b.r)&&f(a.p,b.p)}
+function reaper(d){const out=[],ns=nums(d.t).filter(n=>n<=d.tracks);
+ for(let i=0;i<ns.length;i++){const n=ns[i],e=d.t[n],k=e.r||e.p,x=byId(d,k),st=ns[i+1]===n+1&&joins(d,e,d.t[n+1]);
+  out.push({ch:st?[n,n+1]:[n],name:x.name+(x.st&&!st?(sd(k)?' R':' L'):''),c:x.c,rec:!!e.r,play:e.p?e.m:'',x,st});if(st)i++}
+ return out}
+function notices(d){const L=[],past=nums(d.t).filter(n=>n>d.tracks),rp=reaper(d);
+ if(past.length)L.push(['Left out',`${pl(past.length,'track')} past ${recN(d)}'s ${d.tracks}.`,past.map(n=>`track ${n}`)]);
+ const ap=d.x.filter(x=>x.st&&['r','p'].some(f=>sides(d,x,f).every(n=>n&&n<=d.tracks))&&!rp.some(o=>o.x===x&&o.st));
+ if(ap.length)L.push(['Changed',ap.length===1?'1 stereo channel becomes two mono tracks, because its recorder tracks are not side by side.':`${ap.length} stereo channels become two mono tracks each, because their recorder tracks are not side by side.`,ap.map(x=>`${x.name} on ${sides(d,x,'r').join(' and ')}`)]);
+ const one=oneSide(d);
+ if(one.length)L.push(['One side',one.length===1?'1 stereo channel has only one side recorded, so it becomes a mono track.':`${one.length} stereo channels have only one side recorded, so each becomes a mono track.`,one.map(x=>`${x.name} ${sides(d,x,'r')[0]?'L':'R'}`)]);
+ return L}
+/* Record every preamp. Returns what it would move; writes only with go. */
+function fill(d,go=true){const t=clone(d.t),free=n=>n<=d.tracks&&!(t[n]&&(t[n].r||t[n].p));
+ const pre=d.x.filter(x=>!x.mix&&x.pre);
+ const ask=pre.some(x=>{if(!x.st)return false;const [a,b]=sides(d,x,'r');return a&&!b&&!free(a+1)});
+ const before={};nums(d.t).forEach(n=>{if(d.t[n].r)before[d.t[n].r]=n});
+ let added=0;const moved=[];
+ const put=(x,s,n)=>{const k=`${x.id}:${s}`;t[n]=side(k,k)};
+ if(ask){nums(t).forEach(n=>{if(t[n].r&&!byId(d,t[n].r).mix)delete t[n]});
+  for(const x of pre){let n=1;while(!(free(n)&&(!x.st||free(n+1))))n++;for(let s=0;s<=x.st;s++){put(x,s,n+s);const w=before[`${x.id}:${s}`];if(!w)added++;else if(w!==n+s)moved.push([x.name+(x.st?(s?' R':' L'):''),w,n+s])}}}
+ else for(const x of pre){const [a,b]=sides(d,x,'r');if(x.st&&a&&!b){put(x,1,a+1);added++;continue}if(a||b)continue;let n=1;while(!(free(n)&&(!x.st||free(n+1))))n++;for(let s=0;s<=x.st;s++){put(x,s,n+s);added++}}
+ if(go)d.t=t;return {ask,moved,added,t}}
+/* ---------- icons ---------- */
+const P={dl:'<path d="M12 15V3M7 10l5 5 5-5M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',x:'<path d="M18 6 6 18M6 6l12 12"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',down:'<path d="m6 9 6 6 6-6"/>',search:'<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',mic:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>',pen:'<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',cable:'<path d="M4 9V5h4v4M6 9v5a4 4 0 0 0 8 0v-4a4 4 0 0 1 8 0v5"/>',home:'<path d="M3 11 12 3l9 8v10H3Z"/>',cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',pkg:'<path d="M3 8 12 3l9 5v8l-9 5-9-5ZM3 8l9 5 9-5M12 13v8"/>'};
+const I=(k,c='')=>`<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${P[k]}</svg>`;
+/* ---------- the table ---------- */
+function opts(d,t,n,f){const cur=t[n]?.[f]||'',nx=t[n+1]?.[f]||'',o=['<option value="">—</option>'];
+ const xs=f==='r'?[...d.x.filter(x=>!x.mix),...d.x.filter(x=>x.mix)]:d.x.filter(x=>!x.mix);
+ for(const x of xs){const nm=x.mix?x.name:`${f==='r'?'Preamp · ':''}${num(d,x)} ${x.name}`;
+  if(!x.st){o.push(`<option value="${x.id}:0" ${cur===x.id+':0'?'selected':''}>${esc(nm)}</option>`);continue}
+  if(n<d.tracks&&(!nx||nx===x.id+':1'))o.push(`<option value="${x.id}:LR">${esc(nm)} · L + R</option>`);
+  for(const s of [0,1])o.push(`<option value="${x.id}:${s}" ${cur===x.id+':'+s?'selected':''}>${esc(nm)} · ${s?'R':'L'}</option>`)}
+ return o.join('')}
+const asRow=(t,n)=>{const e=t[n];if(!e?.p)return null;const id=e.p.split(':')[0];const first=nums(t).find(m=>t[m].p&&t[m].p.split(':')[0]===id);return first===n};
+const missing=(d,k)=>{if(!k)return '';const x=byId(d,k);if(!x.st||x.mix)return '';const [a,b]=sides(d,x,'r');return a&&b?'':` <span class="am">· ${sd(k)?'L':'R'} not recorded</span>`};
+function table(d,o={}){
+ if(o.norec)return `<div class="rt"><p class="em">This desk has no recorder. Declare it on the desk's card in Rig.</p></div>`;
+ const t=o.edit||d.t,u=used(t),ed=!!o.edit;
+ let bt='';
+ if(ed)bt=`<button class="btn xs" style="background:var(--a500);border-color:var(--a500);color:var(--z950)" data-a="save">Save tracks</button><button class="btn xs gh" style="height:28px" data-a="cancel">Cancel</button>`;
+ else{if(u)bt+=`<button class="btn xs ol" data-a="export">${I('dl','s')}Export to REAPER</button>`;if(!o.ro)bt+=`<button class="btn xs ol" data-a="fill">Record every preamp</button><button class="btn xs ol" data-a="edit">Edit tracks</button>`}
+ let ns=ed?Array.from({length:d.tracks},(_,i)=>i+1):nums(t);if(o.rows)ns=ns.filter(n=>o.rows.includes(n));
+ const rows=ns.map(n=>{const e=t[n]||side();
+  if(ed)return `<tr><td class="tn">${n}</td><td><select class="in" id="r${n}" data-f="r" data-n="${n}" aria-label="Track ${n} records">${opts(d,t,n,'r')}</select></td><td><select class="in" id="p${n}" data-f="p" data-n="${n}" aria-label="Track ${n} plays into">${opts(d,t,n,'p')}</select></td><td class="as">${!e.p?'':asRow(t,n)?`<select class="in" id="m${n}" data-f="m" data-n="${n}" aria-label="Track ${n} plays as"><option value="soundcheck">Soundcheck</option><option value="source" ${e.m==='source'?'selected':''}>Source</option></select>`:e.m}</td></tr>`;
+  const over=n>d.tracks?' <span class="rdw">over</span>':'';
+  return `<tr><td class="tn">${n}${over}</td><td>${esc(lab(d,e.r,true))}${missing(d,e.r)}</td><td class="pl">${esc(lab(d,e.p))}</td><td class="as">${e.p?e.m:''}</td></tr>`}).join('');
+ return `<div class="rt"><div class="rcb"><span class="lab2">${recL(d)}</span><span class="ct">${u}/${d.tracks} tracks</span><span class="rcg">${bt}</span></div>${o.err?`<p class="rer" role="alert">${esc(o.err)}</p>`:''}<div class="rts ${o.cap?'cap':''}"><table class="st"><thead><tr><th>Track</th><th>Records</th><th>Plays into</th><th>As</th></tr></thead><tbody>${rows}</tbody></table>${!u&&!ed?`<p class="em">No tracks routed yet.${o.ro?'':' Route one, and you can export a REAPER project.'}</p>`:''}</div></div>`}
+const stripT=(d,o={})=>{const s=o.norec?[]:oneSide(d);return [s.length,`<span class="mono" style="color:var(--z300)">${esc(deskL(d))}</span><span class="mono">${d.mixes} mixes</span>${s.length?`<span class="am">${pl(s.length,'stereo channel')} ${s.length===1?'records':'record'} one side: ${s.map(x=>x.name).join(', ')}</span>`:''}`]};
+const strip=(d,o)=>{const [n,h]=stripT(d,o);return `<div class="status ${n?'warn':''}">${h}</div>`};
+const IDX=d=>{const lv=d.eng==='lv1';return [['Mains','1/1'],[lv?'Groups':'Subgroups','2/8'],['Monitors','6/16'],['FX','2/8'],['Matrices','0/6'],['DCAs','4/8'],['Mute groups','2/6']]};
+function panel(d,o={}){
+ return `<div class="pn"><div class="pb"><span class="t">Desk routing</span><span class="sg am"><button aria-pressed="true">Matrix</button><button aria-pressed="false">Flow</button></span>${o.all?`<span class="sg">${Object.entries(o.all).map(([k,v])=>`<button data-a="desk" data-v="${k}" aria-pressed="${v===d}">${esc(deskL(v))}</button>`).join('')}</span>`:''}<span class="g"></span></div><div class="ixr">${IDX(d).map(([a,b])=>`<span>${a}<i>${b}</i></span>`).join('')}<span class="on">Recorder<i>${o.norec?'—':d.tracks}</i></span></div>${table(d,o)}${strip(d,o)}</div>`}
+const slim=(d,o={})=>`<div class="pn">${table(d,o)}${strip(d,o)}</div>`;
+/* ---------- dialogs ---------- */
+const WI={'Left out':'rdw',Changed:'am','One side':'am',Moved:'am'};
+const box=L=>`<div class="nb ${L.some(l=>l[0]==='Left out')?'red':''}">${L.map(([w,x,it])=>`<div><p><b class="${WI[w]}">${w}</b> · ${esc(x)}</p>${it?.length?`<p class="it">${it.slice(0,4).map(esc).join(', ')}${it.length>4?`, … ${it.length-4} more`:''}</p>`:''}</div>`).join('')}</div>`;
+const shell=(title,body,foot)=>`<div class="ov"><div class="dg" role="dialog" aria-label="${title}"><div class="dgh"><b>${title}</b><button class="dgx" data-a="close" aria-label="Close">${I('x')}</button></div><div class="dgb"><div class="xd">${body}</div></div><div class="dgf">${foot}</div></div></div>`;
+const file=d=>`${EVENT}-${d.name}.rpp`;
+function exportDlg(d,of){const rp=reaper(d),L=notices(d),n=f=>rp.filter(f).length;
+ const F=[['REAPER tracks',rp.length],['Of them stereo',n(o=>o.st)],['Recorder tracks',`${nums(d.t).filter(x=>x<=d.tracks).length} of ${d.tracks}`],['Armed to record',n(o=>o.rec)],['Soundcheck',n(o=>o.play==='soundcheck')],['Source',n(o=>o.play==='source')]];
+ const dev=d.eng==='x32'?"the desk's card":d.eng==='lv1'?'the SoundGrid driver':'your recorder';
+ return shell('Export to REAPER',`<div class="dkb"><span class="lab2">Desk</span><p>${esc(deskL(d))}</p><p class="fn">${esc(file(d))}</p>${of?`<p class="of">The desk selected on the sheet, ${of}. To export another, close this and pick it there.</p>`:''}</div><dl>${F.map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>${L.length?box(L):'<p class="qt">Every recorder track goes into the file.</p>'}<div class="nx"><p>In REAPER, choose ${dev} as the audio device. The file cannot choose it for you.</p></div>`,
+ `<button class="btn gh f8" data-a="close">Cancel</button><button class="btn pri f8" data-a="download">Download project</button>`)}
+function askDlg(d){const f=fill(d,false),k=oneSide(d).length;
+ return shell('Record every preamp',`<p>${k===1?'1 stereo channel records':k+' stereo channels record'} one side, and the track beside it is taken. To put R beside L, other tracks have to move.</p>${box([['Moved',pl(f.moved.length,'track')+'.',f.moved.map(m=>`${m[0]} ${m[1]} → ${m[2]}`)],['Changed','Recordings and projects you already made keep the old track order.']])}`,
+ `<button class="btn gh f8" data-a="close">Back</button><button class="btn pri f8" data-a="dofill">Move ${f.moved.length}, add ${f.added}</button>`)}
+/* ---------- phone ---------- */
+function phone(d,o={}){const t=d.t;
+ const rows=nums(t).map(n=>{const e=t[n];return `<div class="prow rr"><span class="no">${n}</span><span class="ptx"><span class="pt1">${esc(e.r?lab(d,e.r,true):'Records nothing')}${missing(d,e.r)}</span><span class="pt2">${e.p?`Into ${esc(lab(d,e.p))} · ${e.m}`:'Plays into nothing'}</span></span></div>`}).join('');
+ const ed=[4,5,6,7].map(n=>{const e=t[n]||side();return `<div class="ped"><span class="no">${n}</span><select class="in r1c" aria-label="Records">${opts(d,t,n,'r')}</select><select class="in" aria-label="Plays into">${opts(d,t,n,'p')}</select>${asRow(t,n)?`<select class="in" aria-label="As"><option>Soundcheck</option></select>`:`<span class="sm">${e.p?e.m:''}</span>`}</div>`}).join('');
+ const [w,h]=stripT(d);
+ const body=`<div class="mpn"><div class="mpb"><button class="pk tt">${esc(deskL(d))}${I('down','s')}</button><span class="g"></span><button class="tg44 bx4" aria-label="Search">${I('search')}</button><span class="mseg"><button class="on">Sheet</button><button>Matrix</button></span><button class="pk">Recorder${I('down','s')}</button>${o.edit?'':`<button class="tg44 bx4" aria-label="${o.ro?'Export to REAPER':'More actions'}">${I(o.ro?'dl':'more')}</button>`}</div>${o.edit?`<div class="psv"><button class="btn gh" style="border-color:transparent;background:none;height:44px">Cancel</button><button class="btn pri" style="height:44px">Save tracks</button></div>`:''}<div class="mrs"><div class="pcnt"><span class="lab2">${recL(d)}</span><span class="ct">${used(t)}/${d.tracks} tracks</span></div>${o.edit?ed:o.bar?'':rows}</div>${o.bar?'':`<div class="mst"><span style="display:flex;flex-wrap:wrap;gap:2px 12px;padding:6px 0">${h}</span></div>`}</div>`;
+ const act=(i,l)=>`<button class="par">${I(i)}<span>${l}</span></button>`;
+ const over=o.more?`<div class="pov"><div class="psh fl"><div class="hd2"><div><b>${esc(deskL(d))}</b></div><button class="tg44" aria-label="Close">${I('x','l')}</button></div><div class="bd2">${act('dl','Export to REAPER')}${act('mic','Record every preamp')}${act('pen','Edit tracks')}</div></div></div>`:o.dlg?exportDlg(d,'1 of 3'):'';
+ return `<div class="ph ${o.bar?'bar':''}"><div class="phh"><span><span class="bm">${I('cable')}</span>${EVENT}</span><span class="av">AN</span></div><div class="phb"><button class="sws">Desk Routing${I('down')}</button>${body}</div>${o.bar?'':`<div class="mnv">${[['home','Dashboard'],['cal','Events'],['pkg','Inventories'],['more','More']].map(([i,l],n)=>`<span class="${n===1?'on':''}">${I(i,'l')}${l}</span>`).join('')}</div>`}${over}</div>`}
+/* ---------- held specimens ---------- */
+const $=id=>document.getElementById(id),put=(id,h)=>$(id).innerHTML=h;
+const full=start('full'),old=start('old'),D=DESKS();
+const FIRST=[1,2,3,4,5,6,7,8,9,10,11,12,29,30,31,32];
+put('t-read',slim(full));
+{const d=clone(full);const t=clone(d.t);delete t[9];delete t[10];d.t=t;put('t-edit',`<div class="pn">${table(d,{edit:t,rows:[4,5,6,7,8,9,10]})}</div><div class="pn" style="margin:0 12px 12px;padding:8px 0;max-width:340px;background:var(--z900);border:1px solid var(--z700);border-radius:6px" aria-label="The Records list opened on track 9">${['—','…','Preamp · 8 Guitar','Preamp · 9–10 Keys · L + R','Preamp · 9–10 Keys · L','Preamp · 9–10 Keys · R','Preamp · 11 Lead vocal','…','Main LR · L + R','Main LR · L','Main LR · R'].map((s,i)=>`<div style="padding:3px 12px;${i===3?'background:var(--z700);color:var(--z100)':''}">${s}</div>`).join('')}</div>`)}
+put('t-old',slim(old));put('d-ask',askDlg(old));
+put('d-ok',exportDlg(full));put('d-am',exportDlg(D.mon));
+{const d=clone(full);d.t[33]=side('c10:0');d.t[34]=side('c9:0');put('d-red',exportDlg(d))}
+put('s-none',slim(full,{norec:1}));put('s-empty',slim(start('empty')));put('s-edit',slim(full,{edit:full.t,rows:[1,2,3]}));put('s-view',slim(D.mon,{ro:1}));put('s-gen',exportDlg(D.gen,'3 of 3'));
+put('p-read',phone(full));put('p-more',phone(full,{more:1}));put('p-dlg',phone(full,{dlg:1}));put('p-edit',phone(full,{edit:1}));put('p-view',phone(full,{ro:1,bar:1}));
+const chs=a=>a.length===2?`${a[0]} and ${a[1]}, stereo`:a[0],no='<span class="no">none</span>';
+put('rpt',`<table class="rpt"><thead><tr><th>REAPER track</th><th>Input</th><th>Armed</th><th>Output</th><th>Master send</th></tr></thead><tbody>${reaper(full).map(o=>`<tr><td><span class="sw" style="background:${o.c||'#71717a'}"></span>${esc(o.name)}</td><td>${o.rec?chs(o.ch):no}</td><td>${o.rec?'yes':'no'}</td><td>${o.play?chs(o.ch)+(o.play==='source'?' (source)':''):no}</td><td>${o.play?'off':'on'}</td></tr>`).join('')}</tbody></table>`);
+/* held specimens are pictures: out of the tab order */
+document.querySelectorAll('.dkst').forEach(e=>e.inert=true);
+/* ---------- the live panel ---------- */
+const L={desks:DESKS(),cur:'foh',from:'full',ro:false,edit:null,dlg:'',err:''};L.desks.foh=start('full');
+const say=s=>$('say').textContent=s;
+function draw(){const d=L.desks[L.cur],keys=Object.keys(L.desks),y=document.querySelector('#live .rts')?.scrollTop||0;
+ const b=(a,v,l,on)=>`<button data-a="${a}" data-v="${v}" aria-pressed="${on}">${l}</button>`;
+ put('ctl',`<span>FOH starts from ${b('from','full','filled after the change',L.from==='full')}${b('from','old','an old setup',L.from==='old')}${b('from','empty','no tracks',L.from==='empty')}</span><span>You are ${b('role','c','a contributor',!L.ro)}${b('role','v','a viewer',L.ro)}</span>`);
+ put('live',panel(d,{all:L.desks,ro:L.ro,edit:L.edit,err:L.err,cap:1})+(L.dlg==='x'?exportDlg(d,`${keys.indexOf(L.cur)+1} of ${keys.length}`):L.dlg==='ask'?askDlg(d):''));
+ const s=document.querySelector('#live .rts');if(s&&L.edit)s.scrollTop=y}
+const A={desk:v=>{L.cur=v;L.edit=null;L.err='';L.dlg=''},role:v=>{L.ro=v==='v';L.edit=null;L.err='';L.dlg=''},
+ from:v=>{L.from=v;L.desks.foh=start(v);L.cur='foh';L.edit=null;L.err='';L.dlg=''},
+ export:()=>L.dlg='x',close:()=>L.dlg='',download:()=>{L.dlg='';say(`In the app, the browser now downloads ${file(L.desks[L.cur])}. This mockup has no file.`)},
+ fill:()=>{const d=L.desks[L.cur],f=fill(d,false);if(f.ask)L.dlg='ask';else if(!f.added)say('Every preamp already has its tracks.');else{fill(d);say(`Added ${pl(f.added,'track')}.`)}},
+ dofill:()=>{const f=fill(L.desks[L.cur]);L.dlg='';say(`Moved ${pl(f.moved.length,'track')} and added ${f.added}.`)},
+ edit:()=>{L.edit=clone(L.desks[L.cur].t)},cancel:()=>{L.edit=null;L.err=''},
+ save:()=>{const d=L.desks[L.cur],seen={};L.err='';for(const n of nums(L.edit)){const p=L.edit[n].p;if(!p)continue;if(seen[p]){L.err=`${lab(d,p)} plays back from one track at most. It is on ${seen[p]} and ${n}.`;return}seen[p]=n}d.t=L.edit;L.edit=null;say('Saved.')}};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||!b.closest('#live,#ctl'))return;say('');A[b.dataset.a](b.dataset.v);draw();const f=document.querySelector('#live .dgx');if(f)f.focus()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&L.dlg){L.dlg='';draw()}});
+$('live').addEventListener('change',e=>{const s=e.target,n=+s.dataset.n,f=s.dataset.f;if(!f)return;const t=L.edit,g=m=>t[m]??=side();
+ if(f==='m'){const id=t[n].p.split(':')[0];nums(t).forEach(m=>{if(t[m].p&&t[m].p.split(':')[0]===id)t[m].m=s.value})}
+ else if(s.value.endsWith(':LR')){const id=s.value.split(':')[0];g(n)[f]=id+':0';g(n+1)[f]=id+':1';if(f==='p')t[n+1].m=t[n].m}
+ else{g(n)[f]=s.value;if(f==='p'&&s.value){const id=s.value.split(':')[0],o=nums(t).find(m=>m!==n&&t[m].p&&t[m].p.split(':')[0]===id);if(o)t[n].m=t[o].m}}
+ draw();$(s.id)?.focus()});
+draw();
+}
+</script></body></html>

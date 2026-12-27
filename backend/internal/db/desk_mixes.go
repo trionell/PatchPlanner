@@ -168,6 +168,11 @@ func UpdateDeskMix(db *sql.DB, mix domain.DeskMix, sources []domain.DeskRoute) (
 	if _, err := tx.Exec(`UPDATE desk_mixes SET slot = ?, width = ?, name = ?, color = ? WHERE id = ?`, mix.Slot, mix.Width, mix.Name, nullString(mix.Color), mix.ID); err != nil {
 		return domain.DeskMix{}, fmt.Errorf("update desk mix: %w", err)
 	}
+	if mix.Width != "stereo" {
+		if err := clearRecorderRight(tx, domain.PortMix, mix.ID); err != nil {
+			return domain.DeskMix{}, err
+		}
+	}
 	if sources != nil {
 		if _, err := tx.Exec(`DELETE FROM desk_routes WHERE dst_kind = 'mix' AND dst_id = ?`, mix.ID); err != nil {
 			return domain.DeskMix{}, fmt.Errorf("clear mix sources: %w", err)
@@ -312,6 +317,18 @@ func ReplaceRecorderRoutes(db *sql.DB, console domain.Console, routes []domain.D
 		}
 	}
 	return tx.Commit()
+}
+
+// clearRecorderRight drops the recorder routes of a port's R side, for something
+// that is now mono: the next save of the Recorder table would be refused for a
+// side the table cannot show.
+func clearRecorderRight(tx *sql.Tx, kind string, id int64) error {
+	_, err := tx.Exec(`DELETE FROM desk_routes WHERE (src_kind = ? AND src_id = ? AND src_port = 1 AND dst_kind = 'recorder')
+		OR (dst_kind = ? AND dst_id = ? AND dst_port = 1 AND src_kind = 'recorder')`, kind, id, kind, id)
+	if err != nil {
+		return fmt.Errorf("clear the R side's recorder routes: %w", err)
+	}
+	return nil
 }
 
 func boolInt(b bool) int {

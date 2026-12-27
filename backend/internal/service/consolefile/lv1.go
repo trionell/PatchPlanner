@@ -623,12 +623,17 @@ func (w *lv1Writer) writeRecorder(show Show, strips map[int64]Strip, mixes map[i
 			continue
 		}
 		port := track.Number - 1
-		if strip, ok := strips[track.FromStrip]; ok && track.FromStrip != 0 && strip.Input != nil && strip.Input.Socket == "device" {
+		strip, ok := strips[track.FromStrip]
+		input := strip.InputOf(track.FromSide)
+		if ok && track.FromStrip != 0 && input != nil && input.Socket == "device" {
 			// A preamp straight to the recorder, device to device.
-			if err := w.route(lv1Inputs, lv1Slot{strip.Input.Bank, strip.Input.Slot}.index(), strip.Input.Index, lv1Outputs, at.index(), 0, -1, port, 0); err != nil {
+			if err := w.route(lv1Inputs, lv1Slot{input.Bank, input.Slot}.index(), input.Index, lv1Outputs, at.index(), 0, -1, port, 0); err != nil {
 				return err
 			}
-		} else if _, ok := strips[track.FromStrip]; ok && track.FromStrip != 0 {
+		} else if ok && track.FromStrip != 0 && strip.Stereo && input == nil {
+			// One side of a stereo channel with nothing patched records silence: the fill
+			// takes both tracks either way.
+		} else if ok && track.FromStrip != 0 {
 			w.n.add(LeftOut, "%d recorder tracks record a preamp that is not on a device.", fmt.Sprintf("track %d", track.Number))
 		} else if mix, ok := mixes[track.FromMix]; ok && track.FromMix != 0 {
 			_, cluster, index, ok := w.mixObject(mix)
@@ -644,7 +649,7 @@ func (w *lv1Writer) writeRecorder(show Show, strips map[int64]Strip, mixes map[i
 			if track.Soundcheck {
 				section, status = 1, 1
 			}
-			if err := w.route(lv1Inputs, at.index(), port, lv1Input, strip.Number-1, 0, section, 0, status); err != nil {
+			if err := w.route(lv1Inputs, at.index(), port, lv1Input, strip.Number-1, 0, section, track.PlaySide, status); err != nil {
 				return err
 			}
 		}

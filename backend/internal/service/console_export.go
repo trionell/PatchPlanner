@@ -302,13 +302,13 @@ func (s ExportService) BuildConsoleExport(eventID, consoleID int64, ports Export
 			case route.DstKind == domain.PortRecorder:
 				t := track(route.DstPort)
 				if route.SrcKind == domain.PortChannel {
-					t.FromStrip = route.SrcID
+					t.FromStrip, t.FromSide = route.SrcID, route.SrcPort
 				} else {
 					t.FromMix, t.FromSide = route.SrcID, route.SrcPort
 				}
 			case route.SrcKind == domain.PortRecorder && route.DstKind == domain.PortChannel:
 				t := track(route.SrcPort)
-				t.PlayStrip, t.Soundcheck = route.DstID, route.Mode == domain.PlaySoundcheck
+				t.PlayStrip, t.PlaySide, t.Soundcheck = route.DstID, route.DstPort, route.Mode == domain.PlaySoundcheck
 			}
 		}
 		numbers := make([]int, 0, len(tracks))
