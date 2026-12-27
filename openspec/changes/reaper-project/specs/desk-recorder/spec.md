@@ -1,0 +1,90 @@
+## MODIFIED Requirements
+
+### Requirement: A track records a preamp or a mix
+
+A record track SHALL take either a channel's preamp (named by the port and the channel it feeds,
+"Scen A 5 · Kick") or one side of a mix ("Main LR · L"). A stereo channel's preamp SHALL name its
+side, L or R, as a stereo mix does; a mono channel has none, and a save naming one SHALL be refused.
+A track past the recorder's count SHALL be refused inline, naming the desk. In the editor a stereo
+channel or mix SHALL be offered as L + R, L and R; L + R fills this track and the next, and SHALL be
+offered only when the next track is free or already holds that R.
+
+#### Scenario: Recording LR
+
+- **WHEN** a planner sets tracks 33 and 34 to Main LR L and R on an M32
+- **THEN** the save is refused because the card has 32 tracks
+
+#### Scenario: Both sides at once
+
+- **WHEN** a planner picks "OH · L + R" on track 5 and track 6 is free
+- **THEN** track 5 records OH L and track 6 records OH R
+
+#### Scenario: A side on a mono channel
+
+- **WHEN** a save records side R of a mono channel
+- **THEN** it is refused and nothing changes
+
+### Requirement: A track plays back into a channel
+
+A playback track SHALL feed at most one side of one channel on the same desk, either as
+**soundcheck** (it replaces that channel's preamp when virtual soundcheck is on) or as **source** (the
+channel's input, e.g. walk-in music). Each side of a channel SHALL be fed by at most one playback
+track, and both sides of a stereo channel SHALL share one mode. A track recording a stereo mix SHALL
+name its side; a mono mix has none. Record and playback SHALL be stored as routes to and from the
+recorder's track ports. A stereo channel made mono SHALL lose its R side's recorder routes.
+
+#### Scenario: Virtual soundcheck
+
+- **WHEN** track 5 records OH L's preamp and plays back into OH L as soundcheck
+- **THEN** the Recorder table shows track 5 in and out on OH L, marked soundcheck
+
+#### Scenario: Two tracks into one side
+
+- **WHEN** a save plays tracks 5 and 9 into OH L
+- **THEN** it is refused, saying a side plays back from one track at most
+
+### Requirement: Record every preamp
+
+"Record every preamp" SHALL give each patched channel on the desk its record tracks, in channel order
+on the first free tracks, each playing back into its own channel side as soundcheck. A stereo channel
+SHALL take two tracks side by side, L then R, whether or not its R input is patched; when free tracks
+remain but no two are side by side, it SHALL take separate ones. A side added to a channel recorded on
+one side SHALL go beside it when that track is free. When it is not, the action SHALL change nothing
+and answer with the tracks it would move, and SHALL move them only once the planner agrees. Moving
+SHALL keep what each track plays into, and SHALL never move a track that records a mix or only plays
+back. It SHALL be refused, changing nothing, when the sides do not fit the recorder.
+
+#### Scenario: Thirty preamps on a card
+
+- **WHEN** an M32 has 30 patched mono preamps and no tracks used, and the planner presses Record every preamp
+- **THEN** tracks 1–30 record them in channel order and play back into their channels
+
+#### Scenario: A stereo channel between mono ones
+
+- **WHEN** Tom, stereo Overheads and Bass are patched and the recorder is empty
+- **THEN** track 1 records Tom, tracks 2 and 3 Overheads L and R, and track 4 Bass
+
+#### Scenario: No room beside L
+
+- **WHEN** Overheads L is on track 2, Bass on track 3, and the planner presses Record every preamp
+- **THEN** nothing changes and the question lists Bass 3 → 4
+- **WHEN** the planner agrees
+- **THEN** Overheads R is on track 3 and Bass on track 4
+
+#### Scenario: The plan changed while the question was open
+
+- **WHEN** the tracks changed after the question was asked and the planner agrees to the old moves
+- **THEN** nothing is written and the question is asked again with the new moves
+
+## ADDED Requirements
+
+### Requirement: A channel recorded on one side says so
+
+A stereo channel with one side recorded SHALL be marked on its row with the side that is missing ("R
+not recorded"), and the panel's strip SHALL count and name these channels. Existing setups SHALL NOT
+be changed until a planner fills or edits them.
+
+#### Scenario: A setup made before sides existed
+
+- **WHEN** a planner opens a desk whose stereo Overheads is recorded on one track
+- **THEN** the row reads "Overheads · L" with "R not recorded", and no route has changed
