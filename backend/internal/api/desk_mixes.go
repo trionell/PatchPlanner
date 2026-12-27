@@ -1,10 +1,12 @@
 package api
 
 import (
+	"cmp"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -12,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	dbstore "github.com/trionell/patchplanner/internal/db"
 	"github.com/trionell/patchplanner/internal/domain"
+	"github.com/trionell/patchplanner/internal/service"
 )
 
 // RegisterDeskMixes adds Slice 48's routes: a desk's mixes, an output's Fed
@@ -391,9 +394,9 @@ func (h AudioPatchHandler) setRecorder(w http.ResponseWriter, r *http.Request) {
 }
 
 // validRecorderRoutes checks a recorder's routes: each record route ends on a
-// track and starts at a preamp or a mix side on this desk; each playback starts
-// on a track and ends on one of its channels, which takes at most one; no
-// track past the recorder's count.
+// track and starts at a side of a preamp or a mix on this desk; each playback
+// starts on a track and ends on a side of one of its channels, which takes at
+// most one, in one mode for the whole channel; no track past the recorder's count.
 func (h AudioPatchHandler) validRecorderRoutes(w http.ResponseWriter, console domain.Console, routes []domain.DeskRoute) bool {
 	if !console.Recorder {
 		writeError(w, http.StatusConflict, "Declare the desk's recorder in Rig first.")
@@ -410,11 +413,13 @@ func (h AudioPatchHandler) validRecorderRoutes(w http.ResponseWriter, console do
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return false
 	}
-	onDesk := func(id int64) bool {
-		return slices.ContainsFunc(channels, func(row domain.StripRow) bool { return row.ID == id })
+	onDesk := map[int64]domain.StripRow{}
+	for _, row := range channels {
+		onDesk[row.ID] = row
 	}
 	// Tracks past the recorder's count that a model switch kept are accepted as
-	// stored, so saving the table does not drop them (Slice 48 D6).
+	// stored, so saving the table does not drop them (Slice 48 D6). They are out of
+	// sight, so they do not count against what the table can see.
 	stored := map[string]bool{}
 	if all, err := consoleRoutes(h.DB, console); err == nil {
 		for _, route := range all {
@@ -423,64 +428,25 @@ func (h AudioPatchHandler) validRecorderRoutes(w http.ResponseWriter, console do
 			}
 		}
 	}
-	played := map[int64]bool{}
+	sideOK := func(port int, width string) bool { return port == 0 || port == 1 && width == "stereo" }
+	type channelSide struct {
+		id   int64
+		side int
+	}
+	played := map[channelSide]int{}
+	modes := map[int64]string{}
 	recordOn := map[int]bool{}
 	playOn := map[int]bool{}
 	for _, route := range routes {
-		var track int
-		switch {
-		case route.DstKind == domain.PortRecorder && route.DstID == console.ID:
-			track = route.DstPort
-			switch route.SrcKind {
-			case domain.PortChannel:
-				if !onDesk(route.SrcID) {
-					writeError(w, http.StatusBadRequest, "a recorded preamp is not on this desk")
-					return false
-				}
-			case domain.PortMix:
-				i := slices.IndexFunc(mixes, func(m domain.DeskMix) bool { return m.ID == route.SrcID })
-				if i < 0 {
-					writeError(w, http.StatusBadRequest, "a recorded mix is not on this desk")
-					return false
-				}
-				if route.SrcPort != 0 && (route.SrcPort != 1 || mixes[i].Width != "stereo") {
-					writeError(w, http.StatusBadRequest, "a recorded mix's port is its side: 0, or 1 on a stereo mix")
-					return false
-				}
-			default:
-				writeError(w, http.StatusBadRequest, "a track records a preamp or a mix")
-				return false
-			}
-		case route.SrcKind == domain.PortRecorder && route.SrcID == console.ID && route.DstKind == domain.PortChannel:
-			track = route.SrcPort
-			if !onDesk(route.DstID) {
-				writeError(w, http.StatusBadRequest, "a playback channel is not on this desk")
-				return false
-			}
-			if played[route.DstID] {
-				writeError(w, http.StatusBadRequest, "A channel plays back from one track at most.")
-				return false
-			}
-			if playOn[track] {
-				writeError(w, http.StatusBadRequest, fmt.Sprintf("Track %d plays back into one channel at most.", track))
-				return false
-			}
-			played[route.DstID] = true
-			playOn[track] = true
-			if route.Mode != domain.PlaySoundcheck && route.Mode != domain.PlaySource {
-				writeError(w, http.StatusBadRequest, "playback mode is soundcheck or source")
-				return false
-			}
-		default:
+		records := route.DstKind == domain.PortRecorder && route.DstID == console.ID
+		playsBack := route.SrcKind == domain.PortRecorder && route.SrcID == console.ID && route.DstKind == domain.PortChannel
+		if !records && !playsBack {
 			writeError(w, http.StatusBadRequest, "a recorder route starts or ends on this desk's recorder")
 			return false
 		}
-		if route.DstKind == domain.PortRecorder {
-			if recordOn[track] {
-				writeError(w, http.StatusBadRequest, fmt.Sprintf("Track %d records one source at most.", track))
-				return false
-			}
-			recordOn[track] = true
+		track := route.DstPort
+		if playsBack {
+			track = route.SrcPort
 		}
 		if track > tracks && stored[routeKey(route)] {
 			continue
@@ -489,8 +455,82 @@ func (h AudioPatchHandler) validRecorderRoutes(w http.ResponseWriter, console do
 			writeError(w, http.StatusConflict, fmt.Sprintf("Track %d is past %s's %d tracks.", track, deskLabelOf(console, deskModelOf(console)), tracks))
 			return false
 		}
+		if records {
+			switch route.SrcKind {
+			case domain.PortChannel:
+				row, ok := onDesk[route.SrcID]
+				if !ok {
+					writeError(w, http.StatusBadRequest, "a recorded preamp is not on this desk")
+					return false
+				}
+				if !sideOK(route.SrcPort, row.Width) {
+					writeError(w, http.StatusBadRequest, "a recorded preamp's port is its side: 0, or 1 on a stereo channel")
+					return false
+				}
+			case domain.PortMix:
+				i := slices.IndexFunc(mixes, func(m domain.DeskMix) bool { return m.ID == route.SrcID })
+				if i < 0 {
+					writeError(w, http.StatusBadRequest, "a recorded mix is not on this desk")
+					return false
+				}
+				if !sideOK(route.SrcPort, mixes[i].Width) {
+					writeError(w, http.StatusBadRequest, "a recorded mix's port is its side: 0, or 1 on a stereo mix")
+					return false
+				}
+			default:
+				writeError(w, http.StatusBadRequest, "a track records a preamp or a mix")
+				return false
+			}
+			if recordOn[track] {
+				writeError(w, http.StatusBadRequest, fmt.Sprintf("Track %d records one source at most.", track))
+				return false
+			}
+			recordOn[track] = true
+			continue
+		}
+		row, ok := onDesk[route.DstID]
+		if !ok {
+			writeError(w, http.StatusBadRequest, "a playback channel is not on this desk")
+			return false
+		}
+		if !sideOK(route.DstPort, row.Width) {
+			writeError(w, http.StatusBadRequest, "a playback's port is the channel's side: 0, or 1 on a stereo channel")
+			return false
+		}
+		side := channelSide{route.DstID, route.DstPort}
+		if other := played[side]; other != 0 {
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("%s plays back from one track at most. It is on %d and %d.", recorderSideLabel(console, row, route.DstPort), other, track))
+			return false
+		}
+		if playOn[track] {
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("Track %d plays back into one channel at most.", track))
+			return false
+		}
+		if route.Mode != domain.PlaySoundcheck && route.Mode != domain.PlaySource {
+			writeError(w, http.StatusBadRequest, "playback mode is soundcheck or source")
+			return false
+		}
+		if mode, seen := modes[route.DstID]; seen && mode != route.Mode {
+			writeError(w, http.StatusBadRequest, "both sides of a channel play back in one mode")
+			return false
+		}
+		played[side] = track
+		playOn[track] = true
+		modes[route.DstID] = route.Mode
 	}
 	return true
+}
+
+// recorderSideLabel is a channel's side as a refusal names it: "Ch 5–6 Overheads L".
+func recorderSideLabel(console domain.Console, row domain.StripRow, side int) string {
+	label := domain.StripLabel(row.Pool, row.Number, deskModelOf(console).StripWidth(row.Width, row.MixerBehavior))
+	if row.Name != "" {
+		label += " " + row.Name
+	}
+	if row.Width == "stereo" {
+		label += [2]string{" L", " R"}[side]
+	}
+	return label
 }
 
 func (h AudioPatchHandler) setRecorderRoutes(w http.ResponseWriter, r *http.Request) {
@@ -513,9 +553,18 @@ func (h AudioPatchHandler) setRecorderRoutes(w http.ResponseWriter, r *http.Requ
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// recorderFillAnswer is what Record every preamp did, or, not applied, what it
+// would do: moves are tracks nobody pressed, so they are asked about first.
+type recorderFillAnswer struct {
+	Applied bool                   `json:"applied"`
+	Moved   []service.RecorderMove `json:"moved"`
+	Added   int                    `json:"added"`
+}
+
 // fillRecorder is Record every preamp: the desk's patched preamps, in channel
-// order, onto the free record tracks, each playing back into its own channel
-// as soundcheck. Refused, changing nothing, when they do not fit.
+// order, onto the free record tracks, each side playing back into itself as
+// soundcheck. Refused, changing nothing, when they do not fit. When tracks have
+// to move it answers with the plan, and writes it once the body agrees to it.
 func (h AudioPatchHandler) fillRecorder(w http.ResponseWriter, r *http.Request) {
 	console, ok := h.eventConsole(w, r)
 	if !ok {
@@ -525,60 +574,72 @@ func (h AudioPatchHandler) fillRecorder(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusConflict, "Declare the desk's recorder in Rig first.")
 		return
 	}
-	existing, err := dbstore.ListDeskRoutes(h.DB, console.EventID)
+	var payload struct {
+		Agreed *struct {
+			Moved []service.RecorderMove `json:"moved"`
+			Added int                    `json:"added"`
+		} `json:"agreed"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil && !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "invalid json body")
+		return
+	}
+	routes, err := consoleRoutes(h.DB, console)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	var kept []domain.DeskRoute
-	usedTrack := map[int]bool{}
-	recorded := map[int64]bool{}
-	played := map[int64]bool{}
-	for _, route := range existing {
-		if route.DstKind == domain.PortRecorder && route.DstID == console.ID {
-			kept = append(kept, route)
-			usedTrack[route.DstPort] = true
-			if route.SrcKind == domain.PortChannel {
-				recorded[route.SrcID] = true
-			}
-		}
-		if route.SrcKind == domain.PortRecorder && route.SrcID == console.ID {
-			kept = append(kept, route)
-			played[route.DstID] = true
-			// A track already playing into a channel is taken, even if it records nothing.
-			usedTrack[route.SrcPort] = true
-		}
+	rows, err := dbstore.DeskStripRows(h.DB, console.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
 	}
 	patched, err := dbstore.PatchedChannels(h.DB, console.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	tracks := recorderTracks(console)
-	next := kept
-	track := 1
-	for _, channelID := range patched {
-		if recorded[channelID] {
-			continue
+	// Channel strips before aux, each by number.
+	slices.SortStableFunc(rows, func(a, b domain.StripRow) int {
+		aux := func(row domain.StripRow) int {
+			if row.Pool == domain.PoolAux {
+				return 1
+			}
+			return 0
 		}
-		for track <= tracks && usedTrack[track] {
-			track++
+		return cmp.Or(aux(a)-aux(b), a.Number-b.Number, cmp.Compare(a.ID, b.ID))
+	})
+	model := deskModelOf(console)
+	channels := make([]service.RecorderChannel, 0, len(rows))
+	for _, row := range rows {
+		label := row.Name
+		if label == "" {
+			label = domain.StripLabel(row.Pool, row.Number, model.StripWidth(row.Width, row.MixerBehavior))
 		}
-		if track > tracks {
-			writeError(w, http.StatusConflict, fmt.Sprintf("%s's %d tracks cannot take every patched preamp.", deskLabelOf(console, deskModelOf(console)), tracks))
-			return
-		}
-		usedTrack[track] = true
-		next = append(next, domain.DeskRoute{SrcKind: domain.PortChannel, SrcID: channelID, DstKind: domain.PortRecorder, DstID: console.ID, DstPort: track})
-		if !played[channelID] {
-			next = append(next, domain.DeskRoute{SrcKind: domain.PortRecorder, SrcID: console.ID, SrcPort: track, DstKind: domain.PortChannel, DstID: channelID, Mode: domain.PlaySoundcheck})
-		}
+		channels = append(channels, service.RecorderChannel{ID: row.ID, Label: label, Stereo: row.Width == "stereo", Patched: slices.Contains(patched, row.ID)})
 	}
-	if err := dbstore.ReplaceRecorderRoutes(h.DB, console, next); err != nil {
+	tracks := recorderTracks(console)
+	fill, err := service.PlanRecorderFill(console.ID, tracks, channels, routes)
+	if errors.Is(err, service.ErrRecorderFull) {
+		writeError(w, http.StatusConflict, fmt.Sprintf("%s's %d tracks cannot take every patched preamp.", deskLabelOf(console, model), tracks))
+		return
+	}
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	answer := recorderFillAnswer{Moved: fill.Moved, Added: fill.Added}
+	agreed := payload.Agreed != nil && payload.Agreed.Added == fill.Added && slices.Equal(payload.Agreed.Moved, fill.Moved)
+	if len(fill.Moved) > 0 && !agreed {
+		writeJSON(w, http.StatusOK, answer)
+		return
+	}
+	if err := dbstore.ReplaceRecorderRoutes(h.DB, console, fill.Routes); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	answer.Applied = true
+	writeJSON(w, http.StatusOK, answer)
 }
 
 func routeKey(route domain.DeskRoute) string {

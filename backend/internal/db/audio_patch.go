@@ -388,6 +388,11 @@ func UpdateInputChannel(db *sql.DB, id int64, channel domain.InputChannel, moves
 			return domain.InputChannel{}, err
 		}
 	}
+	if channel.Width != "stereo" {
+		if err := clearRecorderRight(tx, domain.PortChannel, id); err != nil {
+			return domain.InputChannel{}, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return domain.InputChannel{}, fmt.Errorf("update input channel: %w", err)
 	}

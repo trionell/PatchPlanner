@@ -685,6 +685,7 @@ func WriteX32(show Show) ([]byte, []Notice) {
 	// The recorder: record tracks leave on the card through user out; a
 	// soundcheck track plays back through the PLAY routing when it lines up with
 	// its channel, and a source track feeds its channel through user in.
+	var silent []int
 	for _, track := range show.Tracks {
 		if track.Number < 1 || track.Number > 32 {
 			n.add(LeftOut, "%d recorder tracks past the card's 32.", fmt.Sprintf("track %d", track.Number))
@@ -693,7 +694,10 @@ func WriteX32(show Show) ([]byte, []Notice) {
 		if track.FromStrip != 0 || track.FromMix != 0 {
 			code := 0
 			if strip, ok := stripByID[track.FromStrip]; ok {
-				code = inputCode(strip.Input)
+				code = inputCode(strip.InputOf(track.FromSide))
+				if code == 0 {
+					silent = append(silent, track.Number)
+				}
 			} else if mix, ok := mixByID[track.FromMix]; ok {
 				src, feed := mixSourceCode(mix, track.FromSide)
 				if sig, ok := signalPath(feed); ok {
@@ -707,15 +711,25 @@ func WriteX32(show Show) ([]byte, []Notice) {
 				n.add(LeftOut, "%d outputs past the desk's 48 user-out slots.", fmt.Sprintf("track %d", track.Number))
 			}
 		}
-		if strip, ok := stripByID[track.PlayStrip]; ok && track.PlayStrip != 0 && !strip.Aux {
-			if track.Soundcheck {
-				if strip.Number != track.Number {
+		if strip, ok := stripByID[track.PlayStrip]; ok && track.PlayStrip != 0 {
+			number := strip.Number + track.PlaySide
+			switch {
+			case strip.Aux:
+				n.add(LeftOut, "%d recorder tracks play into an aux strip; set that playback on the desk.", fmt.Sprintf("track %d → %s", track.Number, strip.Name))
+			case track.Soundcheck:
+				if number != track.Number {
 					n.add(Changed, "%d soundcheck tracks play back by block: track N into channel N.", fmt.Sprintf("track %d → %s", track.Number, strip.Name))
 				}
-			} else {
-				userIn[strip.Number-1] = 128 + track.Number
+			default:
+				userIn[number-1] = 128 + track.Number
 			}
 		}
+	}
+	// A side with nothing patched records silence, not whatever the template sends
+	// to that card slot. Last, so it never takes a user-out block from a track that
+	// carries something.
+	for _, number := range silent {
+		routeThroughUserOut(sc, &DeskPort{Socket: "card", Index: number - 1}, 0, userOut, userOutBlocks, &nextBlock)
 	}
 	sc.set("/config/userrout/in", intsMap(userIn))
 	sc.set("/config/userrout/out", intsMap(userOut))

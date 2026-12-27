@@ -38,6 +38,7 @@ func (h RentalHandler) Register(r chi.Router) {
 	// reads, and a viewer may read.
 	r.With(exportLimit(h.Exports)).Get("/audio-export/pdf", h.exportAudioPDF)
 	h.registerConsoleExport(r)
+	h.registerReaperExport(r)
 }
 
 func (h RentalHandler) exportAudioPDF(w http.ResponseWriter, r *http.Request) {

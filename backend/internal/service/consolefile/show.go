@@ -36,6 +36,14 @@ type Strip struct {
 	Phantom bool
 }
 
+// InputOf is the desk input feeding one side of the strip.
+func (s Strip) InputOf(side int) *DeskPort {
+	if side == 1 {
+		return s.InputR
+	}
+	return s.Input
+}
+
 // Mix is one mix, DCA or mute group in its desk slot.
 type Mix struct {
 	ID     int64
@@ -73,8 +81,9 @@ type Track struct {
 	Number     int
 	FromStrip  int64 // the strip whose preamp it records
 	FromMix    int64
-	FromSide   int
+	FromSide   int // of the strip or the mix: 0 L or mono, 1 R
 	PlayStrip  int64
+	PlaySide   int
 	Soundcheck bool
 }
 

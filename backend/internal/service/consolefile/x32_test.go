@@ -247,3 +247,44 @@ func TestX32AuxSockets(t *testing.T) {
 		t.Errorf("kept notice = %+v, notices %+v", kept, notices)
 	}
 }
+
+// A stereo strip's recorder tracks carry its two sides, both ways (Slice 67).
+func TestX32RecorderSides(t *testing.T) {
+	local := func(index int) *DeskPort { return &DeskPort{Socket: "local", Index: index} }
+	show := Show{Engine: "x32", RecorderTracks: 32,
+		Strips: []Strip{
+			{ID: 1, Number: 5, Stereo: true, Name: "OH", Input: local(4), InputR: local(5)},
+			{ID: 2, Number: 7, Stereo: true, Name: "Keys", Input: local(6)},
+			{ID: 3, Number: 9, Stereo: true, Name: "Loop"},
+			{ID: 4, Number: 1, Stereo: true, Aux: true, Name: "Walk-in"},
+		},
+		Tracks: []Track{
+			{Number: 5, FromStrip: 1, PlayStrip: 1, Soundcheck: true},
+			{Number: 6, FromStrip: 1, FromSide: 1, PlayStrip: 1, PlaySide: 1, Soundcheck: true},
+			{Number: 7, FromStrip: 2},
+			{Number: 8, FromStrip: 2, FromSide: 1},
+			{Number: 21, PlayStrip: 3},
+			{Number: 22, PlayStrip: 3, PlaySide: 1},
+			{Number: 29, PlayStrip: 4},
+			{Number: 30, PlayStrip: 4, PlaySide: 1},
+		}}
+	sc, notices := written(t, show)
+	for slot, want := range map[int]string{5: "5", 6: "6", 7: "7", 8: "0"} {
+		if got := sc.field("/config/userrout/out", slot); got != want {
+			t.Errorf("card %d takes input %s, want %s", slot, got, want)
+		}
+	}
+	if l, r := sc.field("/config/userrout/in", 9), sc.field("/config/userrout/in", 10); l != "149" || r != "150" {
+		t.Errorf("Loop's strips take %s and %s, want 149 and 150", l, r)
+	}
+	var aux bool
+	for _, notice := range notices {
+		if strings.Contains(notice.Text, "track N into channel N") {
+			t.Errorf("a pair that lines up is reported: %+v", notice)
+		}
+		aux = aux || notice.Word == LeftOut && strings.Contains(notice.Text, "aux strip") && len(notice.Items) == 2
+	}
+	if !aux {
+		t.Errorf("playback into an aux strip is not Left out: %+v", notices)
+	}
+}

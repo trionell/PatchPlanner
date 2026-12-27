@@ -224,3 +224,25 @@ func TestLV1NamesAreASCII(t *testing.T) {
 		t.Errorf("no respelled line: %+v", notices)
 	}
 }
+
+// Keys is a stereo strip on device ports 5 and 6: its tracks carry both (Slice 67).
+func TestLV1RecorderSides(t *testing.T) {
+	show := lv1Fixture()
+	keys := show.Strips[2]
+	show.Tracks = []Track{
+		{Number: 6, FromStrip: keys.ID, PlayStrip: keys.ID, Soundcheck: true},
+		{Number: 7, FromStrip: keys.ID, FromSide: 1, PlayStrip: keys.ID, PlaySide: 1, Soundcheck: true},
+	}
+	db, _ := openWritten(t, show)
+	for side, input := range []*DeskPort{keys.Input, keys.InputR} {
+		port := 5 + side
+		if got := one[int](t, db, `SELECT COUNT(*) FROM routes WHERE src_cluster_type = ? AND src_cluster_type_index = 0 AND src_channel_index = ? AND dst_cluster_type = ? AND dst_cluster_type_index = 1 AND dst_channel_index = ?`,
+			lv1Inputs, input.Index, lv1Outputs, port); got != 1 {
+			t.Errorf("side %d: %d record routes", side, got)
+		}
+		if got := one[int](t, db, `SELECT COUNT(*) FROM routes WHERE src_cluster_type = ? AND src_cluster_type_index = 1 AND src_channel_index = ? AND dst_cluster_type = ? AND dst_cluster_type_index = ? AND dst_channel_index = ? AND dst_section_index = 1`,
+			lv1Inputs, port, lv1Input, keys.Number-1, side); got != 1 {
+			t.Errorf("side %d: %d playback routes", side, got)
+		}
+	}
+}

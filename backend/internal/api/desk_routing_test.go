@@ -282,7 +282,7 @@ func TestRecorder(t *testing.T) {
 		patched = append(patched, channel)
 	}
 	f.mustAddChannel(map[string]any{"channel_number": 3}) // unpatched: not recorded
-	if status, raw := doJSON(t, http.MethodPost, recorder+"/fill", nil); status != http.StatusNoContent {
+	if status, raw := doJSON(t, http.MethodPost, recorder+"/fill", nil); status != http.StatusOK {
 		t.Fatalf("fill: %d %s", status, raw)
 	}
 	var record, play int
