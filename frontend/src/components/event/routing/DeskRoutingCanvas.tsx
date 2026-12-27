@@ -83,7 +83,9 @@ export function DeskRoutingCanvas({ desk, model, channels, mixes, routes, output
   const height = PAD * 2 + 22 + Math.max(1, ...columns.map((_, col) => nodes.filter((node) => node.col === col).length)) * (NODE_H + ROW_GAP)
   const width = PAD * 2 + columns.length * COL_W
 
-  const edges = routes
+  // A stereo channel's two recorder routes join the same two boxes, so they draw and count once.
+  const joins = [...new Map(routes.map((route) => [`${route.src_kind}:${route.src_id}>${route.dst_kind}:${route.dst_id}`, route])).values()]
+  const edges = joins
     .filter((route) => route.dst_kind !== 'channel' || route.src_kind === 'recorder')
     .map((route) => ({ route, from: at.get(`${route.src_kind}:${route.src_id}`), to: at.get(`${route.dst_kind}:${route.dst_id}`) }))
     .filter((edge): edge is { route: DeskRoute; from: CanvasNode; to: CanvasNode } => !!edge.from && !!edge.to)
@@ -94,11 +96,11 @@ export function DeskRoutingCanvas({ desk, model, channels, mixes, routes, output
 
   const q = search.trim().toLowerCase()
   const matches = (node: CanvasNode) => !q || node.label.toLowerCase().includes(q) || (node.sub ?? '').toLowerCase().includes(q)
-  const memberCount = (key: string) => routes.filter((route) => route.src_kind === 'channel' && `${route.dst_kind}:${route.dst_id}` === key).length
+  const memberCount = (key: string) => joins.filter((route) => route.src_kind === 'channel' && `${route.dst_kind}:${route.dst_id}` === key).length
 
   const selection = selected ? at.get(selected) : undefined
-  const sources = selection ? routes.filter((route) => `${route.dst_kind}:${route.dst_id}` === selection.key).map((route) => at.get(`${route.src_kind}:${route.src_id}`)).filter(Boolean) : []
-  const feeds = selection ? routes.filter((route) => `${route.src_kind}:${route.src_id}` === selection.key).map((route) => at.get(`${route.dst_kind}:${route.dst_id}`)).filter(Boolean) : []
+  const sources = selection ? joins.filter((route) => `${route.dst_kind}:${route.dst_id}` === selection.key).map((route) => at.get(`${route.src_kind}:${route.src_id}`)).filter(Boolean) : []
+  const feeds = selection ? joins.filter((route) => `${route.src_kind}:${route.src_id}` === selection.key).map((route) => at.get(`${route.dst_kind}:${route.dst_id}`)).filter(Boolean) : []
 
   return (
     <div className="flex min-h-[24rem]">

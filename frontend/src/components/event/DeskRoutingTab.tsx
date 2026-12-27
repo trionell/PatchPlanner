@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Grid3x3, LayoutGrid, Plus, Search } from 'lucide-react'
+import { Check, Download, Grid3x3, LayoutGrid, Mic, Pencil, Plus, Search } from 'lucide-react'
 import { createDeskMix, deleteDeskMix, fillRecorder, getAudioPatch, setRecorderRoutes, updateDeskMix } from '../../api/audioPatch'
 import { useDeskModels } from '../../hooks/useDeskModels'
 import { useEventTab } from '../../hooks/useEventTab'
@@ -24,6 +24,7 @@ import {
   type RoutingTable,
 } from '../../lib/deskRouting'
 import { deskLabel, orderChannels, stripLabel } from '../../lib/deskStrips'
+import { draftsFrom, hasRecorderFile, oneSided, routesFrom, type RecorderFill, type TrackDraft } from '../../lib/recorder'
 import { cn } from '../../lib/utils'
 import type { DeskMix, DeskModel, DeskRoute, MixKind } from '../../types'
 import { MobilePicker } from '../mobile/MobilePicker'
@@ -32,11 +33,13 @@ import { CondensedListRow } from '../mobile/CondensedListRow'
 import { Button } from '../ui/Button'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Input } from '../ui/Input'
-import { MobilePanel } from '../ui/MobilePanel'
+import { MobilePanel, type PanelAction } from '../ui/MobilePanel'
 import { PatchPanel } from '../ui/PatchPanel'
 import { Sheet } from '../ui/Sheet'
 import { DeskSelector } from './DeskSelector'
+import { ReaperExportDialog } from './ReaperExportDialog'
 import { DeskRoutingCanvas } from './routing/DeskRoutingCanvas'
+import { RecorderFillDialog } from './routing/RecorderFillDialog'
 import { RecorderTable } from './routing/RecorderTable'
 import { RoutingMatrix, type MixSave } from './routing/RoutingMatrix'
 import { StatusStrip } from './StatusStrip'
@@ -69,6 +72,10 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
   const [error, setError] = useState<string | undefined>()
   const [pendingDelete, setPendingDelete] = useState<DeskMix | null>(null)
   const [phoneMix, setPhoneMix] = useState<DeskMix | null>(null)
+  // Each belongs to one desk, so another desk's never shows it.
+  const [trackEdit, setTrackEdit] = useState<{ desk: number; drafts: TrackDraft[] } | null>(null)
+  const [fillAsk, setFillAsk] = useState<{ desk: number; fill: RecorderFill } | null>(null)
+  const [exporting, setExporting] = useState<number | null>(null)
 
   const consoles = audioQuery.data?.consoles ?? []
   const allMixes = audioQuery.data?.mixes ?? []
@@ -107,13 +114,31 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
   const remove = useMutation({ mutationFn: (mix: DeskMix) => deleteDeskMix(eventId, mix.id), onSuccess: invalidate, onError })
   const recorder = useMutation({
     mutationFn: (next: Parameters<typeof setRecorderRoutes>[2]) => setRecorderRoutes(eventId, desk!.id, next),
-    onSuccess: invalidate,
+    // The edit closes on the saved table, and stays open over a refusal.
+    onSuccess: async () => {
+      setError(undefined)
+      await invalidate()
+      setTrackEdit(null)
+    },
     onError,
   })
-  const fill = useMutation({ mutationFn: () => fillRecorder(eventId, desk!.id), onSuccess: invalidate, onError })
+  const fill = useMutation({
+    mutationFn: ({ deskId, agreed }: { deskId: number; agreed?: RecorderFill }) =>
+      fillRecorder(eventId, deskId, agreed && { moved: agreed.moved, added: agreed.added }),
+    onSuccess: async (answer, { deskId }) => {
+      setError(undefined)
+      setFillAsk(answer.applied ? null : { desk: deskId, fill: answer })
+      if (answer.applied) await invalidate()
+    },
+    onError: (err: Error) => {
+      setFillAsk(null)
+      onError(err)
+    },
+  })
 
   const selectTable = (next: RoutingTable) => {
     setError(undefined)
+    setTrackEdit(null)
     setTable(next)
   }
   const deskEntries = consoles.map((candidate) => ({ desk: candidate, label: deskLabel(candidate, modelOf(candidate)) }))
@@ -136,13 +161,72 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
   }
 
   const kind = table === 'recorder' ? undefined : TABLE_KIND[table]
+  const tracks = recorderTracks(model, desk)
+  const savedTracks = draftsFrom({ desk, tracks }, deskRoutes)
+  const editing = trackEdit?.desk === desk.id ? trackEdit.drafts : null
+  const halves = desk.recorder ? oneSided(channels, savedTracks, tracks) : new Map<number, 'L' | 'R'>()
+  const halfNames = channels.filter((channel) => halves.has(channel.id)).map((channel) => channel.channel_name || stripLabel(model, channel))
+  const exportable = !!desk.recorder && hasRecorderFile(savedTracks, tracks)
+  const editTracks = (drafts: TrackDraft[] | null) => {
+    if (!drafts || !editing) setError(undefined)
+    setTrackEdit(drafts && { desk: desk.id, drafts })
+  }
+  const recorderTable = (phone: boolean) => (
+    <RecorderTable
+      declared={!!desk.recorder}
+      desk={desk}
+      model={model}
+      channels={channels}
+      mixes={mixes}
+      tracks={tracks}
+      saved={savedTracks}
+      editing={editing}
+      readOnly={readOnly}
+      phone={phone}
+      pending={recorder.isPending || fill.isPending}
+      // The phone's panel shows it above every table.
+      error={phone ? undefined : error}
+      onEdit={editTracks}
+      onSave={() => editing && recorder.mutate(routesFrom(desk, editing))}
+      onFill={() => fill.mutate({ deskId: desk.id })}
+      onExport={() => setExporting(desk.id)}
+    />
+  )
+  const recorderActions: PanelAction[] =
+    table !== 'recorder' || !desk.recorder || editing
+      ? []
+      : [
+          ...(exportable ? [{ label: 'Export to REAPER', icon: <Download className="h-4 w-4" />, onClick: () => setExporting(desk.id) }] : []),
+          ...(readOnly
+            ? []
+            : [
+                { label: 'Record every preamp', icon: <Mic className="h-4 w-4" />, onClick: () => fill.mutate({ deskId: desk.id }) },
+                { label: 'Edit tracks', icon: <Pencil className="h-4 w-4" />, onClick: () => editTracks(savedTracks) },
+              ]),
+        ]
+  const recorderDialogs = (
+    <>
+      {fillAsk?.desk === desk.id && (
+        <RecorderFillDialog fill={fillAsk.fill} oneSided={halves.size} pending={fill.isPending} onBack={() => setFillAsk(null)} onAgree={() => fill.mutate({ deskId: desk.id, agreed: fillAsk.fill })} />
+      )}
+      {exporting === desk.id && (
+        <ReaperExportDialog eventId={eventId} desk={desk} model={model} position={consoles.findIndex((candidate) => candidate.id === desk.id) + 1} deskCount={consoles.length} onClose={() => setExporting(null)} />
+      )}
+    </>
+  )
   const strip = (
-    <StatusStrip tint={nowhere.length > 0 ? 'border-amber-500/40 bg-amber-500/[0.05]' : 'border-zinc-800 bg-zinc-950/60'}>
+    <StatusStrip tint={nowhere.length + halves.size > 0 ? 'border-amber-500/40 bg-amber-500/[0.05]' : 'border-zinc-800 bg-zinc-950/60'}>
       <span className="font-mono tabular-nums text-zinc-300">{deskLabel(desk, model)}</span>
       <span className="font-mono tabular-nums text-zinc-500">{mixes.filter((mix) => mix.kind !== 'main').length} mixes</span>
       {nowhere.length > 0 && (
         <span className="text-amber-300">
           {nowhere.length} {nowhere.length === 1 ? 'mix plays' : 'mixes play'} nowhere: {nowhere.slice(0, 3).map(mixLabel).join(', ')}
+        </span>
+      )}
+      {halves.size > 0 && (
+        <span className="text-amber-300">
+          {halves.size} {halves.size === 1 ? 'stereo channel records' : 'stereo channels record'} one side: {halfNames.slice(0, 3).join(', ')}
+          {halfNames.length > 3 ? ` +${halfNames.length - 3}` : ''}
         </span>
       )}
     </StatusStrip>
@@ -229,6 +313,7 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
               <MobilePicker label="Table" title="Table" options={tableOptions} value={table} onChange={(id) => selectTable(id as RoutingTable)} />
             </>
           }
+          overflow={recorderActions}
           primaryAction={
             !readOnly && kind && kind !== 'main' ? (
               <button aria-label={`Add ${KIND_NOUN[kind]}`} className="flex h-11 w-11 items-center justify-center rounded-md bg-amber-500 text-zinc-950" onClick={() => create.mutate(kind)} type="button">
@@ -240,7 +325,7 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
         >
           {error && <p className="mx-3 my-2 rounded-md border border-red-800 bg-red-950/50 px-3 py-2 text-sm text-red-300">{error}</p>}
           {table === 'recorder' ? (
-            <RecorderTable desk={desk} model={model} channels={channels} mixes={mixes} routes={deskRoutes} readOnly={readOnly} pending={recorder.isPending || fill.isPending} onSave={(next) => recorder.mutate(next)} onFill={() => fill.mutate()} />
+            recorderTable(true)
           ) : (
             <>
               {rows.length === 0 && <p className="px-3 py-3 text-sm text-zinc-500">{emptyLine(table, model)}</p>}
@@ -276,6 +361,7 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
             }}
           />
         )}
+        {recorderDialogs}
         {confirm}
       </div>
     )
@@ -359,18 +445,7 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
               ))}
             </div>
             {table === 'recorder' ? (
-              <RecorderTable
-                desk={desk}
-                model={model}
-                channels={channels}
-                mixes={mixes}
-                routes={deskRoutes}
-                readOnly={readOnly}
-                pending={recorder.isPending || fill.isPending}
-                error={error}
-                onSave={(next) => recorder.mutate(next)}
-                onFill={() => fill.mutate()}
-              />
+              recorderTable(false)
             ) : mixesOfKind(mixes, kind!).length === 0 ? (
               <div className="px-3 py-3 text-xs text-zinc-500">
                 {error && <p className="mb-2 rounded-md border border-red-800 bg-red-950/50 px-3 py-2 text-red-300">{error}</p>}
@@ -388,6 +463,7 @@ export function DeskRoutingTab({ eventId, readOnly = false }: { eventId: number;
           </>
         )}
       </PatchPanel>
+      {recorderDialogs}
       {confirm}
     </div>
   )

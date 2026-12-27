@@ -114,7 +114,7 @@ func TestRecorderSidesAndReaperExport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	body, _ := io.ReadAll(response.Body)
 	if response.StatusCode != http.StatusOK || !strings.Contains(response.Header.Get("Content-Disposition"), ".rpp") {
 		t.Errorf("download: %d %s", response.StatusCode, response.Header.Get("Content-Disposition"))

@@ -2,20 +2,13 @@ import { useQuery } from '@tanstack/react-query'
 import { consoleExportUrl, getConsoleExportPreview, type ExportPortChoice, type ExportPorts } from '../../api/audio'
 import { ApiError } from '../../api/client'
 import { useExportPorts } from '../../hooks/useExportPorts'
-import { BOX_TINT } from '../../lib/deskPreview'
 import { deskLabel } from '../../lib/deskStrips'
 import type { SelectedDesk } from '../../lib/patchCapacity'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { MicroLabel } from '../ui/Label'
 import { Select } from '../ui/Select'
-
-const WORD_INK: Record<string, string> = {
-  'Left out': 'text-red-300',
-  Changed: 'text-amber-300',
-  'No input': 'text-amber-300',
-  'No port': 'text-amber-300',
-}
+import { ExportFigures, ExportLines } from './ExportReport'
 
 const X32_SOCKETS: { value: NonNullable<ExportPortChoice['socket']>; label: string }[] = [
   { value: 'local', label: 'Local' },
@@ -144,34 +137,8 @@ export function ConsoleExportDialog({ open, onClose, eventId, desk, deskCount, r
                 {preview.error instanceof ApiError ? preview.error.message : 'The preview failed.'}
               </p>
             )}
-            {preview.data && (
-              <dl className="grid grid-cols-3 gap-x-3 gap-y-2">
-                {preview.data.figures.map((figure) => (
-                  <div key={figure.label}>
-                    <dt className="text-[11px] text-zinc-500">{figure.label}</dt>
-                    <dd className="font-mono text-xs tabular-nums text-zinc-100">{figure.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-            {lines.length > 0 && (
-              /* The box takes the tint of its worst line (A3): red for a loss, amber otherwise. */
-              <div className={`space-y-2 rounded-md border px-3 py-2.5 ${BOX_TINT[lines.some((line) => line.word === 'Left out') ? 'red' : 'amber']}`}>
-                {lines.map((line, index) => (
-                  <div key={index}>
-                    <p className="text-zinc-300">
-                      <span className={`font-semibold ${WORD_INK[line.word]}`}>{line.word}</span> · {line.text}
-                    </p>
-                    {line.items && line.items.length > 0 && (
-                      <p className="text-xs text-zinc-400">
-                        {line.items.slice(0, 4).join(', ')}
-                        {line.items.length > 4 ? `, … ${line.items.length - 4} more` : ''}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
+            {preview.data && <ExportFigures figures={preview.data.figures} />}
+            {lines.length > 0 && <ExportLines lines={lines} />}
             {preview.data && lines.length === 0 && <p className="text-xs text-zinc-500">Everything on this desk goes into the file.</p>}
           </>
         )}

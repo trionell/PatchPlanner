@@ -1,133 +1,173 @@
-import { useState } from 'react'
-import { mixLabel, recorderTracks } from '../../../lib/deskRouting'
-import { stripLabel } from '../../../lib/deskStrips'
-import type { Console, DeskMix, DeskModel, DeskRoute, InputChannel } from '../../../types'
+import { Download } from 'lucide-react'
+import { endLabel, endOptions, hasRecorderFile, isUsed, missingNote, oneSided, ownsMode, pickEnd, pickMode, type RecorderDesk, type TrackDraft } from '../../../lib/recorder'
 import { Button } from '../../ui/Button'
 import { MicroLabel } from '../../ui/Label'
 import { Select } from '../../ui/Select'
 
-type TrackRoute = Omit<DeskRoute, 'id' | 'console_id'>
-
-interface TrackDraft {
-  /** `channel:id` for a preamp, `mix:id:side` for a mix side, '' for nothing. */
-  record: string
-  /** A channel id, or 0. */
-  play: number
-  mode: 'soundcheck' | 'source'
-}
-
-interface RecorderTableProps {
-  desk: Console
-  model: DeskModel
-  channels: InputChannel[]
-  mixes: DeskMix[]
-  routes: DeskRoute[]
+interface RecorderTableProps extends RecorderDesk {
+  /** Whether the desk has a recorder at all: it is declared in Rig. */
+  declared: boolean
+  /** The saved table. */
+  saved: TrackDraft[]
+  /** The table being edited, or null. */
+  editing: TrackDraft[] | null
   readOnly: boolean
+  /** The hand's form: two-line rows and stacked fields; the actions are the panel's (patterns.md §7b). */
+  phone?: boolean
   pending?: boolean
   error?: string
-  onSave: (routes: TrackRoute[]) => void
+  onEdit: (drafts: TrackDraft[] | null) => void
+  onSave: () => void
   onFill: () => void
-}
-
-function draftsFrom(desk: Console, routes: DeskRoute[], tracks: number): TrackDraft[] {
-  const drafts: TrackDraft[] = Array.from({ length: tracks }, () => ({ record: '', play: 0, mode: 'soundcheck' }))
-  for (const route of routes) {
-    if (route.dst_kind === 'recorder' && route.dst_id === desk.id && route.dst_port >= 1 && route.dst_port <= tracks) {
-      drafts[route.dst_port - 1].record = route.src_kind === 'channel' ? `channel:${route.src_id}` : `mix:${route.src_id}:${route.src_port}`
-    }
-    if (route.src_kind === 'recorder' && route.src_id === desk.id && route.src_port >= 1 && route.src_port <= tracks) {
-      drafts[route.src_port - 1].play = route.dst_id
-      drafts[route.src_port - 1].mode = route.mode === 'source' ? 'source' : 'soundcheck'
-    }
-  }
-  return drafts
+  onExport: () => void
 }
 
 /**
- * The Recorder table (Slice 48 §09): one row per track, what it records — a preamp,
- * named by the channel it feeds, or a mix side — and which channel it plays back
- * into, as soundcheck or as the channel's source. The card's 32 on X32 · M32, 64 on
- * LV1, typed on Generic.
+ * The Recorder table (Slice 48 §09): one row per track, what it records — a side of a
+ * preamp, named by the channel it feeds, or of a mix — and the channel side it plays back
+ * into, as soundcheck or as the channel's source (Slice 67). The card's 32 on X32 · M32, 64
+ * on LV1, typed on Generic.
  */
-export function RecorderTable({ desk, model, channels, mixes, routes, readOnly, pending, error, onSave, onFill }: RecorderTableProps) {
-  const tracks = recorderTracks(model, desk)
-  const [drafts, setDrafts] = useState<TrackDraft[] | null>(null)
-  if (!desk.recorder) {
+export function RecorderTable({ declared, saved, editing, readOnly, phone, pending, error, onEdit, onSave, onFill, onExport, ...context }: RecorderTableProps) {
+  const { model, channels, tracks } = context
+  if (!declared) {
     return <p className="px-3 py-3 text-xs text-zinc-500">This desk has no recorder. Declare it on the desk's card in Rig.</p>
   }
-  const current = drafts ?? draftsFrom(desk, routes, tracks)
-  const editing = drafts != null
-  const recordOptions = [
-    ...channels.map((channel) => ({ value: `channel:${channel.id}`, label: `Preamp · ${stripLabel(model, channel)} ${channel.channel_name ?? ''}` })),
-    ...mixes
-      .filter((mix) => mix.kind !== 'dca' && mix.kind !== 'mute')
-      .flatMap((mix) =>
-        mix.width === 'stereo'
-          ? [
-              { value: `mix:${mix.id}:0`, label: `${mixLabel(mix)} · L` },
-              { value: `mix:${mix.id}:1`, label: `${mixLabel(mix)} · R` },
-            ]
-          : [{ value: `mix:${mix.id}:0`, label: mixLabel(mix) }],
-      ),
-  ]
-  const set = (index: number, patch: Partial<TrackDraft>) => setDrafts(current.map((draft, i) => (i === index ? { ...draft, ...patch } : draft)))
-  const save = () => {
-    const next: TrackRoute[] = []
-    current.forEach((draft, index) => {
-      const track = index + 1
-      if (draft.record) {
-        const [kind, id, side] = draft.record.split(':')
-        next.push({ src_kind: kind as 'channel' | 'mix', src_id: Number(id), src_port: Number(side ?? 0), dst_kind: 'recorder', dst_id: desk.id, dst_port: track, mode: '' })
-      }
-      if (draft.play) {
-        next.push({ src_kind: 'recorder', src_id: desk.id, src_port: track, dst_kind: 'channel', dst_id: draft.play, dst_port: 0, mode: draft.mode })
-      }
-    })
-    // Tracks past the recorder's count that a model switch kept are sent back as they
-    // are, so saving the table never drops them (Slice 48 D6).
-    for (const route of routes) {
-      const track = route.dst_kind === 'recorder' ? route.dst_port : route.src_kind === 'recorder' ? route.src_port : 0
-      if (track > tracks) {
-        next.push({ src_kind: route.src_kind, src_id: route.src_id, src_port: route.src_port, dst_kind: route.dst_kind, dst_id: route.dst_id, dst_port: route.dst_port, mode: route.mode ?? '' })
-      }
-    }
-    onSave(next)
-    setDrafts(null)
+  const current = editing ?? saved
+  const missing = oneSided(channels, current, tracks)
+  const used = current.slice(0, tracks).filter(isUsed).length
+  const exportable = hasRecorderFile(saved, tracks)
+  // Editing shows every track there is; reading, the ones in use, with any past the count.
+  const rows = current.map((draft, index) => ({ draft, index })).filter(({ draft, index }) => (editing ? index < tracks : isUsed(draft)))
+
+  const field = (index: number, name: 'record' | 'play') => (
+    <Select
+      size={phone ? 'md' : 'sm'}
+      aria-label={`Track ${index + 1} ${name === 'record' ? 'records' : 'plays into'}`}
+      value={current[index][name]}
+      onChange={(event) => onEdit(pickEnd(current, index, name, event.target.value))}
+    >
+      <option value="">{phone ? (name === 'record' ? 'Records nothing' : 'Plays into nothing') : '—'}</option>
+      {endOptions(context, current, index, name).map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </Select>
+  )
+  // The mode belongs to the channel, so its first track has the select and the other repeats it.
+  const mode = (index: number) =>
+    ownsMode(current, index) ? (
+      <Select size={phone ? 'md' : 'sm'} aria-label={`Track ${index + 1} plays as`} value={current[index].mode} onChange={(event) => onEdit(pickMode(current, index, event.target.value as TrackDraft['mode']))}>
+        <option value="soundcheck">Soundcheck</option>
+        <option value="source">Source</option>
+      </Select>
+    ) : (
+      <span className="text-xs text-zinc-500">{current[index].play ? current[index].mode : ''}</span>
+    )
+  const number = (index: number) => (
+    <>
+      {index + 1}
+      {index >= tracks && <span className="ml-1 font-mono text-[10px] text-red-400">over</span>}
+    </>
+  )
+  const note = (draft: TrackDraft) => {
+    const text = missingNote(missing, draft)
+    return text && <span className="text-amber-300"> · {text}</span>
   }
-  const used = current.filter((draft) => draft.record || draft.play).length
+  const title = (
+    <>
+      <MicroLabel>{model.engine === 'x32' ? 'Card' : model.engine === 'lv1' ? 'SoundGrid recorder' : 'Recorder'}</MicroLabel>
+      <span className="font-mono text-[10px] tabular-nums text-zinc-500">
+        {used}/{tracks} tracks
+      </span>
+    </>
+  )
+  const refusal = error && <p className="rounded-md border border-red-800 bg-red-950/50 px-3 py-2 text-xs text-red-300" role="alert">{error}</p>
+  const empty = !editing && rows.length === 0 && (
+    <p className="px-3 py-2 text-xs text-zinc-500">No tracks routed yet.{readOnly ? '' : ' Route one, and you can export a REAPER project.'}</p>
+  )
+
+  if (phone) {
+    return (
+      <div>
+        {editing && (
+          <div className="sticky top-0 z-10 flex justify-end gap-2 border-b border-zinc-800 bg-zinc-950 px-3 py-2">
+            <Button variant="ghost" className="h-11" onClick={() => onEdit(null)}>
+              Cancel
+            </Button>
+            <Button className="h-11" disabled={pending} onClick={onSave}>
+              Save tracks
+            </Button>
+          </div>
+        )}
+        {refusal && <div className="px-3 py-2">{refusal}</div>}
+        <div className="flex items-center gap-2 border-b border-zinc-800/60 px-3 py-2">{title}</div>
+        {rows.map(({ draft, index }) =>
+          editing ? (
+            <div key={index} className="flex gap-3 border-b border-zinc-800/60 px-3 py-2">
+              <span className="w-6 flex-none pt-2.5 font-mono text-xs tabular-nums text-zinc-400">{index + 1}</span>
+              <div className="min-w-0 flex-1 space-y-2">
+                {field(index, 'record')}
+                {field(index, 'play')}
+                {draft.play && mode(index)}
+              </div>
+            </div>
+          ) : (
+            <div key={index} className="flex min-h-[44px] items-center gap-3 border-b border-zinc-800/60 px-3 py-1.5">
+              <span className="min-w-6 flex-none font-mono text-xs tabular-nums text-zinc-400">{number(index)}</span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-medium leading-tight text-zinc-100">
+                  {draft.record ? endLabel(context, 'record', draft.record) : 'Records nothing'}
+                  {note(draft)}
+                </div>
+                <div className="truncate text-xs leading-tight text-zinc-400">{draft.play ? `Into ${endLabel(context, 'play', draft.play)} · ${draft.mode}` : 'Plays into nothing'}</div>
+              </div>
+            </div>
+          ),
+        )}
+        {empty}
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-2 px-3 py-3">
       <div className="flex flex-wrap items-center gap-2">
-        <MicroLabel>{model.engine === 'x32' ? 'Card' : model.engine === 'lv1' ? 'SoundGrid recorder' : 'Recorder'}</MicroLabel>
-        <span className="font-mono text-[10px] tabular-nums text-zinc-500">
-          {used}/{tracks} tracks
+        {title}
+        <span className="ml-auto flex flex-wrap gap-2">
+          {editing ? (
+            <>
+              <Button size="xs" disabled={pending} onClick={onSave}>
+                Save tracks
+              </Button>
+              <Button size="xs" variant="ghost" onClick={() => onEdit(null)}>
+                Cancel
+              </Button>
+            </>
+          ) : (
+            <>
+              {exportable && (
+                <Button size="xs" variant="outline" onClick={onExport}>
+                  <Download className="mr-1.5 h-3.5 w-3.5" />
+                  Export to REAPER
+                </Button>
+              )}
+              {!readOnly && (
+                <>
+                  <Button size="xs" variant="outline" disabled={pending} onClick={onFill}>
+                    Record every preamp
+                  </Button>
+                  <Button size="xs" variant="outline" onClick={() => onEdit(saved)}>
+                    Edit tracks
+                  </Button>
+                </>
+              )}
+            </>
+          )}
         </span>
-        {!readOnly && (
-          <span className="ml-auto flex gap-2">
-            {editing ? (
-              <>
-                <Button size="xs" disabled={pending} onClick={save}>
-                  Save tracks
-                </Button>
-                <Button size="xs" variant="ghost" onClick={() => setDrafts(null)}>
-                  Cancel
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button size="xs" variant="outline" disabled={pending} onClick={onFill}>
-                  Record every preamp
-                </Button>
-                <Button size="xs" variant="outline" onClick={() => setDrafts(current)}>
-                  Edit tracks
-                </Button>
-              </>
-            )}
-          </span>
-        )}
       </div>
-      {error && <p className="rounded-md border border-red-800 bg-red-950/50 px-3 py-2 text-xs text-red-300">{error}</p>}
+      {refusal}
       <div className="overflow-x-auto">
         <table className="min-w-full text-xs">
           <thead>
@@ -139,59 +179,26 @@ export function RecorderTable({ desk, model, channels, mixes, routes, readOnly, 
             </tr>
           </thead>
           <tbody>
-            {current.map((draft, index) =>
-              !editing && !draft.record && !draft.play ? null : (
-                <tr key={index} className="border-b border-zinc-800/40">
-                  <td className="px-2 py-1 font-mono tabular-nums text-zinc-400">{index + 1}</td>
-                  <td className="px-2 py-1">
-                    {editing ? (
-                      <Select size="sm" value={draft.record} onChange={(event) => set(index, { record: event.target.value })}>
-                        <option value="">—</option>
-                        {recordOptions.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </Select>
-                    ) : (
-                      <span className="text-zinc-200">{recordOptions.find((option) => option.value === draft.record)?.label ?? '—'}</span>
-                    )}
-                  </td>
-                  <td className="px-2 py-1">
-                    {editing ? (
-                      <Select size="sm" value={draft.play || ''} onChange={(event) => set(index, { play: Number(event.target.value) || 0 })}>
-                        <option value="">—</option>
-                        {channels.map((channel) => (
-                          <option key={channel.id} value={channel.id}>
-                            {stripLabel(model, channel)} {channel.channel_name ?? ''}
-                          </option>
-                        ))}
-                      </Select>
-                    ) : (
-                      <span className="text-zinc-300">
-                        {(() => {
-                          const channel = channels.find((candidate) => candidate.id === draft.play)
-                          return channel ? `${stripLabel(model, channel)} ${channel.channel_name ?? ''}` : '—'
-                        })()}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-2 py-1">
-                    {editing && draft.play ? (
-                      <Select size="sm" value={draft.mode} onChange={(event) => set(index, { mode: event.target.value as TrackDraft['mode'] })}>
-                        <option value="soundcheck">Soundcheck</option>
-                        <option value="source">Source</option>
-                      </Select>
-                    ) : (
-                      <span className="text-zinc-500">{draft.play ? draft.mode : ''}</span>
-                    )}
-                  </td>
-                </tr>
-              ),
-            )}
+            {rows.map(({ draft, index }) => (
+              <tr key={index} className="border-b border-zinc-800/40">
+                <td className="px-2 py-1 font-mono tabular-nums text-zinc-400">{number(index)}</td>
+                <td className="px-2 py-1">
+                  {editing ? (
+                    field(index, 'record')
+                  ) : (
+                    <span className="text-zinc-200">
+                      {endLabel(context, 'record', draft.record)}
+                      {note(draft)}
+                    </span>
+                  )}
+                </td>
+                <td className="px-2 py-1">{editing ? field(index, 'play') : <span className="text-zinc-300">{endLabel(context, 'play', draft.play)}</span>}</td>
+                <td className="px-2 py-1">{editing ? mode(index) : <span className="text-zinc-500">{draft.play ? draft.mode : ''}</span>}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
-        {!editing && used === 0 && <p className="px-2 py-2 text-xs text-zinc-500">No tracks routed yet.</p>}
+        {empty}
       </div>
     </div>
   )
